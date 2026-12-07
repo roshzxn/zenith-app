@@ -40,21 +40,54 @@
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="paytmmp" />
         </intent>
+        <!-- Launcher apps visibility for user-customizable Notification App Selection -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
         <!-- Top Indian UPI Apps for Android 11+ Package Visibility -->
         <package android:name="com.google.android.apps.nbu.paisa.user" /> <!-- Google Pay -->
         <package android:name="com.google.android.apps.nbu.paisa.merchant" /> <!-- GPay for Business -->
         <package android:name="com.phonepe.app" /> <!-- PhonePe -->
         <package android:name="com.phonepe.app.business" /> <!-- PhonePe Business -->
         <package android:name="net.one97.paytm" /> <!-- Paytm -->
+        <package android:name="com.paytm.business" /> <!-- Paytm Business -->
         <package android:name="in.org.npci.upiapp" /> <!-- BHIM -->
         <package android:name="com.dreamplug.androidapp" /> <!-- CRED -->
         <package android:name="in.amazon.mShop.android.shopping" /> <!-- Amazon Pay (IN) -->
         <package android:name="com.amazon.mShop.android.shopping" /> <!-- Amazon Pay -->
-        <package android:name="com.whatsapp" /> <!-- WhatsApp Pay -->
+        <package android:name="com.whatsapp" /> <!-- WhatsApp -->
+        <package android:name="com.whatsapp.w4b" /> <!-- WhatsApp Business -->
+        <package android:name="org.telegram.messenger" /> <!-- Telegram -->
         <package android:name="com.mobikwik_new" /> <!-- MobiKwik -->
         <package android:name="com.naviapp" /> <!-- Navi -->
         <package android:name="com.freecharge.android" /> <!-- Freecharge -->
         <package android:name="money.super.upi" /> <!-- super.money -->
+        <package android:name="money.jupiter" /> <!-- Jupiter -->
+        <package android:name="com.epi.fi" /> <!-- Fi Money -->
+        <package android:name="indwin.c3.shareapp" /> <!-- slice -->
+        <package android:name="in.indwealth" /> <!-- INDmoney -->
+        <!-- Banking & SMS Apps -->
+        <package android:name="com.snapwork.hdfc" />
+        <package android:name="com.hdfcbank.hdfcbankapp" />
+        <package android:name="com.enstage.wibmo.hdfc" />
+        <package android:name="com.sbi.lotusintouch" />
+        <package android:name="com.sbi.SBIFreedomPlus" />
+        <package android:name="com.csam.icici.bank.imobile" />
+        <package android:name="com.axis.mobile" />
+        <package android:name="com.msf.kbank.mobile" />
+        <package android:name="com.kotak.bank.mobile" />
+        <package android:name="com.bankofbaroda.mconnect" />
+        <package android:name="com.pnb.pnbone" />
+        <package android:name="com.canarabank.ai1" />
+        <package android:name="com.fedmobile" />
+        <package android:name="com.idfcfirstbank.optimus" />
+        <package android:name="com.fss.indus" />
+        <package android:name="com.google.android.apps.messaging" />
+        <package android:name="com.android.mms" />
+        <package android:name="com.samsung.android.messaging" />
+        <package android:name="com.oneplus.mms" />
+        <package android:name="com.coloros.mms" />
     </queries>
 
     <application
@@ -145,5 +178,74 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/zenith_widget_info" />
         </receiver>
+
+        <receiver
+            android:name="com.zenith.app.widget.ZenithBalanceWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_balance_label_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/zenith_balance_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name="com.zenith.app.widget.ZenithMonthlyCashflowWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_monthly_label_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/zenith_monthly_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name="com.zenith.app.widget.ZenithWeeklySpendWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_weekly_label_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/zenith_weekly_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name="com.zenith.app.widget.ZenithRecentTxWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_recent_label_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/zenith_recent_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name="com.zenith.app.widget.ZenithBudgetWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_budget_label_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/zenith_budget_widget_info" />
+        </receiver>
+
+        <activity
+            android:name="com.zenith.app.widget.ZenithWidgetConfigActivity"
+            android:exported="true"
+            android:theme="@style/Theme.MyApplication">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

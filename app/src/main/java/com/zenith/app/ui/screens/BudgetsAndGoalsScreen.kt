@@ -1,6 +1,7 @@
 package com.zenith.app.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,11 +23,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,6 +53,8 @@ import com.zenith.app.domain.FinancialMode
 import com.zenith.app.ui.components.AddAutoPayReminderDialog
 import com.zenith.app.ui.components.CleanCard
 import com.zenith.app.ui.components.GlassCard
+import com.zenith.app.ui.components.ZenithFormDialogScaffold
+import com.zenith.app.ui.components.bringIntoViewOnFocus
 import com.zenith.app.ui.theme.ZenithTheme
 import com.zenith.app.ui.viewmodel.CashFlowUiState
 import java.text.SimpleDateFormat
@@ -1589,6 +1597,7 @@ fun BudgetsAndGoalsScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AddOrEditBudgetModal(
     categories: List<CategoryEntity>,
@@ -1599,6 +1608,10 @@ fun AddOrEditBudgetModal(
     onSave: (categoryName: String, limit: Double, periodType: String, customPeriodName: String) -> Unit
 ) {
     val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val limitBringIntoView = remember { BringIntoViewRequester() }
+    val customPeriodFocus = remember { FocusRequester() }
+    val customPeriodBringIntoView = remember { BringIntoViewRequester() }
     val selectableCategories = remember(categories) {
         val overallEntry = CategoryEntity(name = "Overall", iconName = "AccountBalanceWallet", colorHex = "#06B6D4", type = TransactionType.EXPENSE)
         val expenseCats = categories.filter { it.type == TransactionType.EXPENSE || !it.name.equals("Income", ignoreCase = true) }
@@ -1625,27 +1638,16 @@ fun AddOrEditBudgetModal(
         else listOf("MONTHLY" to "Monthly", "WEEKLY" to "Weekly", "CUSTOM" to "Custom")
     }
 
-    Dialog(
+    ZenithFormDialogScaffold(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(decorFitsSystemWindows = false, usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = ZenithTheme.cardSurface,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .imePadding(),
-            border = BorderStroke(1.dp, ZenithTheme.borderColor)
-        ) {
+        anchorBottom = true,
+        header = {
             Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(24.dp)
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     text = if (existingBudget == null) "Create Budget Limit" else "Edit Budget Limit",
-                    fontSize = 20.sp,
+                    fontSize = 19.sp,
                     fontWeight = FontWeight.Bold,
                     color = ZenithTheme.textPrimary
                 )
@@ -1654,91 +1656,17 @@ fun AddOrEditBudgetModal(
                     fontSize = 12.sp,
                     color = ZenithTheme.textSecondary
                 )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                OutlinedTextField(
-                    value = limitText,
-                    onValueChange = { limitText = it },
-                    label = { Text("Budget Limit ($currencySymbol)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Decimal,
-                        imeAction = ImeAction.Done
-                    ),
-                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("budget_limit_input")
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text("Budgeting Period", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ZenithTheme.textPrimary)
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    periodOptions.forEach { (typeKey, label) ->
-                        FilterChip(
-                            selected = selectedPeriodType == typeKey,
-                            onClick = { selectedPeriodType = typeKey },
-                            label = { Text(label, fontSize = 12.sp) }
-                        )
-                    }
-                }
-
-                if (!isFamilyMode && selectedPeriodType == "CUSTOM") {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = customPeriodTitle,
-                        onValueChange = { customPeriodTitle = it },
-                        label = { Text("Custom Period Title (e.g. Vacation, Q3)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text("Select Category", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ZenithTheme.textPrimary)
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // Scrollable list of ALL categories (no .take(6) truncation)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 220.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    selectableCategories.forEach { cat ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { selectedCat = cat.name }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = selectedCat == cat.name,
-                                onClick = { selectedCat = cat.name }
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(cat.name, fontSize = 14.sp, color = ZenithTheme.textPrimary)
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(20.dp))
-
+            }
+        },
+        footer = {
+            Box(
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Button(
                     onClick = {
                         focusManager.clearFocus()
-                        val limit = limitText.toDoubleOrNull() ?: 0.0
+                        keyboardController?.hide()
+                        val limit = limitText.replace(',', '.').toDoubleOrNull() ?: 0.0
                         if (limit > 0) {
                             onSave(selectedCat, limit, selectedPeriodType, if (isFamilyMode) "" else customPeriodTitle)
                         }
@@ -1754,9 +1682,106 @@ fun AddOrEditBudgetModal(
                 }
             }
         }
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = limitText,
+                onValueChange = { limitText = it },
+                label = { Text("Budget Limit ($currencySymbol)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Decimal,
+                    imeAction = if (!isFamilyMode && selectedPeriodType == "CUSTOM") ImeAction.Next else ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(
+                    onNext = { customPeriodFocus.requestFocus() },
+                    onDone = {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                    }
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .bringIntoViewOnFocus(limitBringIntoView)
+                    .testTag("budget_limit_input")
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text("Budgeting Period", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ZenithTheme.textPrimary)
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                periodOptions.forEach { (typeKey, label) ->
+                    FilterChip(
+                        selected = selectedPeriodType == typeKey,
+                        onClick = { selectedPeriodType = typeKey },
+                        label = { Text(label, fontSize = 12.sp) }
+                    )
+                }
+            }
+
+            if (!isFamilyMode && selectedPeriodType == "CUSTOM") {
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = customPeriodTitle,
+                    onValueChange = { customPeriodTitle = it },
+                    label = { Text("Custom Period Title (e.g. Vacation, Q3)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Words,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
+                        }
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(customPeriodFocus)
+                        .bringIntoViewOnFocus(customPeriodBringIntoView)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text("Select Category", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ZenithTheme.textPrimary)
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Scrollable list of ALL categories (no .take(6) truncation)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 220.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                selectableCategories.forEach { cat ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { selectedCat = cat.name }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = selectedCat == cat.name,
+                            onClick = { selectedCat = cat.name }
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(cat.name, fontSize = 14.sp, color = ZenithTheme.textPrimary)
+                    }
+                }
+            }
+        }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AddOrEditGoalModal(
     currencySymbol: String,
@@ -1765,86 +1790,38 @@ fun AddOrEditGoalModal(
     onSave: (title: String, targetAmount: Double, currentAmount: Double) -> Unit
 ) {
     val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val targetFocus = remember { FocusRequester() }
+    val currentFocus = remember { FocusRequester() }
+    val titleBringIntoView = remember { BringIntoViewRequester() }
+    val targetBringIntoView = remember { BringIntoViewRequester() }
+    val currentBringIntoView = remember { BringIntoViewRequester() }
     var title by remember { mutableStateOf(existingGoal?.title ?: "") }
     var targetText by remember { mutableStateOf(existingGoal?.targetAmount?.toString() ?: "") }
     var currentText by remember { mutableStateOf(existingGoal?.currentAmount?.toString() ?: "0") }
 
-    Dialog(
+    ZenithFormDialogScaffold(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(decorFitsSystemWindows = false, usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = ZenithTheme.cardSurface,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .imePadding(),
-            border = BorderStroke(1.dp, ZenithTheme.borderColor)
-        ) {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(24.dp)
+        anchorBottom = true,
+        header = {
+            Text(
+                if (existingGoal == null) "Create Savings Goal" else "Edit Savings Goal",
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+                color = ZenithTheme.textPrimary
+            )
+        },
+        footer = {
+            Box(
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    if (existingGoal == null) "Create Savings Goal" else "Edit Savings Goal",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = ZenithTheme.textPrimary
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Goal Title (e.g. Emergency Fund, Trip)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("goal_title_input")
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OutlinedTextField(
-                    value = targetText,
-                    onValueChange = { targetText = it },
-                    label = { Text("Target Amount ($currencySymbol)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Decimal,
-                        imeAction = ImeAction.Next
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("goal_target_input")
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OutlinedTextField(
-                    value = currentText,
-                    onValueChange = { currentText = it },
-                    label = { Text("Current Saved ($currencySymbol)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Decimal,
-                        imeAction = ImeAction.Done
-                    ),
-                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(modifier = Modifier.height(20.dp))
-
                 Button(
                     onClick = {
                         focusManager.clearFocus()
-                        val target = targetText.toDoubleOrNull() ?: 0.0
-                        val current = currentText.toDoubleOrNull() ?: 0.0
-                        if (title.isNotBlank() && target > 0) onSave(title, target, current)
+                        keyboardController?.hide()
+                        val target = targetText.replace(',', '.').toDoubleOrNull() ?: 0.0
+                        val current = currentText.replace(',', '.').toDoubleOrNull() ?: 0.0
+                        if (title.isNotBlank() && target > 0) onSave(title.trim(), target, current)
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1857,9 +1834,70 @@ fun AddOrEditGoalModal(
                 }
             }
         }
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text("Goal Title (e.g. Emergency Fund, Trip)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Words,
+                    imeAction = ImeAction.Next
+                ),
+                keyboardActions = KeyboardActions(onNext = { targetFocus.requestFocus() }),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .bringIntoViewOnFocus(titleBringIntoView)
+                    .testTag("goal_title_input")
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedTextField(
+                value = targetText,
+                onValueChange = { targetText = it },
+                label = { Text("Target Amount ($currencySymbol)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Decimal,
+                    imeAction = ImeAction.Next
+                ),
+                keyboardActions = KeyboardActions(onNext = { currentFocus.requestFocus() }),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(targetFocus)
+                    .bringIntoViewOnFocus(targetBringIntoView)
+                    .testTag("goal_target_input")
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedTextField(
+                value = currentText,
+                onValueChange = { currentText = it },
+                label = { Text("Current Saved ($currencySymbol)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Decimal,
+                    imeAction = ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                    }
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(currentFocus)
+                    .bringIntoViewOnFocus(currentBringIntoView)
+            )
+        }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DepositGoalModal(
     goal: SavingsGoalEntity,
@@ -1868,91 +1906,32 @@ fun DepositGoalModal(
     onDeposit: (Double) -> Unit
 ) {
     val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val depositBringIntoView = remember { BringIntoViewRequester() }
     var depositText by remember { mutableStateOf("") }
 
-    Dialog(
+    ZenithFormDialogScaffold(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(decorFitsSystemWindows = false, usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = ZenithTheme.cardSurface,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .imePadding(),
-            border = BorderStroke(1.dp, ZenithTheme.borderColor)
-        ) {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(24.dp)
-            ) {
-                Text("Deposit to ${goal.title}", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.textPrimary)
+        anchorBottom = true,
+        header = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text("Deposit to ${goal.title}", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.textPrimary)
                 Text(
                     "Current Saved: $currencySymbol${String.format(Locale.US, "%,.2f", goal.currentAmount)} / $currencySymbol${String.format(Locale.US, "%,.2f", goal.targetAmount)}",
                     fontSize = 12.sp,
                     color = ZenithTheme.textSecondary
                 )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                OutlinedTextField(
-                    value = depositText,
-                    onValueChange = { depositText = it },
-                    label = { Text("Deposit Amount ($currencySymbol)") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Decimal,
-                        imeAction = ImeAction.Done
-                    ),
-                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("deposit_amount_input")
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Fast deposit shortcut chips
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(500.0, 1000.0, 2500.0, 5000.0).forEach { quickAmt ->
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = ZenithTheme.cardVariantSurface,
-                            border = BorderStroke(1.dp, ZenithTheme.borderColor),
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    val current = depositText.toDoubleOrNull() ?: 0.0
-                                    depositText = (current + quickAmt).toInt().toString()
-                                }
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(vertical = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "+$currencySymbol${quickAmt.toInt()}",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = ZenithTheme.accentGreen
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(18.dp))
-
+            }
+        },
+        footer = {
+            Box(
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Button(
                     onClick = {
                         focusManager.clearFocus()
-                        val amount = depositText.toDoubleOrNull() ?: 0.0
+                        keyboardController?.hide()
+                        val amount = depositText.replace(',', '.').toDoubleOrNull() ?: 0.0
                         if (amount > 0) onDeposit(amount)
                     },
                     modifier = Modifier
@@ -1963,6 +1942,64 @@ fun DepositGoalModal(
                     colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidGreen)
                 ) {
                     Text("Add Funds", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                }
+            }
+        }
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                value = depositText,
+                onValueChange = { depositText = it },
+                label = { Text("Deposit Amount ($currencySymbol)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Decimal,
+                    imeAction = ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                    }
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .bringIntoViewOnFocus(depositBringIntoView)
+                    .testTag("deposit_amount_input")
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Fast deposit shortcut chips
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(500.0, 1000.0, 2500.0, 5000.0).forEach { quickAmt ->
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = ZenithTheme.cardVariantSurface,
+                        border = BorderStroke(1.dp, ZenithTheme.borderColor),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                val current = depositText.toDoubleOrNull() ?: 0.0
+                                depositText = (current + quickAmt).toInt().toString()
+                            }
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "+$currencySymbol${quickAmt.toInt()}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = ZenithTheme.accentGreen
+                            )
+                        }
+                    }
                 }
             }
         }

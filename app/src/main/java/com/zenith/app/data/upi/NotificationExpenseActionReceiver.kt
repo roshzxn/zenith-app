@@ -15,7 +15,7 @@ import com.zenith.app.data.models.TransactionType
 import com.zenith.app.data.network.SupabaseAuthService
 import com.zenith.app.data.network.SyncEngine
 import com.zenith.app.data.util.CategoryIconHelper
-import com.zenith.app.widget.ZenithSummaryWidgetProvider
+import com.zenith.app.widget.ZenithWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -101,7 +101,7 @@ class NotificationExpenseActionReceiver : BroadcastReceiver() {
             UpiPaymentBus.markRecorded(amount, utr)
             PendingUpiDetectionStore.markResolved(amount, utr, context)
             MerchantCategoryRules.learn(title, upiId, category)
-            ZenithSummaryWidgetProvider.requestUpdate(context)
+            ZenithWidgetUpdater.requestAllUpdates(context)
             Log.i("NotifExpenseReceiver", "Recorded UPI ${txnType.name} via notification action (hasUtr=${!utr.isNullOrBlank()})")
 
             if (syncWithCloud) {

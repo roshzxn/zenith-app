@@ -12,6 +12,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -22,9 +23,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -41,12 +44,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.zenith.app.data.ai.ParsedReceipt
@@ -62,6 +70,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.*
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ReceiptScanModal(
     isProcessing: Boolean,
@@ -409,14 +418,31 @@ fun ReceiptScanModal(
         }
     }
 
-    Dialog(onDismissRequest = onDismiss) {
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val doneActions = KeyboardActions(
+        onDone = {
+            focusManager.clearFocus()
+            keyboardController?.hide()
+        }
+    )
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        ConfigureDialogImeWindow()
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = ZenithTheme.cardSurface,
             border = BorderStroke(1.dp, ZenithTheme.borderColor),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 2.dp)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .dismissKeyboardOnTap()
                 .testTag("receipt_scan_modal")
         ) {
             Column(
@@ -593,7 +619,13 @@ fun ReceiptScanModal(
                                 value = editMerchant,
                                 onValueChange = { editMerchant = it },
                                 label = { Text("Merchant / Store Name", fontSize = 12.sp) },
-                                modifier = Modifier.fillMaxWidth(),
+                                keyboardOptions = KeyboardOptions(
+                                    capitalization = KeyboardCapitalization.Words,
+                                    imeAction = ImeAction.Next
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .bringIntoViewOnFocus(remember { BringIntoViewRequester() }),
                                 singleLine = true
                             )
 
@@ -608,14 +640,20 @@ fun ReceiptScanModal(
                                     value = editDate,
                                     onValueChange = { editDate = it },
                                     label = { Text("Date", fontSize = 11.sp) },
-                                    modifier = Modifier.weight(1f),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .bringIntoViewOnFocus(remember { BringIntoViewRequester() }),
                                     singleLine = true
                                 )
                                 OutlinedTextField(
                                     value = editTime,
                                     onValueChange = { editTime = it },
                                     label = { Text("Time (e.g. 14:22)", fontSize = 11.sp) },
-                                    modifier = Modifier.weight(1f),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .bringIntoViewOnFocus(remember { BringIntoViewRequester() }),
                                     singleLine = true
                                 )
                             }
@@ -627,7 +665,11 @@ fun ReceiptScanModal(
                                 value = editReceiptNumber,
                                 onValueChange = { editReceiptNumber = it },
                                 label = { Text("Invoice / Receipt # (Optional)", fontSize = 12.sp) },
-                                modifier = Modifier.fillMaxWidth(),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardActions = doneActions,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .bringIntoViewOnFocus(remember { BringIntoViewRequester() }),
                                 singleLine = true
                             )
 
@@ -757,24 +799,30 @@ fun ReceiptScanModal(
                                     value = editSubtotal,
                                     onValueChange = { editSubtotal = it },
                                     label = { Text("Subtotal", fontSize = 10.sp) },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                    modifier = Modifier.weight(1f),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .bringIntoViewOnFocus(remember { BringIntoViewRequester() }),
                                     singleLine = true
                                 )
                                 OutlinedTextField(
                                     value = editTax,
                                     onValueChange = { editTax = it },
                                     label = { Text("Tax / GST", fontSize = 10.sp) },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                    modifier = Modifier.weight(1f),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .bringIntoViewOnFocus(remember { BringIntoViewRequester() }),
                                     singleLine = true
                                 )
                                 OutlinedTextField(
                                     value = editDiscount,
                                     onValueChange = { editDiscount = it },
                                     label = { Text("Discount", fontSize = 10.sp) },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                    modifier = Modifier.weight(1f),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .bringIntoViewOnFocus(remember { BringIntoViewRequester() }),
                                     singleLine = true
                                 )
                             }
@@ -786,12 +834,15 @@ fun ReceiptScanModal(
                                 value = editTotal,
                                 onValueChange = { editTotal = it },
                                 label = { Text("GRAND TOTAL ($currencySymbol)", fontWeight = FontWeight.Bold, fontSize = 12.sp) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                                keyboardActions = doneActions,
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedBorderColor = ZenithTheme.accentIndigo,
                                     unfocusedBorderColor = ZenithTheme.borderColor
                                 ),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .bringIntoViewOnFocus(remember { BringIntoViewRequester() }),
                                 singleLine = true
                             )
                         }
@@ -987,6 +1038,10 @@ fun ReceiptScanModal(
                         onValueChange = { newItemName = it },
                         label = { Text("Item Name") },
                         placeholder = { Text("e.g. Organic Milk, Bread") },
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Next
+                        ),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -999,7 +1054,7 @@ fun ReceiptScanModal(
                             value = newItemQty,
                             onValueChange = { newItemQty = it },
                             label = { Text("Quantity") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
@@ -1008,7 +1063,8 @@ fun ReceiptScanModal(
                             value = newItemUnitPrice,
                             onValueChange = { newItemUnitPrice = it },
                             label = { Text("Unit Price ($currencySymbol)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                            keyboardActions = doneActions,
                             singleLine = true,
                             modifier = Modifier.weight(1.3f)
                         )

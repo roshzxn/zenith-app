@@ -7,6 +7,16 @@
     <string name="widget_no_due_bills">No upcoming bills scheduled</string>
     <string name="widget_action_add">+ Add</string>
     <string name="widget_action_upi">UPI Pay</string>
+    <string name="widget_balance_label_title">Zenith Total Balance</string>
+    <string name="widget_balance_desc">Live net balance, surplus badge, total income &amp; expense.</string>
+    <string name="widget_monthly_label_title">Zenith Monthly Cash Flow</string>
+    <string name="widget_monthly_desc">Current month income, expense, net cash flow, and quick add.</string>
+    <string name="widget_weekly_label_title">Zenith Weekly Spend</string>
+    <string name="widget_weekly_desc">7-day daily spending bar chart with daily average &amp; peak day.</string>
+    <string name="widget_recent_label_title">Zenith Recent Activity</string>
+    <string name="widget_recent_desc">Latest transactions right on your phone home screen.</string>
+    <string name="widget_budget_label_title">Zenith Budget Progress</string>
+    <string name="widget_budget_desc">Track top spending budgets and remaining caps at a glance.</string>
     <string name="shortcut_add_short">Add Entry</string>
     <string name="shortcut_add_long">Add Expense or Income</string>
     <string name="shortcut_upi_short">UPI Pay</string>

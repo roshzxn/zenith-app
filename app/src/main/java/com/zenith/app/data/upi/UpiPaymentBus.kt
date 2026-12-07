@@ -9,6 +9,18 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 /**
+ * Represents a non-completed UPI payment attempt reported via notification
+ * (e.g., cancelled, failed, or declined in Google Pay / PhonePe / Paytm).
+ */
+data class UpiAttemptEvent(
+    val status: UpiPaymentStatus,
+    val sourceApp: String,
+    val amount: Double? = null,
+    val reason: String,
+    val timestamp: Long = System.currentTimeMillis()
+)
+
+/**
  * Event bus that broadcasts automatically detected UPI payments to
  * CashFlowViewModel, UI dialogs, and the sync engine, while coordinating
  * deduplication across in-app UPI Pay and Notification Shade actions.
@@ -27,13 +39,26 @@ object UpiPaymentBus {
     )
     val detectedPayments: SharedFlow<ExtractedUpiPayment> = _detectedPayments.asSharedFlow()
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val _attemptEvents = MutableSharedFlow<UpiAttemptEvent>(
+        replay = 1,
+        extraBufferCapacity = 8,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+    val attemptEvents: SharedFlow<UpiAttemptEvent> = _attemptEvents.asSharedFlow()
+
     fun post(payment: ExtractedUpiPayment) {
         _detectedPayments.tryEmit(payment)
+    }
+
+    fun postAttempt(event: UpiAttemptEvent) {
+        _attemptEvents.tryEmit(event)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     fun clearPending() {
         _detectedPayments.resetReplayCache()
+        _attemptEvents.resetReplayCache()
     }
 
     private fun buildAmountKey(amount: Double): String {

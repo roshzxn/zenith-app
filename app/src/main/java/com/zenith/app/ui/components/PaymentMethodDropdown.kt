@@ -1,39 +1,48 @@
 package com.zenith.app.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import com.zenith.app.ui.theme.*
+import com.zenith.app.ui.theme.ZenithTheme
 
-val ZENITH_PAYMENT_METHODS = listOf(
-    "UPI" to Icons.Default.Payment,
-    "Cash" to Icons.Default.Payments,
-    "Credit Card" to Icons.Default.CreditCard,
-    "Debit Card" to Icons.Default.AccountBalanceWallet,
-    "Bank Transfer" to Icons.Default.AccountBalance,
-    "Wallet" to Icons.Default.Wallet,
-    "Other" to Icons.Default.MoreHoriz
+private data class PaymentMethodMeta(
+    val name: String,
+    val subtitle: String,
+    val icon: ImageVector
 )
+
+private val PAYMENT_METHOD_CATALOG = listOf(
+    PaymentMethodMeta("UPI", "GPay, PhonePe, Paytm & instant bank", Icons.Default.QrCode2),
+    PaymentMethodMeta("Cash", "Physical wallet & cash payments", Icons.Default.Payments),
+    PaymentMethodMeta("Credit Card", "Card billing & credit cycles", Icons.Default.CreditCard),
+    PaymentMethodMeta("Debit Card", "Direct bank card swipe / online", Icons.Default.AccountBalanceWallet),
+    PaymentMethodMeta("Bank Transfer", "IMPS, NEFT, RTGS or netbanking", Icons.Default.AccountBalance),
+    PaymentMethodMeta("Wallet", "Prepaid & digital wallets", Icons.Default.Wallet),
+    PaymentMethodMeta("Other", "Alternative payment method", Icons.Default.MoreHoriz)
+)
+
+val ZENITH_PAYMENT_METHODS: List<Pair<String, ImageVector>> =
+    PAYMENT_METHOD_CATALOG.map { it.name to it.icon }
 
 @Composable
 fun PaymentMethodDropdown(
@@ -45,10 +54,21 @@ fun PaymentMethodDropdown(
 ) {
     var expanded by remember { mutableStateOf(false) }
 
-    val currentIcon = remember(selectedMethod) {
-        ZENITH_PAYMENT_METHODS.find { it.first.equals(selectedMethod, ignoreCase = true) }?.second
-            ?: Icons.Default.Payment
+    val selectedMeta = remember(selectedMethod) {
+        PAYMENT_METHOD_CATALOG.find { it.name.equals(selectedMethod, ignoreCase = true) }
+            ?: PaymentMethodMeta(selectedMethod.ifBlank { "UPI" }, "Selected method", Icons.Default.Payment)
     }
+
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(ZenithTheme.motionSpec.durationMs(200)),
+        label = "pm_chevron_rot"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (expanded) ZenithTheme.accentGreen else ZenithTheme.borderColor,
+        animationSpec = tween(ZenithTheme.motionSpec.durationMs(180)),
+        label = "pm_border"
+    )
 
     Column(modifier = modifier) {
         if (label.isNotBlank()) {
@@ -64,10 +84,10 @@ fun PaymentMethodDropdown(
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = ZenithTheme.cardVariantSurface,
-            border = BorderStroke(1.dp, ZenithTheme.borderColor),
+            border = BorderStroke(1.dp, borderColor),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp)
+                .height(54.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .clickable { expanded = true }
                 .testTag(testTag)
@@ -81,150 +101,189 @@ fun PaymentMethodDropdown(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(30.dp)
                             .clip(CircleShape)
                             .background(ZenithTheme.accentGreen.copy(alpha = 0.15f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = currentIcon,
+                            imageVector = selectedMeta.icon,
                             contentDescription = null,
                             tint = ZenithTheme.accentGreen,
                             modifier = Modifier.size(16.dp)
                         )
                     }
 
-                    Text(
-                        text = if (selectedMethod.isBlank()) "Select Payment Method" else selectedMethod,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (selectedMethod.isBlank()) ZenithTheme.textMuted else ZenithTheme.textPrimary
-                    )
+                    Column {
+                        Text(
+                            text = if (selectedMethod.isBlank()) "Select Payment Method" else selectedMethod,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (selectedMethod.isBlank()) ZenithTheme.textMuted else ZenithTheme.textPrimary,
+                            maxLines = 1
+                        )
+                        if (selectedMethod.isNotBlank()) {
+                            Text(
+                                text = selectedMeta.subtitle,
+                                fontSize = 10.5.sp,
+                                color = ZenithTheme.textSecondary,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
 
                 Icon(
-                    imageVector = if (expanded) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
+                    imageVector = Icons.Default.KeyboardArrowDown,
                     contentDescription = "Open payment methods",
                     tint = ZenithTheme.textSecondary,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier
+                        .size(22.dp)
+                        .rotate(chevronRotation)
                 )
             }
         }
     }
 
     if (expanded) {
-        Dialog(onDismissRequest = { expanded = false }) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = ZenithTheme.cardSurface,
-                border = BorderStroke(1.dp, ZenithTheme.borderColor),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp)
+        ZenithFormDialogScaffold(
+            onDismissRequest = { expanded = false },
+            anchorBottom = true,
+            header = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Column {
                         Text(
                             text = "Select Payment Method",
-                            fontSize = 16.sp,
+                            fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
                             color = ZenithTheme.textPrimary
                         )
-
-                        IconButton(
-                            onClick = { expanded = false },
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Close",
-                                tint = ZenithTheme.textSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                        Text(
+                            text = "Choose how this transaction was settled",
+                            fontSize = 11.5.sp,
+                            color = ZenithTheme.textSecondary
+                        )
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.fillMaxWidth()
+                    IconButton(
+                        onClick = { expanded = false },
+                        modifier = Modifier.size(32.dp)
                     ) {
-                        ZENITH_PAYMENT_METHODS.forEach { (methodName, icon) ->
-                            val isSelected = methodName.equals(selectedMethod, ignoreCase = true)
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (isSelected) ZenithTheme.accentGreen.copy(alpha = 0.15f) else Color.Transparent,
-                                border = if (isSelected) BorderStroke(1.dp, ZenithTheme.accentGreen.copy(alpha = 0.4f)) else null,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        onMethodSelected(methodName)
-                                        expanded = false
-                                    }
-                                    .testTag("payment_option_$methodName")
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = ZenithTheme.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                PAYMENT_METHOD_CATALOG.forEach { method ->
+                    val isSelected = method.name.equals(selectedMethod, ignoreCase = true)
+                    val rowBg by animateColorAsState(
+                        targetValue = if (isSelected) ZenithTheme.accentGreen.copy(alpha = 0.14f) else ZenithTheme.cardVariantSurface,
+                        label = "pm_row_bg_${method.name}"
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = rowBg,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isSelected) ZenithTheme.accentGreen.copy(alpha = 0.5f) else ZenithTheme.borderColor
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                onMethodSelected(method.name)
+                                expanded = false
+                            }
+                            .testTag("payment_option_${method.name}")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Row(
+                                Box(
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(
+                                            if (isSelected) ZenithTheme.accentGreen.copy(alpha = 0.2f)
+                                            else ZenithTheme.cardSurface
+                                        ),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        RadioButton(
-                                            selected = isSelected,
-                                            onClick = {
-                                                onMethodSelected(methodName)
-                                                expanded = false
-                                            },
-                                            colors = RadioButtonDefaults.colors(
-                                                selectedColor = ZenithTheme.accentGreen,
-                                                unselectedColor = ZenithTheme.textMuted
-                                            ),
-                                            modifier = Modifier.size(20.dp)
-                                        )
-
-                                        Icon(
-                                            imageVector = icon,
-                                            contentDescription = null,
-                                            tint = if (isSelected) ZenithTheme.accentGreen else ZenithTheme.textSecondary,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-
-                                        Text(
-                                            text = methodName,
-                                            fontSize = 14.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (isSelected) ZenithTheme.textPrimary else ZenithTheme.textSecondary
-                                        )
-                                    }
-
-                                    if (isSelected) {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = null,
-                                            tint = ZenithTheme.accentGreen,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
+                                    Icon(
+                                        imageVector = method.icon,
+                                        contentDescription = null,
+                                        tint = if (isSelected) ZenithTheme.accentGreen else ZenithTheme.textSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 }
+
+                                Column {
+                                    Text(
+                                        text = method.name,
+                                        fontSize = 14.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = ZenithTheme.textPrimary
+                                    )
+                                    Text(
+                                        text = method.subtitle,
+                                        fontSize = 11.sp,
+                                        color = ZenithTheme.textSecondary
+                                    )
+                                }
+                            }
+
+                            if (isSelected) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clip(CircleShape)
+                                        .background(ZenithTheme.solidGreen),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            } else {
+                                RadioButton(
+                                    selected = false,
+                                    onClick = {
+                                        onMethodSelected(method.name)
+                                        expanded = false
+                                    },
+                                    colors = RadioButtonDefaults.colors(unselectedColor = ZenithTheme.textMuted),
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
                         }
                     }

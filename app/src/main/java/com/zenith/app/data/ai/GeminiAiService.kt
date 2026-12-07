@@ -50,6 +50,14 @@ data class ParsedReceipt(
     val rawText: String = ""
 )
 
+data class AnalyzedUpiTransaction(
+    val cleanTitle: String,
+    val merchantName: String,
+    val category: String,
+    val reason: String = "",
+    val usedAi: Boolean = false
+)
+
 // Maintained for backward compatibility
 enum class VoiceAssistantIntent {
     LOG_TRANSACTION
@@ -401,6 +409,133 @@ object GeminiAiService {
             items = emptyList(),
             rawText = rawText
         )
+    }
+
+    /**
+     * Analyzes a returned Google Pay / UPI payment or typed expense title/description using
+     * Gemini AI (with strict privacy redaction and fast local fallback) to normalize noisy
+     * merchant strings and assign the best matching user category.
+     */
+    suspend fun analyzeUpiTransaction(
+        title: String,
+        rawDescription: String,
+        vpa: String? = null,
+        merchantCode: String? = null,
+        availableCategories: List<String> = emptyList(),
+        transactionType: TransactionType = TransactionType.EXPENSE
+    ): AnalyzedUpiTransaction = withContext(Dispatchers.IO) {
+        val cleanedLocalTitle = sanitizeMerchantDisplay(title)
+        val fallbackCategory = localCategorizeHint("$cleanedLocalTitle $rawDescription ${vpa.orEmpty()}", transactionType, availableCategories)
+
+        val apiKey = try { BuildConfig.GEMINI_API_KEY } catch (_: Exception) { "" }
+        if (apiKey.isBlank() || apiKey == "MY_GEMINI_API_KEY") {
+            return@withContext AnalyzedUpiTransaction(
+                cleanTitle = cleanedLocalTitle.ifBlank { title.ifBlank { "UPI Payment" } },
+                merchantName = cleanedLocalTitle.ifBlank { title },
+                category = fallbackCategory,
+                reason = "Local pattern match",
+                usedAi = false
+            )
+        }
+
+        val sanitizedText = sanitizePaymentTextForAi("$title ${rawDescription.take(220)}")
+        val sanitizedVpa = vpa?.substringBefore("@")?.take(32)?.let { "$it@${vpa.substringAfter("@", "")}" } ?: ""
+        val allowedList = if (availableCategories.isNotEmpty()) {
+            availableCategories.distinct()
+        } else {
+            listOf(
+                "Food & Dining", "Transportation", "Shopping", "Bills & Utilities",
+                "Entertainment", "Healthcare", "Housing & Rent", "Education",
+                "Subscriptions", "Personal Care", "Travel", "Investments",
+                "Salary & Income", "Freelance / Business", "Other"
+            )
+        }
+
+        try {
+            val systemInstruction = """
+                You are a financial transaction classifier for Zenith CashFlow.
+                Given a payment title/merchant or typed expense description, return ONLY a plain JSON object:
+                - "cleanTitle": short, readable merchant or expense title in English (e.g., "Swiggy", "Apollo Pharmacy", "Shell Fuel", "Coffee & Snacks"). Remove noisy prefixes like "UPI/12345/" or bank codes.
+                - "merchantName": concise merchant/payee name.
+                - "category": MUST be one of: ${allowedList.joinToString(", ") { "\"$it\"" }}
+                - "reason": 2-4 word explanation (e.g., "Coffee shop merchant").
+                Transaction type: ${transactionType.name}.
+                Return plain JSON only without markdown.
+            """.trimIndent()
+            val prompt = buildString {
+                append("Input: ").append(sanitizedText)
+                if (sanitizedVpa.isNotBlank()) append("\nVPA handle: ").append(sanitizedVpa)
+                if (!merchantCode.isNullOrBlank()) append("\nMCC: ").append(merchantCode)
+            }
+            val responseText = callGeminiApi(apiKey, systemInstruction, prompt, maxTokens = 128)
+            val jsonClean = responseText.replace("```json", "").replace("```", "").trim()
+            val obj = JSONObject(jsonClean)
+            val aiTitle = obj.optString("cleanTitle", "").trim().ifBlank { cleanedLocalTitle }
+            val aiMerchant = obj.optString("merchantName", "").trim().ifBlank { aiTitle }
+            val rawCat = obj.optString("category", "").trim()
+            val matchedCat = allowedList.firstOrNull { it.equals(rawCat, ignoreCase = true) } ?: fallbackCategory
+            val reason = obj.optString("reason", "AI categorized").trim()
+            AnalyzedUpiTransaction(
+                cleanTitle = aiTitle.ifBlank { title },
+                merchantName = aiMerchant.ifBlank { aiTitle },
+                category = matchedCat,
+                reason = reason,
+                usedAi = true
+            )
+        } catch (_: Exception) {
+            AnalyzedUpiTransaction(
+                cleanTitle = cleanedLocalTitle.ifBlank { title.ifBlank { "UPI Payment" } },
+                merchantName = cleanedLocalTitle.ifBlank { title },
+                category = fallbackCategory,
+                reason = "Local fallback",
+                usedAi = false
+            )
+        }
+    }
+
+    internal fun sanitizePaymentTextForAi(text: String): String {
+        return text
+            .replace(Regex("""\b\d{8,}\b"""), "[REF]")
+            .replace(Regex("""\b(?:avl\.?\s*bal|avbl\.?\s*bal|bal(?:ance)?)[:\s]*(?:₹|rs\.?|inr)?\s*[\d,.]+""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\*{2,}\d{3,4}"""), "[ACCT]")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+    }
+
+    private fun sanitizeMerchantDisplay(raw: String): String {
+        return raw
+            .replace(Regex("""^(?:upi|imps|neft)[/:\-\s]+\d*[/:\-\s]*""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s+(?:via|through|using)\s+(?:gpay|google pay|phonepe|paytm|upi).*$""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s+"""), " ")
+            .trim(' ', '/', '-', ':')
+    }
+
+    private fun localCategorizeHint(
+        combinedText: String,
+        transactionType: TransactionType,
+        availableCategories: List<String>
+    ): String {
+        val parsed = fallbackParseVoiceCommand(combinedText)
+        val candidate = if (transactionType == TransactionType.INCOME) {
+            if (parsed.type == TransactionType.INCOME) parsed.category else "Salary & Income"
+        } else {
+            val lower = combinedText.lowercase()
+            var bestKey = ""
+            var bestCat: String? = null
+            for ((k, meta) in ENGLISH_ITEM_DICTIONARY) {
+                val matched = if (k.length <= 5 && k.all { it.isLetterOrDigit() }) {
+                    Regex("""\b${Regex.escape(k)}\b""").containsMatchIn(lower)
+                } else {
+                    lower.contains(k)
+                }
+                if (matched && k.length > bestKey.length) {
+                    bestKey = k
+                    bestCat = meta.category
+                }
+            }
+            bestCat ?: "Other"
+        }
+        return availableCategories.firstOrNull { it.equals(candidate, ignoreCase = true) } ?: candidate
     }
 
     suspend fun getFinancialCoachAdvice(

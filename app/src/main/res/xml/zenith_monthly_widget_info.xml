@@ -1,0 +1,11 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="com.zenith.app.widget.ZenithWidgetConfigActivity"
+    android:description="@string/widget_monthly_desc"
+    android:initialLayout="@layout/widget_zenith_monthly_cashflow"
+    android:minWidth="220dp"
+    android:minHeight="110dp"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />

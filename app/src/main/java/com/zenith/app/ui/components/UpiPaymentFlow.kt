@@ -40,15 +40,23 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.zenith.app.data.models.TransactionType
+import com.zenith.app.data.upi.CategoryPredictionSource
 import com.zenith.app.data.upi.ExtractedUpiPayment
 import com.zenith.app.data.upi.PaymentFlowType
 import com.zenith.app.data.upi.UpiApp
+import com.zenith.app.data.upi.UpiAttemptEvent
 import com.zenith.app.data.upi.UpiGatewayVerifier
 import com.zenith.app.data.upi.UpiIntentResult
 import com.zenith.app.data.upi.UpiPaymentBus
 import com.zenith.app.data.upi.UpiPaymentInfo
 import com.zenith.app.data.upi.UpiPaymentStatus
 import com.zenith.app.data.upi.UpiService
+import com.zenith.app.data.upi.UpiTransactionIntelligence
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.filled.AutoAwesome
+import kotlinx.coroutines.launch
 import com.zenith.app.ui.theme.*
 import java.util.Locale
 
@@ -88,7 +96,8 @@ fun UpiPaymentFlow(
     payRequest: UpiPayRequest?,
     currencySymbol: String,
     onSaveConfirmed: (upiTransactionId: String?) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onSaveConfirmedWithDetails: ((title: String, category: String, upiTransactionId: String?) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -100,9 +109,15 @@ fun UpiPaymentFlow(
     var upiIntentResult by remember { mutableStateOf<UpiIntentResult?>(null) }
     var returnedTxnRef by remember { mutableStateOf<String?>(null) }
     var matchedNotification by remember { mutableStateOf<ExtractedUpiPayment?>(null) }
+    var matchedAttemptFailure by remember { mutableStateOf<UpiAttemptEvent?>(null) }
     var lastTargetPackage by remember { mutableStateOf<String?>(null) }
     var hasSavedCurrentRequest by remember(payRequest) { mutableStateOf(false) }
     var requestStartedAt by remember(payRequest) { mutableStateOf(System.currentTimeMillis()) }
+
+    var editableTitle by remember(payRequest) { mutableStateOf(payRequest?.purpose.orEmpty()) }
+    var selectedCategory by remember(payRequest) { mutableStateOf("Food & Dining") }
+    var hasEditedTitleOrCategory by remember(payRequest) { mutableStateOf(false) }
+    var suggestedBadge by remember(payRequest) { mutableStateOf<String?>(null) }
 
     val upiApps = remember { UpiService.installedUpiApps(context) }
 
@@ -250,11 +265,22 @@ fun UpiPaymentFlow(
         if (payRequest != null) {
             returnedTxnRef = null
             matchedNotification = null
+            matchedAttemptFailure = null
             upiIntentResult = null
             showPaymentConfirm = false
             awaitingDirectAppReturn = false
             requestStartedAt = System.currentTimeMillis()
             directRedirectMode = payRequest.launchDirectly
+            val initialTitle = payRequest.payeeName?.takeIf { it.isNotBlank() } ?: payRequest.purpose
+            editableTitle = initialTitle
+            val initialAnalyzed = UpiTransactionIntelligence.predictCategoryForTypedExpense(
+                title = initialTitle,
+                type = TransactionType.EXPENSE
+            )
+            if (initialAnalyzed.source != CategoryPredictionSource.DEFAULT) {
+                selectedCategory = initialAnalyzed.category
+                suggestedBadge = "Auto-detected"
+            }
             if (!payRequest.targetPackage.isNullOrBlank()) {
                 showAppPicker = false
                 if (payRequest.launchDirectly) {
@@ -270,14 +296,38 @@ fun UpiPaymentFlow(
     }
 
     LaunchedEffect(Unit) {
-        UpiPaymentBus.detectedPayments.collect { payment ->
-            val req = payRequest
-            if (req != null && payment.isDebit && payment.timestamp >= requestStartedAt - 5_000L) {
-                if (kotlin.math.abs(payment.amount - req.amount) < 0.05) {
-                    matchedNotification = payment
-                    if (!payment.upiTransactionId.isNullOrBlank()) {
-                        returnedTxnRef = payment.upiTransactionId
+        launch {
+            UpiPaymentBus.detectedPayments.collect { payment ->
+                val req = payRequest
+                if (req != null && payment.isDebit && payment.timestamp >= requestStartedAt - 5_000L) {
+                    if (kotlin.math.abs(payment.amount - req.amount) < 0.05) {
+                        matchedNotification = payment
+                        if (!payment.upiTransactionId.isNullOrBlank()) {
+                            returnedTxnRef = payment.upiTransactionId
+                        }
+                        val analyzed = UpiTransactionIntelligence.analyzeUpiPayment(
+                            rawTitle = payment.payeeName.ifBlank { req.purpose },
+                            rawText = payment.rawText,
+                            vpa = payment.upiId ?: req.vpa,
+                            merchantCode = req.merchantCode,
+                            isDebit = true,
+                            allowAi = true
+                        )
+                        if (!hasEditedTitleOrCategory) {
+                            editableTitle = analyzed.cleanTitle.ifBlank { payment.payeeName }
+                            selectedCategory = analyzed.suggestedCategory
+                            if (analyzed.source != CategoryPredictionSource.DEFAULT) {
+                                suggestedBadge = if (analyzed.source == CategoryPredictionSource.AI_MODEL) "AI Suggested" else "Auto-detected"
+                            }
+                        }
                     }
+                }
+            }
+        }
+        launch {
+            UpiPaymentBus.attemptEvents.collect { attempt ->
+                if (payRequest != null && attempt.timestamp >= requestStartedAt - 3_000L) {
+                    matchedAttemptFailure = attempt
                 }
             }
         }
@@ -445,11 +495,13 @@ fun UpiPaymentFlow(
             val resultState = upiIntentResult
             val effectiveStatus = when {
                 resultState?.status == UpiPaymentStatus.FAILED -> UpiPaymentStatus.FAILED
+                matchedAttemptFailure?.status == UpiPaymentStatus.FAILED -> UpiPaymentStatus.FAILED
                 resultState?.status == UpiPaymentStatus.PENDING -> UpiPaymentStatus.PENDING
                 resultState?.requiresServerVerification == true -> UpiPaymentStatus.PENDING
                 resultState?.status == UpiPaymentStatus.SUCCESSFUL -> UpiPaymentStatus.SUCCESSFUL
                 matchedNotification != null -> UpiPaymentStatus.SUCCESSFUL
                 resultState?.status == UpiPaymentStatus.CANCELLED -> UpiPaymentStatus.CANCELLED
+                matchedAttemptFailure?.status == UpiPaymentStatus.CANCELLED -> UpiPaymentStatus.CANCELLED
                 else -> UpiPaymentStatus.INITIATED
             }
 
@@ -664,6 +716,57 @@ fun UpiPaymentFlow(
                             }
 
                             UpiPaymentStatus.SUCCESSFUL, UpiPaymentStatus.INITIATED -> {
+                                if (onSaveConfirmedWithDetails != null) {
+                                    OutlinedTextField(
+                                        value = editableTitle,
+                                        onValueChange = {
+                                            editableTitle = it
+                                            hasEditedTitleOrCategory = true
+                                        },
+                                        label = { Text("Transaction Title", fontSize = 12.sp) },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("Category", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = ZenithTheme.textSecondary)
+                                        if (suggestedBadge != null) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = ZenithTheme.accentCyan, modifier = Modifier.size(11.dp))
+                                                Text(suggestedBadge!!, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.accentCyan)
+                                            }
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        items(
+                                            listOf(
+                                                "Food & Dining", "Shopping", "Transportation",
+                                                "Bills & Utilities", "Entertainment", "Healthcare",
+                                                "Subscriptions", "Travel", "Other"
+                                            )
+                                        ) { cat ->
+                                            FilterChip(
+                                                selected = selectedCategory == cat,
+                                                onClick = {
+                                                    hasEditedTitleOrCategory = true
+                                                    selectedCategory = cat
+                                                },
+                                                label = { Text(cat, fontSize = 11.sp, maxLines = 1) }
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                }
+
                                 val ctaColor = if (effectiveStatus == UpiPaymentStatus.SUCCESSFUL) {
                                     ZenithTheme.solidGreen
                                 } else {
@@ -680,7 +783,15 @@ fun UpiPaymentFlow(
                                         if (!hasSavedCurrentRequest) {
                                             hasSavedCurrentRequest = true
                                             showPaymentConfirm = false
-                                            onSaveConfirmed(returnedTxnRef)
+                                            if (onSaveConfirmedWithDetails != null) {
+                                                onSaveConfirmedWithDetails.invoke(
+                                                    editableTitle.trim().ifBlank { request.purpose },
+                                                    selectedCategory,
+                                                    returnedTxnRef
+                                                )
+                                            } else {
+                                                onSaveConfirmed(returnedTxnRef)
+                                            }
                                         }
                                     },
                                     enabled = !hasSavedCurrentRequest,

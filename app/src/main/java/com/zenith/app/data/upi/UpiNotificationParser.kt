@@ -2,6 +2,25 @@ package com.zenith.app.data.upi
 
 import java.util.regex.Pattern
 
+data class NotificationMetadata(
+    val category: String? = null,
+    val isGroupConversation: Boolean = false,
+    val hasMessagingStyleMessages: Boolean = false,
+    val conversationTitle: String? = null,
+    val isOngoing: Boolean = false
+)
+
+sealed interface UpiNotificationParseOutcome {
+    data class Parsed(val payment: ExtractedUpiPayment) : UpiNotificationParseOutcome
+    data class AttemptFailedOrCancelled(
+        val status: UpiPaymentStatus,
+        val sourceApp: String,
+        val amount: Double?,
+        val reason: String
+    ) : UpiNotificationParseOutcome
+    data class Ignored(val reason: String) : UpiNotificationParseOutcome
+}
+
 /**
  * Robust, deterministic pattern matcher for extracting UPI transaction details
  * from Android notification titles and text emitted by UPI applications and Indian banks.
@@ -20,6 +39,8 @@ object UpiNotificationParser {
         "com.amazon.mShop.android.shopping" to "Amazon Pay",
         "in.amazon.mShop.android.shopping" to "Amazon Pay",
         "com.whatsapp" to "WhatsApp Pay",
+        "com.whatsapp.w4b" to "WhatsApp Business",
+        "org.telegram.messenger" to "Telegram",
         "com.naviapp" to "Navi UPI",
         "com.mobikwik_new" to "MobiKwik",
         "com.freecharge.android" to "Freecharge",
@@ -42,6 +63,8 @@ object UpiNotificationParser {
         "com.pnb.pnbone" to "PNB One",
         "com.canarabank.ai1" to "Canara ai1",
         "com.fedmobile" to "FedMobile",
+        "com.idfcfirstbank.optimus" to "IDFC FIRST Bank",
+        "com.fss.indus" to "IndusMobile",
         // SMS / Messaging apps (strictly gated on bank/UPI SMS transaction structure)
         "com.google.android.apps.messaging" to "SMS Alert",
         "com.android.mms" to "SMS Alert",
@@ -56,6 +79,12 @@ object UpiNotificationParser {
         "com.samsung.android.messaging",
         "com.oneplus.mms",
         "com.coloros.mms"
+    )
+
+    private val MESSAGING_PACKAGES = setOf(
+        "com.whatsapp",
+        "com.whatsapp.w4b",
+        "org.telegram.messenger"
     )
 
     // Regex for matching currency amounts: ₹350, Rs. 350.00, Rs 500, INR 1,200.50, debited by 250, transfer of 500
@@ -94,15 +123,25 @@ object UpiNotificationParser {
     )
 
     private val SCHEDULED_OR_REQUEST_REGEX = Regex(
-        """\b(?:will be debited|yet to be debited|requested money|has requested|request from|payment request|collect request|mandate created|upcoming auto-?pay|login alert|transaction failed|payment failed|unsuccessful)\b""",
+        """\b(?:will be debited|yet to be debited|requested money|has requested|request from|payment request|collect request|mandate created|upcoming auto-?pay|login alert)\b""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val FAILED_OR_CANCELLED_REGEX = Regex(
+        """\b(?:transaction failed|payment failed|payment unsuccessful|unsuccessful|payment declined|declined by|could not be completed|transaction declined|payment cancelled|payment canceled|cancelled by user)\b""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val WHATSAPP_CHAT_NOISE_REGEX = Regex(
+        """\b(?:missed voice call|missed video call|checking for new messages|new messages|unread messages|incoming voice call|incoming video call|tap for more info|waiting for this message|deleted this message)\b""",
         RegexOption.IGNORE_CASE
     )
 
     /**
-     * Checks whether a package is a supported UPI, banking, or SMS alert app.
+     * Checks whether a package is a supported or user-enabled UPI, banking, or SMS alert app.
      */
     fun isSupportedPackage(packageName: String): Boolean {
-        return MONITORED_PACKAGES.containsKey(packageName)
+        return MONITORED_PACKAGES.containsKey(packageName) || NotificationAppPolicyStore.isPackageAllowed(packageName)
     }
 
     /**
@@ -110,25 +149,80 @@ object UpiNotificationParser {
      * a valid debit/credit transaction is detected.
      */
     fun parse(packageName: String, title: String?, text: String?): ExtractedUpiPayment? {
-        if (!isSupportedPackage(packageName)) return null
+        return (parseWithOutcome(packageName, title, text) as? UpiNotificationParseOutcome.Parsed)?.payment
+    }
+
+    /**
+     * Rich outcome parser that preserves WhatsApp/messenger filtering, failure/cancel signals,
+     * and custom package profiles.
+     */
+    fun parseWithOutcome(
+        packageName: String,
+        title: String?,
+        text: String?,
+        metadata: NotificationMetadata? = null,
+        messengerFilterMode: MessengerFilterMode = MessengerFilterMode.STRICT_BANK_ALERTS_ONLY,
+        customProfile: ParserProfile? = null
+    ): UpiNotificationParseOutcome {
+        val allowed = isSupportedPackage(packageName)
+        if (!allowed) return UpiNotificationParseOutcome.Ignored("Unsupported package")
 
         val combined = "${title.orEmpty()} ${text.orEmpty()}".trim()
-        if (combined.isBlank()) return null
+        if (combined.isBlank()) return UpiNotificationParseOutcome.Ignored("Empty notification")
+        if (metadata?.isOngoing == true) return UpiNotificationParseOutcome.Ignored("Ongoing notification")
 
-        // Ignore OTPs, login alerts, requests to pay, failed txns, and promotional banners
-        if (isNonTransactionNotification(combined)) return null
-
-        // SMS apps handle personal chats too: require explicit bank/UPI transaction markers
-        if (packageName in SMS_PACKAGES && !isLikelyFinancialSms(combined)) return null
-
+        val profile = customProfile ?: NotificationAppPolicyStore.getParserProfile(packageName)
         val appName = resolveSourceApp(packageName, combined)
+
+        // WhatsApp / Messaging strict gate: block group chats, personal chat chatter, media/calls
+        if (packageName in MESSAGING_PACKAGES || profile == ParserProfile.MESSENGER_STRICT) {
+            if (messengerFilterMode == MessengerFilterMode.OFF) {
+                return UpiNotificationParseOutcome.Ignored("Messaging alerts disabled")
+            }
+            if (!isLikelyMessagingFinancialAlert(title, combined, metadata, messengerFilterMode)) {
+                return UpiNotificationParseOutcome.Ignored("Filtered casual WhatsApp / chat message")
+            }
+        }
+
+        // Ignore OTPs, login alerts, payment requests, and promotional banners
+        if (isNonTransactionNotification(combined)) {
+            return UpiNotificationParseOutcome.Ignored("Non-transaction alert (OTP/request/promo)")
+        }
+
+        // Detect explicit failed / cancelled UPI payment alerts so active return flows can respond cleanly
+        if (FAILED_OR_CANCELLED_REGEX.containsMatchIn(combined)) {
+            val failedAmt = extractAmount(combined)
+            val status = if (combined.contains("cancel", ignoreCase = true)) {
+                UpiPaymentStatus.CANCELLED
+            } else {
+                UpiPaymentStatus.FAILED
+            }
+            return UpiNotificationParseOutcome.AttemptFailedOrCancelled(
+                status = status,
+                sourceApp = appName,
+                amount = failedAmt,
+                reason = combined.take(180)
+            )
+        }
+
+        // SMS & strict bank apps require explicit bank/UPI transaction markers
+        if ((packageName in SMS_PACKAGES || profile == ParserProfile.BANK_OR_SMS) &&
+            packageName !in MONITORED_PACKAGES.filterValues { it != "SMS Alert" }.keys &&
+            !isLikelyFinancialSms(combined)
+        ) {
+            return UpiNotificationParseOutcome.Ignored("Missing financial SMS markers")
+        }
+        if (packageName in SMS_PACKAGES && !isLikelyFinancialSms(combined)) {
+            return UpiNotificationParseOutcome.Ignored("Non-financial SMS")
+        }
 
         // Detect if transaction is debit or credit
         val isDebit = isDebitTransaction(combined)
 
         // 1. Extract Amount
-        val amount = extractAmount(combined) ?: return null
-        if (amount <= 0.0) return null
+        val amount = extractAmount(combined)
+            ?: return UpiNotificationParseOutcome.Ignored("No valid transaction amount")
+        if (amount <= 0.0) return UpiNotificationParseOutcome.Ignored("Non-positive amount")
 
         // 2. Extract UTR / Reference Number
         val utr = extractUtr(combined)
@@ -142,22 +236,70 @@ object UpiNotificationParser {
         // 5. Smart Category Prediction (learned merchant/VPA rules take priority)
         val category = predictCategory(payee, combined, vpa)
 
-        return ExtractedUpiPayment(
-            amount = amount,
-            payeeName = payee,
-            upiId = vpa,
-            upiTransactionId = utr,
-            sourceApp = appName,
-            timestamp = System.currentTimeMillis(),
-            detectedCategory = category,
-            rawText = combined,
-            isDebit = isDebit
+        return UpiNotificationParseOutcome.Parsed(
+            ExtractedUpiPayment(
+                amount = amount,
+                payeeName = payee,
+                upiId = vpa,
+                upiTransactionId = utr,
+                sourceApp = appName,
+                timestamp = System.currentTimeMillis(),
+                detectedCategory = category,
+                rawText = combined,
+                isDebit = isDebit
+            )
         )
     }
 
+    private fun isLikelyMessagingFinancialAlert(
+        title: String?,
+        combined: String,
+        metadata: NotificationMetadata?,
+        mode: MessengerFilterMode
+    ): Boolean {
+        if (mode == MessengerFilterMode.OFF) return false
+        if (metadata?.isGroupConversation == true) return false
+        if (WHATSAPP_CHAT_NOISE_REGEX.containsMatchIn(combined)) return false
+
+        val lower = combined.lowercase()
+        val hasGroupMarker = !metadata?.conversationTitle.isNullOrBlank() &&
+            !metadata?.conversationTitle.orEmpty().contains("bank", ignoreCase = true) &&
+            !metadata?.conversationTitle.orEmpty().contains("pay", ignoreCase = true)
+        if (hasGroupMarker) return false
+
+        // Reject casual first-person / conversational messages like "hey I paid ₹500 yesterday, send me 250"
+        val looksConversational = Regex(
+            """\b(?:hey|bro|machan|da|dude|yesterday|tomorrow|send me|give me|pay me|sent me|split|gpay me|please send|can you)\b|[?]""",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn(lower)
+        val hasExplicitBankOrPayStructure = containsAny(
+            lower,
+            "a/c", "acct", "account", "vpa", "utr", "upi ref", "rrn",
+            "avl bal", "avbl bal", "whatsapp pay", "paid via whatsapp",
+            "debited from", "credited to", "transaction id", "txn id", "imps", "neft"
+        )
+
+        if (looksConversational && !hasExplicitBankOrPayStructure) return false
+
+        if (mode == MessengerFilterMode.STRICT_BANK_ALERTS_ONLY) {
+            val senderLooksOfficial = title.orEmpty().lowercase().let { t ->
+                t.contains("bank") || t.contains("pay") || t.contains("upi") ||
+                    t.contains("hdfc") || t.contains("sbi") || t.contains("icici") ||
+                    t.contains("axis") || t.contains("kotak") || t.contains("alert")
+            }
+            return hasExplicitBankOrPayStructure || (senderLooksOfficial && isLikelyFinancialSms(combined))
+        }
+
+        // ALL_FINANCIAL still guards against personal MessagingStyle threads lacking bank/UPI structure
+        if (metadata?.hasMessagingStyleMessages == true && !hasExplicitBankOrPayStructure) {
+            return false
+        }
+        return hasExplicitBankOrPayStructure || isLikelyFinancialSms(combined)
+    }
+
     private fun resolveSourceApp(packageName: String, combined: String): String {
-        val mapped = MONITORED_PACKAGES[packageName] ?: "UPI"
-        if (packageName !in SMS_PACKAGES) return mapped
+        val mapped = MONITORED_PACKAGES[packageName] ?: NotificationAppPolicyStore.getDisplayName(packageName)
+        if (packageName !in SMS_PACKAGES && packageName !in MESSAGING_PACKAGES) return mapped
 
         val lower = combined.lowercase()
         return when {
@@ -366,8 +508,23 @@ object UpiNotificationParser {
             // Entertainment
             containsAny(text, "bookmyshow", "pvr", "inox", "cinema", "movies", "theatre", "netflix", "prime video", "spotify", "hotstar", "youtube", "gaming", "steam", "playstation") -> "Entertainment"
 
+            // Subscriptions
+            containsAny(text, "subscription", "icloud", "google one", "chatgpt", "openai", "apple music", "jiocinema", "sony liv", "zee5") -> "Subscriptions"
+
             // Healthcare & Medicine
             containsAny(text, "apollo", "medplus", "pharmacy", "chemist", "hospital", "clinic", "doctor", "dr.", "medical", "medicos", "dental", "diagnostics", "lab", "1mg", "pharmeasy", "netmeds", "health") -> "Healthcare"
+
+            // Housing & Rent
+            containsAny(text, "rent", "landlord", "house rent", "pg rent", "hostel", "maintenance", "nobroker") -> "Housing & Rent"
+
+            // Education
+            containsAny(text, "school", "college", "tuition", "university", "coursera", "udemy", "exam fee", "books", "stationery") -> "Education"
+
+            // Personal Care
+            containsAny(text, "salon", "haircut", "parlour", "spa", "grooming", "urban company", "skincare") -> "Personal Care"
+
+            // Travel
+            containsAny(text, "makemytrip", "goibibo", "cleartrip", "redbus", "oyo", "airbnb", "booking.com", "resort", "lodge") -> "Travel"
 
             // Investments & Transfers
             containsAny(text, "zerodha", "groww", "angelone", "upstox", "mutual fund", "sip", "deposit", "investment", "gold", "share") -> "Investments"

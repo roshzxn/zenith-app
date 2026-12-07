@@ -10,6 +10,7 @@ import android.os.Build
 import android.provider.MediaStore
 import android.widget.Toast
 import androidx.compose.animation.*
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -20,8 +21,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -35,6 +38,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -42,9 +47,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -54,6 +63,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.zenith.app.data.database.CashFlowDatabase
 import com.zenith.app.data.models.*
 import com.zenith.app.data.repository.FamilyTxAttribution
+import com.zenith.app.data.upi.UpiTransactionIntelligence
 import com.zenith.app.data.util.CategoryIconHelper
 import com.zenith.app.domain.FamilyAvatarCatalog
 import com.zenith.app.domain.FamilyMemberInfo
@@ -63,6 +73,7 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.*
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TransactionDetailModal(
     transaction: TransactionEntity,
@@ -94,6 +105,46 @@ fun TransactionDetailModal(
     var editNote by remember(transaction) { mutableStateOf(transaction.note) }
     var editCustomLabel by remember(transaction) { mutableStateOf(transaction.customLabel) }
     var editPaidByUserId by remember(transaction, familyAttribution) { mutableStateOf(familyAttribution?.paidByUserId) }
+    var hasManuallySelectedCategory by remember(transaction) { mutableStateOf(false) }
+
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val editAmountFocus = remember { FocusRequester() }
+    val editLabelFocus = remember { FocusRequester() }
+    val editNoteFocus = remember { FocusRequester() }
+    val editTitleBringIntoView = remember { BringIntoViewRequester() }
+    val editAmountBringIntoView = remember { BringIntoViewRequester() }
+    val editLabelBringIntoView = remember { BringIntoViewRequester() }
+    val editNoteBringIntoView = remember { BringIntoViewRequester() }
+
+    val categoryList = remember {
+        listOf(
+            "Food & Dining",
+            "Transportation",
+            "Shopping",
+            "Bills & Utilities",
+            "Housing & Rent",
+            "Healthcare",
+            "Entertainment",
+            "Education",
+            "Salary & Income"
+        )
+    }
+
+    LaunchedEffect(isEditing, editTitle, editNote, editType, hasManuallySelectedCategory) {
+        if (!isEditing || hasManuallySelectedCategory || editTitle == transaction.title) return@LaunchedEffect
+        val prediction = UpiTransactionIntelligence.predictCategoryForTypedExpense(
+            title = editTitle,
+            note = editNote,
+            type = editType,
+            availableCategories = categoryList
+        )
+        if (prediction.source != com.zenith.app.data.upi.CategoryPredictionSource.DEFAULT &&
+            categoryList.contains(prediction.category)
+        ) {
+            editCategory = prediction.category
+        }
+    }
 
     val isExpense = transaction.type == TransactionType.EXPENSE
     val icon = categoryVectorFor(transaction.categoryIconName, transaction.category)
@@ -101,95 +152,142 @@ fun TransactionDetailModal(
         SimpleDateFormat("EEEE, dd MMMM yyyy 'at' hh:mm a", Locale.getDefault()).format(Date(transaction.dateMillis))
     }
 
-    val categoryList = listOf(
-        "Food & Dining",
-        "Transportation",
-        "Shopping",
-        "Bills & Utilities",
-        "Housing & Rent",
-        "Healthcare",
-        "Entertainment",
-        "Education",
-        "Salary & Income"
-    )
-
     val paymentMethods = listOf("UPI", "Cash", "Credit Card", "Debit Card", "Bank Transfer")
     val imageUriToDisplay = receiptState?.imageUri ?: transaction.receiptImageUri
     val hasReceipt = receiptState != null || receiptItemsState.isNotEmpty() || !imageUriToDisplay.isNullOrBlank()
 
-    Dialog(
+    ZenithFormDialogScaffold(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-    ) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = ZenithTheme.cardSurface,
-            border = BorderStroke(1.dp, ZenithTheme.borderColor),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 20.dp)
-                .imePadding()
-                .testTag("transaction_detail_modal")
-        ) {
-            Column(
+        anchorBottom = isEditing,
+        modifier = Modifier.testTag("transaction_detail_modal"),
+        header = {
+            Row(
                 modifier = Modifier
-                    .padding(22.dp)
-                    .verticalScroll(rememberScrollState())
+                    .fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        val isFamilyEntry = transaction.financeScope == FinanceScope.FAMILY
-                        val badgeColor = if (isFamilyEntry) ZenithTheme.accentCyan else ZenithTheme.accentGreen
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = badgeColor.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.35f))
-                        ) {
-                            Text(
-                                text = if (isFamilyEntry) "FAMILY LEDGER" else "PERSONAL LEDGER",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = badgeColor,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                letterSpacing = 1.sp
-                            )
-                        }
-
-                        if (hasReceipt) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = ZenithTheme.accentPurple.copy(alpha = 0.16f),
-                                border = BorderStroke(1.dp, ZenithTheme.accentPurple.copy(alpha = 0.35f))
-                            ) {
-                                Text(
-                                    text = "Receipt Attached",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = ZenithTheme.accentPurple,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val isFamilyEntry = transaction.financeScope == FinanceScope.FAMILY
+                    val badgeColor = if (isFamilyEntry) ZenithTheme.accentCyan else ZenithTheme.accentGreen
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = badgeColor.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.35f))
+                    ) {
+                        Text(
+                            text = if (isFamilyEntry) "FAMILY LEDGER" else "PERSONAL LEDGER",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = badgeColor,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            letterSpacing = 1.sp
+                        )
                     }
 
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(32.dp)
-                            .testTag("close_detail_modal")
-                    ) {
-                        Icon(Icons.Default.Close, contentDescription = "Close", tint = ZenithTheme.textSecondary)
+                    if (hasReceipt) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = ZenithTheme.accentPurple.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, ZenithTheme.accentPurple.copy(alpha = 0.35f))
+                        ) {
+                            Text(
+                                text = "Receipt Attached",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = ZenithTheme.accentPurple,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                IconButton(
+                    onClick = {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                        onDismiss()
+                    },
+                    modifier = Modifier
+                        .size(32.dp)
+                        .testTag("close_detail_modal")
+                ) {
+                    Icon(Icons.Default.Close, contentDescription = "Close", tint = ZenithTheme.textSecondary)
+                }
+            }
+        },
+        footer = if (isEditing) {
+            {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
+                            isEditing = false
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 46.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Cancel", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                    }
 
-                if (!isEditing) {
+                    Button(
+                        onClick = {
+                            val parsedAmt = editAmountText.replace(',', '.').toDoubleOrNull() ?: transaction.amount
+                            if (editTitle.isNotBlank() && parsedAmt > 0) {
+                                focusManager.clearFocus()
+                                keyboardController?.hide()
+                                val updated = transaction.copy(
+                                    title = editTitle.trim(),
+                                    amount = parsedAmt,
+                                    type = editType,
+                                    category = editCategory,
+                                    categoryIconName = CategoryIconHelper.iconNameForCategory(editCategory),
+                                    paymentMethod = editPaymentMethod,
+                                    note = editNote.trim(),
+                                    customLabel = editCustomLabel.trim(),
+                                    updatedAt = System.currentTimeMillis()
+                                )
+                                if (onUpdateWithPaidBy != null) {
+                                    onUpdateWithPaidBy.invoke(updated, editPaidByUserId)
+                                } else {
+                                    onUpdate?.invoke(updated)
+                                }
+                                Toast.makeText(context, "Transaction updated!", Toast.LENGTH_SHORT).show()
+                                isEditing = false
+                                onDismiss()
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 46.dp)
+                            .testTag("btn_save_tx_edit"),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidGreen)
+                    ) {
+                        Text("Save Changes", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, color = Color.White)
+                    }
+                }
+            }
+        } else {
+            null
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp)
+        ) {
+            if (!isEditing) {
                     val typeColor = if (isExpense) ZenithTheme.accentRed else ZenithTheme.accentGreen
 
                     Row(
@@ -582,7 +680,14 @@ fun TransactionDetailModal(
                         onValueChange = { editTitle = it },
                         label = { Text("Title") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Next
+                        ),
+                        keyboardActions = KeyboardActions(onNext = { editAmountFocus.requestFocus() }),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .bringIntoViewOnFocus(editTitleBringIntoView)
                     )
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -597,9 +702,16 @@ fun TransactionDetailModal(
                             }
                         },
                         label = { Text("Amount ($currencySymbol)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal,
+                            imeAction = ImeAction.Next
+                        ),
+                        keyboardActions = KeyboardActions(onNext = { editLabelFocus.requestFocus() }),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(editAmountFocus)
+                            .bringIntoViewOnFocus(editAmountBringIntoView)
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -613,7 +725,10 @@ fun TransactionDetailModal(
                         items(categoryList) { cat ->
                             FilterChip(
                                 selected = editCategory == cat,
-                                onClick = { editCategory = cat },
+                                onClick = {
+                                    hasManuallySelectedCategory = true
+                                    editCategory = cat
+                                },
                                 label = { Text(text = cat, fontSize = 11.sp, maxLines = 1, softWrap = false) }
                             )
                         }
@@ -659,7 +774,15 @@ fun TransactionDetailModal(
                         onValueChange = { editCustomLabel = it },
                         label = { Text("Custom Label (Optional)") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Next
+                        ),
+                        keyboardActions = KeyboardActions(onNext = { editNoteFocus.requestFocus() }),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(editLabelFocus)
+                            .bringIntoViewOnFocus(editLabelBringIntoView)
                     )
 
                     Spacer(modifier = Modifier.height(8.dp))
@@ -669,65 +792,25 @@ fun TransactionDetailModal(
                         onValueChange = { editNote = it },
                         label = { Text("Note (Optional)") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Sentences,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                focusManager.clearFocus()
+                                keyboardController?.hide()
+                            }
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(editNoteFocus)
+                            .bringIntoViewOnFocus(editNoteBringIntoView)
                     )
 
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { isEditing = false },
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 44.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text("Cancel", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
-                        }
-
-                        Button(
-                            onClick = {
-                                val parsedAmt = editAmountText.replace(',', '.').toDoubleOrNull() ?: transaction.amount
-                                if (editTitle.isNotBlank() && parsedAmt > 0) {
-                                    val updated = transaction.copy(
-                                        title = editTitle,
-                                        amount = parsedAmt,
-                                        type = editType,
-                                        category = editCategory,
-                                        categoryIconName = CategoryIconHelper.iconNameForCategory(editCategory),
-                                        paymentMethod = editPaymentMethod,
-                                        note = editNote,
-                                        customLabel = editCustomLabel.trim(),
-                                        updatedAt = System.currentTimeMillis()
-                                    )
-                                    if (onUpdateWithPaidBy != null) {
-                                        onUpdateWithPaidBy.invoke(updated, editPaidByUserId)
-                                    } else {
-                                        onUpdate?.invoke(updated)
-                                    }
-                                    Toast.makeText(context, "Transaction updated!", Toast.LENGTH_SHORT).show()
-                                    isEditing = false
-                                    onDismiss()
-                                }
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 44.dp)
-                                .testTag("btn_save_tx_edit"),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidGreen)
-                        ) {
-                            Text("Save Changes", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, color = Color.White)
-                        }
-                    }
+                    Spacer(modifier = Modifier.height(6.dp))
                 }
             }
-        }
     }
 
     if (showDeleteConfirm) {

@@ -39,13 +39,27 @@ import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zenith.app.BuildConfig
+import com.zenith.app.data.upi.NotificationAppPolicyStore
 import com.zenith.app.data.upi.UpiNotificationListenerService
 import com.zenith.app.data.upi.UpiService
 import com.zenith.app.data.util.NumberFormatStyle
@@ -53,8 +67,11 @@ import com.zenith.app.ui.components.BackupRestoreModal
 import com.zenith.app.ui.components.CleanCard
 import com.zenith.app.ui.components.ExportDataModal
 import com.zenith.app.ui.components.ImportDataModal
+import com.zenith.app.ui.components.NotificationAppSelectorDialog
 import com.zenith.app.ui.components.PaymentMethodDropdown
+import com.zenith.app.ui.components.ZenithFormDialogScaffold
 import com.zenith.app.ui.components.ZenithLogo
+import com.zenith.app.ui.components.bringIntoViewOnFocus
 import com.zenith.app.ui.theme.ZenithAccentPreset
 import com.zenith.app.ui.theme.ZenithCardDensity
 import com.zenith.app.ui.theme.ZenithMotionSpec
@@ -104,6 +121,7 @@ fun ProfileScreen(
     val recentsPrivacyEnabled by viewModel.recentsPrivacyEnabled.collectAsStateWithLifecycle()
     val budgetAlertThresholdPct by viewModel.budgetAlertThresholdPct.collectAsStateWithLifecycle()
     val defaultUpiAppPackage by viewModel.defaultUpiAppPackage.collectAsStateWithLifecycle()
+    val homeWidgetConfigs by viewModel.homeWidgetConfigs.collectAsStateWithLifecycle()
 
     val syncState by viewModel.syncUiState.collectAsStateWithLifecycle()
     val financialContext by viewModel.financialContext.collectAsStateWithLifecycle()
@@ -112,6 +130,8 @@ fun ProfileScreen(
     var initialAuthModeIsSignUp by remember { mutableStateOf(false) }
     var showEditNameDialog by remember { mutableStateOf(false) }
     var showUpiSettingsDialog by remember { mutableStateOf(false) }
+    var showNotificationAppsDialog by remember { mutableStateOf(false) }
+    var showCustomizeWidgetsDialog by remember { mutableStateOf(false) }
     var showClearDataDialog by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
@@ -1123,6 +1143,19 @@ fun ProfileScreen(
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = ZenithTheme.borderColor)
+                Spacer(modifier = Modifier.height(10.dp))
+
+                PreferenceActionRow(
+                    icon = Icons.Default.Widgets,
+                    title = "Home Screen & Launcher Widgets",
+                    subtitle = "${homeWidgetConfigs.count { it.enabled }} of ${homeWidgetConfigs.size} overview widgets active • Pin Android widgets",
+                    actionLabel = "Customize",
+                    accentColor = ZenithTheme.accentIndigo,
+                    onClick = { showCustomizeWidgetsDialog = true }
+                )
             }
 
             Spacer(modifier = Modifier.height(18.dp))
@@ -1357,7 +1390,24 @@ fun ProfileScreen(
                     Toast.makeText(context, "Posted test alert to your notification shade.", Toast.LENGTH_SHORT).show()
                 }
             },
+            onOpenAppSelection = { showNotificationAppsDialog = true },
             onDismiss = { showUpiSettingsDialog = false }
+        )
+    }
+
+    if (showNotificationAppsDialog) {
+        NotificationAppSelectorDialog(
+            onDismiss = { showNotificationAppsDialog = false }
+        )
+    }
+
+    if (showCustomizeWidgetsDialog) {
+        com.zenith.app.ui.components.CustomizeHomeWidgetsSheet(
+            configs = homeWidgetConfigs,
+            onToggleVisibility = { type, enabled -> viewModel.setHomeWidgetVisibility(type, enabled) },
+            onMoveWidget = { type, dir -> viewModel.moveHomeWidget(type, dir) },
+            onResetDefault = { viewModel.resetHomeWidgetLayout() },
+            onDismiss = { showCustomizeWidgetsDialog = false }
         )
     }
 
@@ -1829,26 +1879,32 @@ fun UserProfileGlassHeader(
             Spacer(modifier = Modifier.width(14.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Text(
                         text = if (!isGuest) userName else "Offline Vault (Private)",
                         fontSize = 17.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = ZenithTheme.textPrimary
+                        color = ZenithTheme.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
 
                     if (!isGuest) {
                         IconButton(
                             onClick = onEditNameClick,
                             modifier = Modifier
-                                .padding(start = 4.dp)
-                                .size(24.dp)
+                                .size(36.dp)
+                                .testTag("btn_edit_profile_name")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Edit,
                                 contentDescription = "Edit Name",
                                 tint = ZenithTheme.accentIndigo,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
@@ -1857,7 +1913,9 @@ fun UserProfileGlassHeader(
                 Text(
                     text = if (!isGuest) (userEmail ?: "Cloud Account") else "Private Vault • 100% Stored On Device",
                     fontSize = 12.sp,
-                    color = ZenithTheme.textSecondary
+                    color = ZenithTheme.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
 
                 Row(
@@ -1951,68 +2009,81 @@ fun UserProfileGlassHeader(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun EditNameDialog(
     currentName: String,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit
 ) {
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val nameBring = remember { BringIntoViewRequester() }
     var name by remember { mutableStateOf(currentName) }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = ZenithTheme.cardSurface,
-            border = BorderStroke(1.dp, ZenithTheme.borderColor),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp)
-        ) {
-            Column(modifier = Modifier.padding(20.dp)) {
+    ZenithFormDialogScaffold(
+        onDismissRequest = onDismiss,
+        anchorBottom = true,
+        header = {
+            Column {
                 Text("Edit Display Name", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.textPrimary)
-                Text("Personalize your greeting in Zenith", fontSize = 12.sp, color = ZenithTheme.textSecondary, modifier = Modifier.padding(top = 4.dp))
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Your Name") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                Text("Personalize your greeting in Zenith", fontSize = 12.sp, color = ZenithTheme.textSecondary, modifier = Modifier.padding(top = 2.dp))
+            }
+        },
+        footer = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(46.dp),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    OutlinedButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text("Cancel")
-                    }
+                    Text("Cancel")
+                }
 
-                    Button(
-                        onClick = { if (name.isNotBlank()) onSave(name.trim()) },
-                        enabled = name.isNotBlank(),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidGreen)
-                    ) {
-                        Text("Save", fontWeight = FontWeight.Bold, color = Color.White)
-                    }
+                Button(
+                    onClick = {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                        if (name.isNotBlank()) onSave(name.trim())
+                    },
+                    enabled = name.isNotBlank(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidGreen)
+                ) {
+                    Text("Save", fontWeight = FontWeight.Bold, color = Color.White)
                 }
             }
         }
+    ) {
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text("Your Name") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Words,
+                imeAction = ImeAction.Done
+            ),
+            keyboardActions = KeyboardActions(
+                onDone = {
+                    focusManager.clearFocus()
+                    keyboardController?.hide()
+                    if (name.isNotBlank()) onSave(name.trim())
+                }
+            ),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .bringIntoViewOnFocus(nameBring)
+        )
     }
 }
 
@@ -2120,6 +2191,7 @@ fun PreferenceActionRow(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AuthDialog(
     isSignUpInitial: Boolean,
@@ -2127,81 +2199,56 @@ fun AuthDialog(
     onSignIn: (String, String) -> Unit,
     onSignUp: (String, String, String) -> Unit
 ) {
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     var isSignUp by remember { mutableStateOf(isSignUpInitial) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var fullName by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = ZenithTheme.cardSurface,
-            border = BorderStroke(1.dp, ZenithTheme.borderColor),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+    val emailFocus = remember { FocusRequester() }
+    val passFocus = remember { FocusRequester() }
+    val nameBring = remember { BringIntoViewRequester() }
+    val emailBring = remember { BringIntoViewRequester() }
+    val passBring = remember { BringIntoViewRequester() }
+
+    ZenithFormDialogScaffold(
+        onDismissRequest = onDismiss,
+        anchorBottom = true,
+        header = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                ZenithLogo(size = 40.dp)
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Text(
-                    text = if (isSignUp) "Create Zenith Account" else "Sign In to Zenith",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = ZenithTheme.textPrimary
-                )
-                Text(
-                    text = if (isSignUp) "Encrypted cloud backup & device sync" else "Access your synced personal wealth vault",
-                    fontSize = 12.sp,
-                    color = ZenithTheme.textSecondary,
-                    modifier = Modifier.padding(top = 2.dp)
-                )
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                if (isSignUp) {
-                    OutlinedTextField(
-                        value = fullName,
-                        onValueChange = { fullName = it },
-                        label = { Text("Full Name") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ZenithLogo(size = 38.dp)
+                    Column {
+                        Text(
+                            text = if (isSignUp) "Create Zenith Account" else "Sign In to Zenith",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = ZenithTheme.textPrimary
+                        )
+                        Text(
+                            text = if (isSignUp) "Encrypted cloud backup & sync" else "Access your synced wealth vault",
+                            fontSize = 11.5.sp,
+                            color = ZenithTheme.textSecondary
+                        )
+                    }
                 }
-
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = { email = it },
-                    label = { Text("Email Address") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("Password") },
-                    singleLine = true,
-                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(modifier = Modifier.height(18.dp))
-
+                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = "Close", tint = ZenithTheme.textSecondary)
+                }
+            }
+        },
+        footer = {
+            Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Button(
                     onClick = {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
                         if (isSignUp) {
                             if (email.isNotBlank() && password.isNotBlank()) {
                                 onSignUp(email.trim(), password.trim(), fullName.trim().ifBlank { email.substringBefore("@") })
@@ -2212,16 +2259,15 @@ fun AuthDialog(
                             }
                         }
                     },
+                    enabled = email.isNotBlank() && password.isNotBlank(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidGreen)
                 ) {
                     Text(if (isSignUp) "Create Account" else "Sign In", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.White)
                 }
-
-                Spacer(modifier = Modifier.height(12.dp))
 
                 TextButton(onClick = { isSignUp = !isSignUp }) {
                     Text(
@@ -2232,6 +2278,83 @@ fun AuthDialog(
                 }
             }
         }
+    ) {
+        if (isSignUp) {
+            OutlinedTextField(
+                value = fullName,
+                onValueChange = { fullName = it },
+                label = { Text("Full Name") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Words,
+                    imeAction = ImeAction.Next
+                ),
+                keyboardActions = KeyboardActions(onNext = { emailFocus.requestFocus() }),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .bringIntoViewOnFocus(nameBring)
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+        }
+
+        OutlinedTextField(
+            value = email,
+            onValueChange = { email = it },
+            label = { Text("Email Address") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Email,
+                imeAction = ImeAction.Next
+            ),
+            keyboardActions = KeyboardActions(onNext = { passFocus.requestFocus() }),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(emailFocus)
+                .bringIntoViewOnFocus(emailBring)
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it },
+            label = { Text("Password") },
+            singleLine = true,
+            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                    Icon(
+                        imageVector = if (passwordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                        contentDescription = if (passwordVisible) "Hide password" else "Show password",
+                        tint = ZenithTheme.textSecondary
+                    )
+                }
+            },
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                imeAction = ImeAction.Done
+            ),
+            keyboardActions = KeyboardActions(
+                onDone = {
+                    focusManager.clearFocus()
+                    keyboardController?.hide()
+                    if (email.isNotBlank() && password.isNotBlank()) {
+                        if (isSignUp) {
+                            onSignUp(email.trim(), password.trim(), fullName.trim().ifBlank { email.substringBefore("@") })
+                        } else {
+                            onSignIn(email.trim(), password.trim())
+                        }
+                    }
+                }
+            ),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(passFocus)
+                .bringIntoViewOnFocus(passBring)
+        )
     }
 }
 
@@ -2251,321 +2374,330 @@ fun UpiNotificationSettingsDialog(
     onReconnectListener: () -> Unit = {},
     onSimulateTestPayment: () -> Unit,
     onTestShadeNotification: () -> Unit = {},
+    onOpenAppSelection: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = ZenithTheme.cardSurface,
-            border = BorderStroke(1.dp, ZenithTheme.borderColor),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp)
+    val context = LocalContext.current
+    val policyVersion by NotificationAppPolicyStore.policyVersion.collectAsStateWithLifecycle()
+    val enabledAppCount = remember(policyVersion) {
+        NotificationAppPolicyStore.enabledAppCount(context)
+    }
+    val whatsappMode = remember(policyVersion) {
+        NotificationAppPolicyStore.getMessengerFilterMode(context)
+    }
+
+    ZenithFormDialogScaffold(
+        onDismissRequest = onDismiss,
+        anchorBottom = true,
+        header = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    val headerColor = when {
+                        !isPermissionGranted || (isAutoDetectEnabled && !isListenerBound) -> ZenithTheme.accentAmber
+                        !isAutoDetectEnabled -> ZenithTheme.textSecondary
+                        else -> ZenithTheme.accentGreen
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(headerColor.copy(alpha = 0.16f))
+                            .border(1.dp, headerColor.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
                     ) {
-                        val headerColor = when {
-                            !isPermissionGranted || (isAutoDetectEnabled && !isListenerBound) -> ZenithTheme.accentAmber
-                            !isAutoDetectEnabled -> ZenithTheme.textSecondary
-                            else -> ZenithTheme.accentGreen
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(headerColor.copy(alpha = 0.16f))
-                                .border(1.dp, headerColor.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.NotificationsActive,
-                                contentDescription = null,
-                                tint = headerColor,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-
-                        Column {
-                            Text(
-                                text = "Auto-Track UPI Payments",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = ZenithTheme.textPrimary
-                            )
-                            Text(
-                                text = "Instant zero-click expense logging",
-                                fontSize = 11.sp,
-                                color = ZenithTheme.textSecondary
-                            )
-                        }
-                    }
-
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Default.Close, contentDescription = "Close", tint = ZenithTheme.textSecondary)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = ZenithTheme.cardVariantSurface,
-                    border = BorderStroke(1.dp, ZenithTheme.borderColor),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "Data Disclosure: Zenith reads UPI and banking transaction notifications strictly on-device to prefill amount, merchant, and mode. Personal chats, OTPs, and non-financial alerts are ignored and never uploaded.",
-                        fontSize = 10.5.sp,
-                        color = ZenithTheme.textSecondary,
-                        lineHeight = 14.sp,
-                        modifier = Modifier.padding(10.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                val statusAccent = when {
-                    !isPermissionGranted -> ZenithTheme.accentAmber
-                    !isAutoDetectEnabled -> ZenithTheme.textSecondary
-                    !isListenerBound -> ZenithTheme.accentAmber
-                    else -> ZenithTheme.accentGreen
-                }
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = statusAccent.copy(alpha = 0.10f),
-                    border = BorderStroke(1.dp, statusAccent.copy(alpha = 0.35f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = if (isPermissionGranted && isAutoDetectEnabled && isListenerBound) Icons.Default.CheckCircle else Icons.Default.Warning,
-                                contentDescription = null,
-                                tint = statusAccent,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = when {
-                                    !isPermissionGranted -> "Notification Listener Required"
-                                    !isAutoDetectEnabled -> "Detection Paused in App"
-                                    !isListenerBound -> "Listener Disconnected by System"
-                                    else -> "Service Active & Listening"
-                                },
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = statusAccent
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(4.dp))
-
-                        Text(
-                            text = when {
-                                !isPermissionGranted -> "Enable Notification Access for Zenith. On Android 13+ sideloaded APKs, first open App Info -> ⋮ menu -> Allow restricted settings."
-                                !isAutoDetectEnabled -> "Notification listener is granted in system, but paused by your in-app preference."
-                                !isListenerBound -> "Permission is granted, but Android unbound the background listener (common after APK install or battery optimization). Tap Reconnect below."
-                                else -> "Zenith is actively monitoring UPI, banking, and transaction SMS notifications 100% on-device."
-                            },
-                            fontSize = 11.sp,
-                            color = ZenithTheme.textSecondary,
-                            lineHeight = 15.sp
+                        Icon(
+                            imageVector = Icons.Default.NotificationsActive,
+                            contentDescription = null,
+                            tint = headerColor,
+                            modifier = Modifier.size(22.dp)
                         )
+                    }
 
-                        if (!isPermissionGranted) {
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Button(
-                                onClick = onOpenSystemSettings,
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.accentAmber),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(38.dp)
-                            ) {
-                                Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.Black)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Grant Listener in Settings", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-                            }
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                OutlinedButton(
-                                    onClick = onOpenAppInfoSettings,
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(36.dp)
-                                ) {
-                                    Text("Open App Info (Restricted Settings)", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = ZenithTheme.textPrimary)
-                                }
-                            }
-                        } else if (isAutoDetectEnabled && !isListenerBound) {
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Button(
-                                onClick = onReconnectListener,
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.accentAmber),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(38.dp)
-                            ) {
-                                Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.Black)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Reconnect Background Listener", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedButton(
-                                onClick = onOpenAppInfoSettings,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(36.dp)
-                            ) {
-                                Text("Check Battery / Unrestricted Usage", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = ZenithTheme.textPrimary)
-                            }
-                        }
-
-                        if (isPermissionGranted && !isPostNotificationsGranted) {
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Button(
-                                onClick = onRequestPostNotifications,
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidIndigo),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(38.dp)
-                            ) {
-                                Icon(Icons.Default.Notifications, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Allow Shade Confirmations", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                            }
-                        }
+                    Column {
+                        Text(
+                            text = "Auto-Track UPI Payments",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = ZenithTheme.textPrimary
+                        )
+                        Text(
+                            text = "Instant zero-click expense logging",
+                            fontSize = 11.sp,
+                            color = ZenithTheme.textSecondary
+                        )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
-
-                CleanCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    backgroundColor = ZenithTheme.cardVariantSurface
+                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = "Close", tint = ZenithTheme.textSecondary)
+                }
+            }
+        },
+        footer = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onSimulateTestPayment,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp)
                 ) {
-                    PreferenceSwitchRow(
-                        icon = Icons.Default.PowerSettingsNew,
-                        title = "Enable Auto-Detection",
-                        subtitle = "Toggle payment interceptor inside Zenith",
-                        checked = isAutoDetectEnabled,
-                        onCheckedChange = onToggleAutoDetect
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text("Test Modal", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+
+                OutlinedButton(
+                    onClick = onTestShadeNotification,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp)
+                ) {
+                    Icon(Icons.Default.Notifications, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text("Test Shade", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                }
+
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .weight(0.9f)
+                        .height(44.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidGreen)
+                ) {
+                    Text("Done", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color.White)
+                }
+            }
+        }
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = ZenithTheme.cardVariantSurface,
+            border = BorderStroke(1.dp, ZenithTheme.borderColor),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = "Data Disclosure: Zenith reads notifications only from apps you allow below. Personal WhatsApp chats, OTPs, and non-financial alerts are filtered on-device and never uploaded.",
+                fontSize = 10.5.sp,
+                color = ZenithTheme.textSecondary,
+                lineHeight = 14.sp,
+                modifier = Modifier.padding(10.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        val statusAccent = when {
+            !isPermissionGranted -> ZenithTheme.accentAmber
+            !isAutoDetectEnabled -> ZenithTheme.textSecondary
+            !isListenerBound -> ZenithTheme.accentAmber
+            else -> ZenithTheme.accentGreen
+        }
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = statusAccent.copy(alpha = 0.10f),
+            border = BorderStroke(1.dp, statusAccent.copy(alpha = 0.35f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = if (isPermissionGranted && isAutoDetectEnabled && isListenerBound) Icons.Default.CheckCircle else Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = statusAccent,
+                        modifier = Modifier.size(18.dp)
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    HorizontalDivider(color = ZenithTheme.borderColor)
-                    Spacer(modifier = Modifier.height(10.dp))
-                    PreferenceSwitchRow(
-                        icon = Icons.Default.Bolt,
-                        title = "Hands-Free Auto-Save",
-                        subtitle = "Log detected payments silently without 1-tap prompt",
-                        checked = isInstantAutoSaveEnabled,
-                        onCheckedChange = onToggleInstantAutoSave
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = when {
+                            !isPermissionGranted -> "Notification Listener Required"
+                            !isAutoDetectEnabled -> "Detection Paused in App"
+                            !isListenerBound -> "Listener Disconnected by System"
+                            else -> "Service Active & Listening"
+                        },
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = statusAccent
                     )
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
-                    text = "Supported Payment Apps",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = ZenithTheme.textPrimary
+                    text = when {
+                        !isPermissionGranted -> "Enable Notification Access for Zenith. On Android 13+ sideloaded APKs, first open App Info -> ⋮ menu -> Allow restricted settings."
+                        !isAutoDetectEnabled -> "Notification listener is granted in system, but paused by your in-app preference."
+                        !isListenerBound -> "Permission is granted, but Android unbound the background listener. Tap Reconnect below."
+                        else -> "Zenith is monitoring $enabledAppCount selected app(s) on-device."
+                    },
+                    fontSize = 11.sp,
+                    color = ZenithTheme.textSecondary,
+                    lineHeight = 15.sp
                 )
-                Spacer(modifier = Modifier.height(6.dp))
 
-                val supportedApps = listOf(
-                    "Google Pay", "PhonePe", "Paytm", "CRED", "BHIM",
-                    "Amazon Pay", "PayZapp", "SBI YONO", "iMobile Pay", "Axis Mobile",
-                    "Kotak811", "Bank SMS"
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    supportedApps.forEach { appName ->
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = ZenithTheme.cardVariantSurface,
-                            border = BorderStroke(1.dp, ZenithTheme.borderColor)
+                if (!isPermissionGranted) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        onClick = onOpenSystemSettings,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.accentAmber),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(38.dp)
+                    ) {
+                        Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.Black)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Grant Listener in Settings", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = onOpenAppInfoSettings,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(36.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(ZenithTheme.accentGreen)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(appName, fontSize = 11.sp, color = ZenithTheme.textSecondary)
-                            }
+                            Text("Open App Info (Restricted Settings)", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = ZenithTheme.textPrimary)
                         }
+                    }
+                } else if (isAutoDetectEnabled && !isListenerBound) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        onClick = onReconnectListener,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.accentAmber),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(38.dp)
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.Black)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Reconnect Background Listener", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = onOpenAppInfoSettings,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(36.dp)
+                    ) {
+                        Text("Check Battery / Unrestricted Usage", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = ZenithTheme.textPrimary)
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = onSimulateTestPayment,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(42.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp)
-                    ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text("Test Modal", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    }
-
-                    OutlinedButton(
-                        onClick = onTestShadeNotification,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(42.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp)
-                    ) {
-                        Icon(Icons.Default.Notifications, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text("Test Shade", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    }
-
+                if (isPermissionGranted && !isPostNotificationsGranted) {
+                    Spacer(modifier = Modifier.height(10.dp))
                     Button(
-                        onClick = onDismiss,
+                        onClick = onRequestPostNotifications,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidIndigo),
                         modifier = Modifier
-                            .weight(0.9f)
-                            .height(42.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidGreen)
+                            .fillMaxWidth()
+                            .height(38.dp)
                     ) {
-                        Text("Done", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color.White)
+                        Icon(Icons.Default.Notifications, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Allow Shade Confirmations", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                 }
             }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Interactive App Selection Trigger Card
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = ZenithTheme.accentCyan.copy(alpha = 0.10f),
+            border = BorderStroke(1.dp, ZenithTheme.accentCyan.copy(alpha = 0.35f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .clickable { onOpenAppSelection() }
+                .testTag("btn_open_notification_app_selection")
+        ) {
+            Row(
+                modifier = Modifier.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(ZenithTheme.accentCyan.copy(alpha = 0.18f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.Apps, contentDescription = null, tint = ZenithTheme.accentCyan, modifier = Modifier.size(20.dp))
+                    }
+                    Column {
+                        Text(
+                            text = "Select Notification Apps",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = ZenithTheme.textPrimary
+                        )
+                        Text(
+                            text = "$enabledAppCount enabled • WhatsApp: ${whatsappMode.label}",
+                            fontSize = 11.sp,
+                            color = ZenithTheme.textSecondary
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
+                    contentDescription = "Open app selector",
+                    tint = ZenithTheme.accentCyan,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        CleanCard(
+            modifier = Modifier.fillMaxWidth(),
+            backgroundColor = ZenithTheme.cardVariantSurface
+        ) {
+            PreferenceSwitchRow(
+                icon = Icons.Default.PowerSettingsNew,
+                title = "Enable Auto-Detection",
+                subtitle = "Toggle payment interceptor inside Zenith",
+                checked = isAutoDetectEnabled,
+                onCheckedChange = onToggleAutoDetect
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = ZenithTheme.borderColor)
+            Spacer(modifier = Modifier.height(10.dp))
+            PreferenceSwitchRow(
+                icon = Icons.Default.Bolt,
+                title = "Hands-Free Auto-Save",
+                subtitle = "Log detected payments silently without 1-tap prompt",
+                checked = isInstantAutoSaveEnabled,
+                onCheckedChange = onToggleInstantAutoSave
+            )
         }
     }
 }

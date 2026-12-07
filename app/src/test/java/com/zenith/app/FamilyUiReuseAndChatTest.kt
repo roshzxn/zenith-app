@@ -148,7 +148,7 @@ class FamilyUiReuseAndChatTest {
         composeTestRule.onNodeWithTag("add_transaction_amount_field").performScrollTo().performTextInput("550")
         composeTestRule.onNodeWithTag("add_transaction_title_field").performScrollTo().performTextInput("Electricity Bill")
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("save_transaction_button").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("save_transaction_button").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
 
         assertEquals(u2, capturedPaidBy)

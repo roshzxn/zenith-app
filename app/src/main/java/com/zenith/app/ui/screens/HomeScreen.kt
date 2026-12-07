@@ -44,10 +44,20 @@ import com.zenith.app.data.models.TransactionEntity
 import com.zenith.app.data.models.TransactionType
 import com.zenith.app.data.upi.ExtractedUpiPayment
 import com.zenith.app.data.util.AmountFormatter
+import com.zenith.app.ui.components.BudgetProgressWidgetCard
 import com.zenith.app.ui.components.CleanCard
+import com.zenith.app.ui.components.CustomizeHomeWidgetsSheet
+import com.zenith.app.ui.components.HomeWidgetConfigItem
+import com.zenith.app.ui.components.HomeWidgetPrefsStore
+import com.zenith.app.ui.components.HomeWidgetType
+import com.zenith.app.ui.components.MonthlyIncomeExpenseWidgetCard
 import com.zenith.app.ui.components.RollingCounterText
 import com.zenith.app.ui.components.TransactionDetailModal
 import com.zenith.app.ui.components.TransactionItemCard
+import com.zenith.app.ui.components.WeeklySpendingOverviewWidgetCard
+import com.zenith.app.ui.components.computeBudgetProgressItems
+import com.zenith.app.ui.components.computeMonthlyCashflowSummary
+import com.zenith.app.ui.components.computeWeeklySpendingSummary
 import com.zenith.app.ui.components.pressScaleClickable
 import com.zenith.app.ui.theme.ZenithTheme
 import com.zenith.app.ui.viewmodel.CashFlowUiState
@@ -68,6 +78,7 @@ fun HomeScreen(
     onOpenUpiScanner: () -> Unit = {},
     onDeleteTransaction: (TransactionEntity) -> Unit,
     onNavigateToActivity: () -> Unit,
+    onNavigateToAnalytics: () -> Unit = {},
     onNavigateToProfile: () -> Unit,
     onNavigateToBudgets: () -> Unit = {},
     onUpdateTransaction: ((TransactionEntity) -> Unit)? = null,
@@ -89,12 +100,23 @@ fun HomeScreen(
     onOpenFamilyManage: () -> Unit = onNavigateToProfile,
     canModifyTransaction: (TransactionEntity) -> Boolean = { true },
     onUpdateFamilyTransaction: ((TransactionEntity, String?) -> Unit)? = null,
+    homeWidgetConfigs: List<HomeWidgetConfigItem> = HomeWidgetPrefsStore.defaultLayout(),
+    onToggleHomeWidgetVisibility: ((HomeWidgetType, Boolean) -> Unit)? = null,
+    onMoveHomeWidget: ((HomeWidgetType, Int) -> Unit)? = null,
+    onResetHomeWidgets: (() -> Unit)? = null,
     bottomContentPadding: Dp = 116.dp
 ) {
     var selectedTransactionForDetails by remember { mutableStateOf<TransactionEntity?>(null) }
+    var showCustomizeWidgetsSheet by remember { mutableStateOf(false) }
+    var localWidgetConfigs by remember(homeWidgetConfigs) { mutableStateOf(homeWidgetConfigs) }
+    val activeWidgetConfigs = if (onToggleHomeWidgetVisibility != null) homeWidgetConfigs else localWidgetConfigs
+    val enabledWidgets = remember(activeWidgetConfigs) { activeWidgetConfigs.filter { it.enabled } }
 
     // Home always reflects allTransactions so Activity filters never alter the dashboard
     val displayedTransactions = state.allTransactions
+    val monthlyCashflowSummary = remember(displayedTransactions) { computeMonthlyCashflowSummary(displayedTransactions) }
+    val weeklySpendingSummary = remember(displayedTransactions) { computeWeeklySpendingSummary(displayedTransactions) }
+    val budgetWidgetItems = remember(state.budgets, displayedTransactions) { computeBudgetProgressItems(state.budgets, displayedTransactions) }
 
     // Dynamic Spending Insight
     val spendingInsight = remember(displayedTransactions, totalExpense, totalIncome) {
@@ -725,286 +747,8 @@ fun HomeScreen(
             }
         }
 
-        // --- 2. HERO BALANCE CARD ---
-        item {
-            Card(
-                shape = RoundedCornerShape(26.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("net_balance_card")
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            brush = ZenithTheme.heroGradient,
-                            shape = RoundedCornerShape(26.dp)
-                        )
-                        .border(1.dp, ZenithTheme.heroBorderColor, RoundedCornerShape(26.dp))
-                        .padding(22.dp)
-                ) {
-                    Column {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    text = if (financialContext.isFamilyModeActive && financialContext.activeFamily != null) {
-                                        "${financialContext.activeFamily.avatarEmoji} ${financialContext.activeFamily.name.uppercase()} BALANCE"
-                                    } else {
-                                        "TOTAL NET BALANCE"
-                                    },
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.4.sp,
-                                    color = ZenithTheme.accentIndigo,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                IconButton(
-                                    onClick = onToggleHideBalance,
-                                    modifier = Modifier.size(24.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (state.isBalanceHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                        contentDescription = "Toggle Balance Privacy",
-                                        tint = ZenithTheme.accentIndigo.copy(alpha = 0.85f),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-
-                            if (displayedTransactions.isNotEmpty()) {
-                                Spacer(modifier = Modifier.width(8.dp))
-                                val badgeColor = if (netBalance >= 0) ZenithTheme.accentGreen else ZenithTheme.accentRed
-                                Surface(
-                                    color = badgeColor.copy(alpha = 0.14f),
-                                    shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.35f))
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = if (netBalance >= 0) Icons.AutoMirrored.Filled.TrendingUp else Icons.AutoMirrored.Filled.TrendingDown,
-                                            contentDescription = null,
-                                            tint = badgeColor,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = if (netBalance >= 0) "Surplus" else "Deficit",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = badgeColor,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        RollingCounterText(
-                            amount = netBalance,
-                            currencySymbol = state.currencySymbol,
-                            isMasked = state.isBalanceHidden,
-                            decimalPlaces = 2,
-                            fontSize = 34.sp,
-                            fontWeight = FontWeight.Black,
-                            color = ZenithTheme.textPrimary,
-                            letterSpacing = (-0.5).sp,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        Spacer(modifier = Modifier.height(18.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = ZenithTheme.cardSurface.copy(alpha = if (ZenithTheme.isDark) 0.72f else 0.90f),
-                                border = BorderStroke(1.dp, ZenithTheme.borderColor),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(ZenithTheme.accentGreen.copy(alpha = 0.14f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            Icons.Default.ArrowDownward,
-                                            contentDescription = null,
-                                            tint = ZenithTheme.accentGreen,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f, fill = true)) {
-                                        Text(
-                                            "Income",
-                                            fontSize = 11.sp,
-                                            color = ZenithTheme.textSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        RollingCounterText(
-                                            amount = totalIncome,
-                                            currencySymbol = state.currencySymbol,
-                                            prefix = "+",
-                                            isMasked = state.isBalanceHidden,
-                                            decimalPlaces = 0,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = ZenithTheme.accentGreen,
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
-                                    }
-                                }
-                            }
-
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = ZenithTheme.cardSurface.copy(alpha = if (ZenithTheme.isDark) 0.72f else 0.90f),
-                                border = BorderStroke(1.dp, ZenithTheme.borderColor),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(ZenithTheme.accentRed.copy(alpha = 0.14f)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            Icons.Default.ArrowUpward,
-                                            contentDescription = null,
-                                            tint = ZenithTheme.accentRed,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f, fill = true)) {
-                                        Text(
-                                            "Spent",
-                                            fontSize = 11.sp,
-                                            color = ZenithTheme.textSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        RollingCounterText(
-                                            amount = totalExpense,
-                                            currencySymbol = state.currencySymbol,
-                                            prefix = "-",
-                                            isMasked = state.isBalanceHidden,
-                                            decimalPlaces = 0,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = ZenithTheme.accentRed,
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        if (financialContext.isFamilyModeActive) {
-                            val sharedLimit = state.budgets.firstOrNull {
-                                it.categoryName.equals("Overall", ignoreCase = true)
-                            }?.monthlyLimit?.takeIf { it > 0.0 }
-                                ?: financialContext.activeFamily?.monthlyBudgetLimit?.takeIf { it > 0.0 }
-                                ?: state.budgets.sumOf { it.monthlyLimit }.takeIf { it > 0.0 }
-                                ?: 0.0
-                            if (sharedLimit > 0.0) {
-                                val remaining = sharedLimit - totalExpense
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = ZenithTheme.cardSurface.copy(alpha = if (ZenithTheme.isDark) 0.72f else 0.90f),
-                                    border = BorderStroke(1.dp, ZenithTheme.borderColor),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onNavigateToBudgets() }
-                                        .testTag("home_shared_family_budget_strip")
-                                ) {
-                                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = "Shared Family Budget",
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = ZenithTheme.textSecondary
-                                            )
-                                            val numStyle = ZenithTheme.numberFormat
-                                            val remainingLabel = if (state.isBalanceHidden) {
-                                                "${state.currencySymbol}•••• left"
-                                            } else if (remaining >= 0) {
-                                                "${state.currencySymbol}${AmountFormatter.formatNumber(remaining, 0, numStyle)} left"
-                                            } else {
-                                                "Over by ${state.currencySymbol}${AmountFormatter.formatNumber(-remaining, 0, numStyle)}"
-                                            }
-                                            Text(
-                                                text = remainingLabel,
-                                                fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (remaining >= 0) ZenithTheme.accentCyan else ZenithTheme.accentRed
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        val rawProgress = (totalExpense / sharedLimit).toFloat().coerceIn(0f, 1f)
-                                        val animatedBudgetProgress by animateFloatAsState(
-                                            targetValue = rawProgress,
-                                            animationSpec = tween(ZenithTheme.motionSpec.durationMs(450)),
-                                            label = "home_family_budget_progress"
-                                        )
-                                        LinearProgressIndicator(
-                                            progress = { animatedBudgetProgress },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(5.dp)
-                                                .clip(RoundedCornerShape(3.dp)),
-                                            color = if (remaining >= 0) ZenithTheme.accentCyan else ZenithTheme.accentRed,
-                                            trackColor = ZenithTheme.borderColor
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-        }
-
-        // --- 3. QUICK ACTIONS HUB (4 Cards: Scan QR, UPI Pay, Receipt, Voice Entry) ---
-        item {
+        // --- 2. QUICK ACTIONS HUB (4 Cards: Scan QR, UPI Pay, Receipt, Voice Entry) ---
+        item(key = "home_quick_actions") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1052,7 +796,570 @@ fun HomeScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+
+        // --- 2B. DASHBOARD WIDGETS HEADER ---
+        item(key = "home_widgets_toolbar") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Widgets,
+                        contentDescription = null,
+                        tint = ZenithTheme.accentIndigo,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Overview Widgets",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = ZenithTheme.textSecondary,
+                        letterSpacing = 0.3.sp
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = ZenithTheme.cardVariantSurface,
+                    border = BorderStroke(1.dp, ZenithTheme.borderColor),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { showCustomizeWidgetsSheet = true }
+                        .testTag("btn_customize_widgets")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Tune,
+                            contentDescription = "Customize Widgets",
+                            tint = ZenithTheme.accentIndigo,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = "Customize",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = ZenithTheme.textPrimary
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+        }
+
+        if (enabledWidgets.isEmpty()) {
+            item(key = "home_widgets_empty") {
+                CleanCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("empty_widgets_card"),
+                    backgroundColor = ZenithTheme.cardSurface,
+                    borderColor = ZenithTheme.borderColor,
+                    contentPadding = PaddingValues(18.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "All home widgets are hidden",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = ZenithTheme.textPrimary
+                        )
+                        Text(
+                            text = "Turn on Total Balance, Cash Flow, Weekly Spend, Budgets, or Recent Activity anytime.",
+                            fontSize = 11.5.sp,
+                            color = ZenithTheme.textSecondary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
+                        )
+                        Button(
+                            onClick = { showCustomizeWidgetsSheet = true },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidIndigo)
+                        ) {
+                            Text("Customize Widgets", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+            }
+        }
+
+        // --- 3. CUSTOMIZABLE ORDERED WIDGETS ---
+        enabledWidgets.forEach { widgetConfig ->
+            when (widgetConfig.type) {
+                HomeWidgetType.TOTAL_BALANCE -> {
+                    item(key = "widget_total_balance") {
+                        Card(
+                            shape = RoundedCornerShape(26.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateItem()
+                                .testTag("net_balance_card")
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(
+                                        brush = ZenithTheme.heroGradient,
+                                        shape = RoundedCornerShape(26.dp)
+                                    )
+                                    .border(1.dp, ZenithTheme.heroBorderColor, RoundedCornerShape(26.dp))
+                                    .padding(22.dp)
+                            ) {
+                                Column {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(
+                                                text = if (financialContext.isFamilyModeActive && financialContext.activeFamily != null) {
+                                                    "${financialContext.activeFamily.avatarEmoji} ${financialContext.activeFamily.name.uppercase()} BALANCE"
+                                                } else {
+                                                    "TOTAL NET BALANCE"
+                                                },
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                letterSpacing = 0.4.sp,
+                                                color = ZenithTheme.accentIndigo,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            IconButton(
+                                                onClick = onToggleHideBalance,
+                                                modifier = Modifier.size(24.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (state.isBalanceHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                                    contentDescription = "Toggle Balance Privacy",
+                                                    tint = ZenithTheme.accentIndigo.copy(alpha = 0.85f),
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+
+                                        if (displayedTransactions.isNotEmpty()) {
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            val badgeColor = if (netBalance >= 0) ZenithTheme.accentGreen else ZenithTheme.accentRed
+                                            Surface(
+                                                color = badgeColor.copy(alpha = 0.14f),
+                                                shape = RoundedCornerShape(10.dp),
+                                                border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.35f))
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (netBalance >= 0) Icons.AutoMirrored.Filled.TrendingUp else Icons.AutoMirrored.Filled.TrendingDown,
+                                                        contentDescription = null,
+                                                        tint = badgeColor,
+                                                        modifier = Modifier.size(13.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text(
+                                                        text = if (netBalance >= 0) "Surplus" else "Deficit",
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = badgeColor,
+                                                        maxLines = 1,
+                                                        softWrap = false
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.height(10.dp))
+
+                                    RollingCounterText(
+                                        amount = netBalance,
+                                        currencySymbol = state.currencySymbol,
+                                        isMasked = state.isBalanceHidden,
+                                        decimalPlaces = 2,
+                                        fontSize = 34.sp,
+                                        fontWeight = FontWeight.Black,
+                                        color = ZenithTheme.textPrimary,
+                                        letterSpacing = (-0.5).sp,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+
+                                    Spacer(modifier = Modifier.height(18.dp))
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = ZenithTheme.cardSurface.copy(alpha = if (ZenithTheme.isDark) 0.72f else 0.90f),
+                                            border = BorderStroke(1.dp, ZenithTheme.borderColor),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(28.dp)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(ZenithTheme.accentGreen.copy(alpha = 0.14f)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        Icons.Default.ArrowDownward,
+                                                        contentDescription = null,
+                                                        tint = ZenithTheme.accentGreen,
+                                                        modifier = Modifier.size(15.dp)
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.width(10.dp))
+                                                Column(modifier = Modifier.weight(1f, fill = true)) {
+                                                    Text(
+                                                        "Income",
+                                                        fontSize = 11.sp,
+                                                        color = ZenithTheme.textSecondary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    RollingCounterText(
+                                                        amount = totalIncome,
+                                                        currencySymbol = state.currencySymbol,
+                                                        prefix = "+",
+                                                        isMasked = state.isBalanceHidden,
+                                                        decimalPlaces = 0,
+                                                        fontSize = 14.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = ZenithTheme.accentGreen,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        Surface(
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = ZenithTheme.cardSurface.copy(alpha = if (ZenithTheme.isDark) 0.72f else 0.90f),
+                                            border = BorderStroke(1.dp, ZenithTheme.borderColor),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(28.dp)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(ZenithTheme.accentRed.copy(alpha = 0.14f)),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        Icons.Default.ArrowUpward,
+                                                        contentDescription = null,
+                                                        tint = ZenithTheme.accentRed,
+                                                        modifier = Modifier.size(15.dp)
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.width(10.dp))
+                                                Column(modifier = Modifier.weight(1f, fill = true)) {
+                                                    Text(
+                                                        "Spent",
+                                                        fontSize = 11.sp,
+                                                        color = ZenithTheme.textSecondary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    RollingCounterText(
+                                                        amount = totalExpense,
+                                                        currencySymbol = state.currencySymbol,
+                                                        prefix = "-",
+                                                        isMasked = state.isBalanceHidden,
+                                                        decimalPlaces = 0,
+                                                        fontSize = 14.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = ZenithTheme.accentRed,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    if (financialContext.isFamilyModeActive) {
+                                        val sharedLimit = state.budgets.firstOrNull {
+                                            it.categoryName.equals("Overall", ignoreCase = true)
+                                        }?.monthlyLimit?.takeIf { it > 0.0 }
+                                            ?: financialContext.activeFamily?.monthlyBudgetLimit?.takeIf { it > 0.0 }
+                                            ?: state.budgets.sumOf { it.monthlyLimit }.takeIf { it > 0.0 }
+                                            ?: 0.0
+                                        if (sharedLimit > 0.0) {
+                                            val remaining = sharedLimit - totalExpense
+                                            Spacer(modifier = Modifier.height(12.dp))
+                                            Surface(
+                                                shape = RoundedCornerShape(14.dp),
+                                                color = ZenithTheme.cardSurface.copy(alpha = if (ZenithTheme.isDark) 0.72f else 0.90f),
+                                                border = BorderStroke(1.dp, ZenithTheme.borderColor),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable { onNavigateToBudgets() }
+                                                    .testTag("home_shared_family_budget_strip")
+                                            ) {
+                                                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(
+                                                            text = "Shared Family Budget",
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = ZenithTheme.textSecondary
+                                                        )
+                                                        val numStyle = ZenithTheme.numberFormat
+                                                        val remainingLabel = if (state.isBalanceHidden) {
+                                                            "${state.currencySymbol}•••• left"
+                                                        } else if (remaining >= 0) {
+                                                            "${state.currencySymbol}${AmountFormatter.formatNumber(remaining, 0, numStyle)} left"
+                                                        } else {
+                                                            "Over by ${state.currencySymbol}${AmountFormatter.formatNumber(-remaining, 0, numStyle)}"
+                                                        }
+                                                        Text(
+                                                            text = remainingLabel,
+                                                            fontSize = 11.5.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = if (remaining >= 0) ZenithTheme.accentCyan else ZenithTheme.accentRed
+                                                        )
+                                                    }
+                                                    Spacer(modifier = Modifier.height(6.dp))
+                                                    val rawProgress = (totalExpense / sharedLimit).toFloat().coerceIn(0f, 1f)
+                                                    val animatedBudgetProgress by animateFloatAsState(
+                                                        targetValue = rawProgress,
+                                                        animationSpec = tween(ZenithTheme.motionSpec.durationMs(450)),
+                                                        label = "home_family_budget_progress"
+                                                    )
+                                                    LinearProgressIndicator(
+                                                        progress = { animatedBudgetProgress },
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(5.dp)
+                                                            .clip(RoundedCornerShape(3.dp)),
+                                                        color = if (remaining >= 0) ZenithTheme.accentCyan else ZenithTheme.accentRed,
+                                                        trackColor = ZenithTheme.borderColor
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
+                }
+
+                HomeWidgetType.MONTHLY_INCOME_EXPENSE -> {
+                    item(key = "widget_monthly_income_expense") {
+                        Box(modifier = Modifier.animateItem()) {
+                            MonthlyIncomeExpenseWidgetCard(
+                                summary = monthlyCashflowSummary,
+                                currencySymbol = state.currencySymbol,
+                                isBalanceHidden = state.isBalanceHidden,
+                                onOpenAnalytics = onNavigateToAnalytics
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
+                }
+
+                HomeWidgetType.WEEKLY_SPENDING_OVERVIEW -> {
+                    item(key = "widget_weekly_spending") {
+                        Box(modifier = Modifier.animateItem()) {
+                            WeeklySpendingOverviewWidgetCard(
+                                summary = weeklySpendingSummary,
+                                currencySymbol = state.currencySymbol,
+                                isBalanceHidden = state.isBalanceHidden,
+                                onOpenAnalytics = onNavigateToAnalytics
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
+                }
+
+                HomeWidgetType.BUDGET_PROGRESS -> {
+                    item(key = "widget_budget_progress") {
+                        Box(modifier = Modifier.animateItem()) {
+                            BudgetProgressWidgetCard(
+                                items = budgetWidgetItems,
+                                currencySymbol = state.currencySymbol,
+                                isBalanceHidden = state.isBalanceHidden,
+                                onOpenBudgets = onNavigateToBudgets
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+                    }
+                }
+
+                HomeWidgetType.RECENT_TRANSACTIONS -> {
+                    item(key = "widget_recent_transactions_header") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateItem()
+                                .testTag("widget_recent_transactions"),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Recent Activity",
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ZenithTheme.textPrimary
+                                )
+                                Text(
+                                    text = "Tap any entry for full breakdown",
+                                    fontSize = 11.sp,
+                                    color = ZenithTheme.textSecondary
+                                )
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = ZenithTheme.solidGreen,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { onOpenAddTransaction() }
+                                        .testTag("fab_add_transaction")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Default.Add, contentDescription = "Add Transaction", tint = Color.White, modifier = Modifier.size(14.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("Add", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                    }
+                                }
+
+                                TextButton(
+                                    onClick = onNavigateToActivity,
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = "See all →",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = ZenithTheme.accentGreen
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+
+                    if (displayedTransactions.isEmpty()) {
+                        item(key = "widget_recent_transactions_empty") {
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = ZenithTheme.cardGlassBackground,
+                                border = BorderStroke(1.dp, ZenithTheme.borderColor),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(ZenithTheme.accentIndigo.copy(alpha = 0.14f))
+                                            .border(1.dp, ZenithTheme.accentIndigo.copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
+                                            contentDescription = null,
+                                            tint = ZenithTheme.accentIndigo,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Text(
+                                        text = "No transactions yet",
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = ZenithTheme.textPrimary
+                                    )
+                                    Text(
+                                        text = "Track your income, daily spends, or scan a UPI QR code to get started.",
+                                        fontSize = 12.sp,
+                                        color = ZenithTheme.textSecondary,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(top = 4.dp, bottom = 14.dp)
+                                    )
+                                    Button(
+                                        onClick = onOpenAddTransaction,
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidGreen),
+                                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)
+                                    ) {
+                                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Add Transaction", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White)
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(14.dp))
+                        }
+                    } else {
+                        items(displayedTransactions.take(6), key = { "recent_${it.id}" }) { tx ->
+                            TransactionItemCard(
+                                transaction = tx,
+                                currencySymbol = state.currencySymbol,
+                                isMasked = state.isBalanceHidden,
+                                familyAttribution = tx.serverId?.let { state.txAttributionByServerId[it] },
+                                onClick = { selectedTransactionForDetails = it },
+                                onLongClick = { selectedTransactionForDetails = it },
+                                modifier = Modifier.animateItem()
+                            )
+                        }
+                        item(key = "widget_recent_transactions_spacer") {
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
+                    }
+                }
+            }
         }
 
         // --- 3B. MISSED / PENDING DETECTED UPI PAYMENTS RECOVERY QUEUE ---
@@ -1314,138 +1621,45 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(18.dp))
         }
+    }
 
-        // --- 6. RECENT TRANSACTIONS HEADER & LIST ---
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Recent Activity",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = ZenithTheme.textPrimary
-                    )
-                    Text(
-                        text = "Tap any entry for full breakdown",
-                        fontSize = 11.sp,
-                        color = ZenithTheme.textSecondary
-                    )
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = ZenithTheme.solidGreen,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onOpenAddTransaction() }
-                            .testTag("fab_add_transaction")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = "Add Transaction", tint = Color.White, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Add", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                        }
-                    }
-
-                    TextButton(
-                        onClick = onNavigateToActivity,
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = "See all →",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = ZenithTheme.accentGreen
-                        )
+    if (showCustomizeWidgetsSheet) {
+        CustomizeHomeWidgetsSheet(
+            configs = activeWidgetConfigs,
+            onToggleVisibility = { type, enabled ->
+                if (onToggleHomeWidgetVisibility != null) {
+                    onToggleHomeWidgetVisibility(type, enabled)
+                } else {
+                    localWidgetConfigs = localWidgetConfigs.map {
+                        if (it.type == type) it.copy(enabled = enabled) else it
                     }
                 }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-
-        if (displayedTransactions.isEmpty()) {
-            item {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = ZenithTheme.cardGlassBackground,
-                    border = BorderStroke(1.dp, ZenithTheme.borderColor),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(ZenithTheme.accentIndigo.copy(alpha = 0.14f))
-                                .border(1.dp, ZenithTheme.accentIndigo.copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
-                                contentDescription = null,
-                                tint = ZenithTheme.accentIndigo,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "No transactions yet",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = ZenithTheme.textPrimary
-                        )
-                        Text(
-                            text = "Track your income, daily spends, or scan a UPI QR code to get started.",
-                            fontSize = 12.sp,
-                            color = ZenithTheme.textSecondary,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(top = 4.dp, bottom = 14.dp)
-                        )
-                        Button(
-                            onClick = onOpenAddTransaction,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidGreen),
-                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Add Transaction", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White)
+            },
+            onMoveWidget = { type, dir ->
+                if (onMoveHomeWidget != null) {
+                    onMoveHomeWidget(type, dir)
+                } else {
+                    val mutable = localWidgetConfigs.toMutableList()
+                    val idx = mutable.indexOfFirst { it.type == type }
+                    if (idx != -1) {
+                        val target = (idx + dir).coerceIn(0, mutable.lastIndex)
+                        if (target != idx) {
+                            val item = mutable.removeAt(idx)
+                            mutable.add(target, item)
+                            localWidgetConfigs = mutable
                         }
                     }
                 }
-            }
-        } else {
-            items(displayedTransactions.take(6), key = { "recent_${it.id}" }) { tx ->
-                TransactionItemCard(
-                    transaction = tx,
-                    currencySymbol = state.currencySymbol,
-                    isMasked = state.isBalanceHidden,
-                    familyAttribution = tx.serverId?.let { state.txAttributionByServerId[it] },
-                    onClick = { selectedTransactionForDetails = it },
-                    onLongClick = { selectedTransactionForDetails = it },
-                    modifier = Modifier.animateItem()
-                )
-            }
-        }
+            },
+            onResetDefault = {
+                if (onResetHomeWidgets != null) {
+                    onResetHomeWidgets()
+                } else {
+                    localWidgetConfigs = HomeWidgetPrefsStore.defaultLayout()
+                }
+            },
+            onDismiss = { showCustomizeWidgetsSheet = false }
+        )
     }
 
     selectedTransactionForDetails?.let { tx ->

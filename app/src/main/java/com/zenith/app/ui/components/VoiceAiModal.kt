@@ -17,6 +17,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,6 +25,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,15 +41,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,6 +73,7 @@ enum class VoiceModalState {
     ERROR
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun VoiceAiModal(
     isProcessing: Boolean,
@@ -433,6 +440,8 @@ fun VoiceAiModal(
         )
     }
 
+    val focusManager = LocalFocusManager.current
+    val editTitleFocus = remember { FocusRequester() }
     val paymentMethods = remember {
         listOf("UPI", "Cash", "Credit Card", "Debit Card", "Bank Transfer")
     }
@@ -442,8 +451,9 @@ fun VoiceAiModal(
             stopListeningSafely()
             onDismiss()
         },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        ConfigureDialogImeWindow()
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = ZenithTheme.cardSurface,
@@ -451,7 +461,11 @@ fun VoiceAiModal(
             modifier = Modifier
                 .fillMaxWidth(0.95f)
                 .wrapContentHeight()
-                .padding(vertical = 16.dp)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(vertical = 14.dp)
+                .dismissKeyboardOnTap()
         ) {
             Column(
                 modifier = Modifier
@@ -747,14 +761,20 @@ fun VoiceAiModal(
                                 label = { Text("Amount ($currencySymbol)", fontSize = 11.sp) },
                                 placeholder = { Text("Enter amount", fontSize = 13.sp, color = ZenithTheme.textMuted) },
                                 singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Decimal,
+                                    imeAction = ImeAction.Next
+                                ),
+                                keyboardActions = KeyboardActions(onNext = { editTitleFocus.requestFocus() }),
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedBorderColor = if (editType == TransactionType.INCOME) ZenithTheme.accentGreen else ZenithTheme.accentRed,
                                     unfocusedBorderColor = ZenithTheme.borderColor,
                                     focusedTextColor = ZenithTheme.textPrimary,
                                     unfocusedTextColor = ZenithTheme.textPrimary
                                 ),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .bringIntoViewOnFocus(remember { BringIntoViewRequester() })
                             )
 
                             Spacer(modifier = Modifier.height(8.dp))
@@ -768,13 +788,26 @@ fun VoiceAiModal(
                                 },
                                 label = { Text("Title / Description", fontSize = 11.sp) },
                                 singleLine = true,
+                                keyboardOptions = KeyboardOptions(
+                                    capitalization = KeyboardCapitalization.Sentences,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onDone = {
+                                        focusManager.clearFocus()
+                                        keyboardController?.hide()
+                                    }
+                                ),
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedBorderColor = ZenithTheme.accentCyan,
                                     unfocusedBorderColor = ZenithTheme.borderColor,
                                     focusedTextColor = ZenithTheme.textPrimary,
                                     unfocusedTextColor = ZenithTheme.textPrimary
                                 ),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(editTitleFocus)
+                                    .bringIntoViewOnFocus(remember { BringIntoViewRequester() })
                             )
 
                             Spacer(modifier = Modifier.height(10.dp))
@@ -1239,6 +1272,7 @@ fun VoiceAiModal(
                         ),
                         modifier = Modifier
                             .weight(1f)
+                            .bringIntoViewOnFocus(remember { BringIntoViewRequester() })
                             .testTag("voice_manual_text_input")
                     )
 

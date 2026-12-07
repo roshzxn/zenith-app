@@ -16,6 +16,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -23,6 +24,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,6 +46,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,6 +66,7 @@ enum class FamilySetupTab {
  * Atomic Create Family & Invitation-Based Join setup modal with emoji avatar selection,
  * duplicate-submit locking, stable retry idempotency, and honest error display.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FamilySetupModal(
     initialTab: FamilySetupTab = FamilySetupTab.CREATE,
@@ -137,14 +141,18 @@ fun FamilySetupModal(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        ConfigureDialogImeWindow()
         Surface(
             shape = RoundedCornerShape(26.dp),
             color = ZenithTheme.cardSurface,
             border = BorderStroke(1.dp, ZenithTheme.borderColor),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 20.dp)
+                .statusBarsPadding()
+                .navigationBarsPadding()
                 .imePadding()
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .dismissKeyboardOnTap()
                 .testTag("family_setup_modal")
         ) {
             Column(
@@ -316,6 +324,7 @@ fun FamilySetupModal(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1.7f)
+                                .bringIntoViewOnFocus(remember { BringIntoViewRequester() })
                                 .testTag("input_family_name")
                         )
                         OutlinedTextField(
@@ -331,6 +340,7 @@ fun FamilySetupModal(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(0.85f)
+                                .bringIntoViewOnFocus(remember { BringIntoViewRequester() })
                                 .testTag("input_family_custom_emoji")
                         )
                     }
@@ -343,11 +353,15 @@ fun FamilySetupModal(
                         label = { Text("Family Label (Optional)") },
                         placeholder = { Text("e.g. Household, Roommates, Shared Villa") },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Done
+                        ),
                         keyboardActions = doneActions,
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .bringIntoViewOnFocus(remember { BringIntoViewRequester() })
                             .testTag("input_family_label")
                     )
 
@@ -373,11 +387,13 @@ fun FamilySetupModal(
                         value = monthlyBudgetText,
                         onValueChange = { v -> if (v.all { it.isDigit() || it == '.' }) monthlyBudgetText = v },
                         label = { Text("Shared Monthly Budget (Optional, $currencySymbol)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                         keyboardActions = doneActions,
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .bringIntoViewOnFocus(remember { BringIntoViewRequester() })
                     )
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -519,6 +535,7 @@ fun FamilySetupModal(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .bringIntoViewOnFocus(remember { BringIntoViewRequester() })
                             .testTag("input_invite_code")
                     )
 
@@ -664,6 +681,7 @@ fun FamilySetupModal(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CustomMemberProfileFields(
     displayName: String,
@@ -696,6 +714,7 @@ private fun CustomMemberProfileFields(
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .weight(1.7f)
+                .bringIntoViewOnFocus(remember { BringIntoViewRequester() })
                 .testTag(nameFieldTag)
         )
         OutlinedTextField(
@@ -711,6 +730,7 @@ private fun CustomMemberProfileFields(
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .weight(0.7f)
+                .bringIntoViewOnFocus(remember { BringIntoViewRequester() })
                 .testTag(emojiFieldTag)
         )
     }
@@ -723,11 +743,15 @@ private fun CustomMemberProfileFields(
         label = { Text("Custom Member Label / Emoji (Optional)") },
         placeholder = { Text("e.g. 👩 Mom, 👨 Dad, 🏠 Flatmate") },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.Words,
+            imeAction = ImeAction.Done
+        ),
         keyboardActions = doneActions,
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .bringIntoViewOnFocus(remember { BringIntoViewRequester() })
             .testTag(labelFieldTag)
     )
 
@@ -785,6 +809,7 @@ private fun CustomMemberProfileFields(
  * Family administration sheet: member list, custom family & member names/labels,
  * invitation generation, and owner-safe leave / transfer ownership / close policies.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FamilyManageSheet(
     financialContext: FinancialContext,
@@ -824,14 +849,18 @@ fun FamilyManageSheet(
         onDismissRequest = { if (!isBusy) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        ConfigureDialogImeWindow()
         Surface(
             shape = RoundedCornerShape(26.dp),
             color = ZenithTheme.cardSurface,
             border = BorderStroke(1.dp, ZenithTheme.borderColor),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 20.dp)
+                .statusBarsPadding()
+                .navigationBarsPadding()
                 .imePadding()
+                .padding(horizontal = 14.dp, vertical = 14.dp)
+                .dismissKeyboardOnTap()
                 .testTag("family_manage_sheet")
         ) {
             Column(
@@ -933,7 +962,10 @@ fun FamilyManageSheet(
                                 onValueChange = { invitedEmail = it },
                                 label = { Text("Email (Optional lock)") },
                                 singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Email,
+                                    imeAction = ImeAction.Done
+                                ),
                                 keyboardActions = KeyboardActions(
                                     onDone = {
                                         focusManager.clearFocus()
@@ -941,7 +973,9 @@ fun FamilyManageSheet(
                                     }
                                 ),
                                 shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .bringIntoViewOnFocus(remember { BringIntoViewRequester() })
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1254,6 +1288,16 @@ fun FamilyManageSheet(
                             onValueChange = { editedName = it },
                             label = { Text("Custom Family Name") },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Words,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = {
+                                    focusManager.clearFocus()
+                                    keyboardController?.hide()
+                                }
+                            ),
                             modifier = Modifier
                                 .weight(1.7f)
                                 .testTag("input_edit_family_name")
@@ -1265,6 +1309,13 @@ fun FamilyManageSheet(
                             },
                             label = { Text("Emoji") },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(
+                                onDone = {
+                                    focusManager.clearFocus()
+                                    keyboardController?.hide()
+                                }
+                            ),
                             modifier = Modifier
                                 .weight(0.7f)
                                 .testTag("input_edit_family_emoji")
@@ -1276,6 +1327,16 @@ fun FamilyManageSheet(
                         label = { Text("Custom Family Label / Emoji") },
                         placeholder = { Text("e.g. 🏠 Household, 🛋️ Roommates") },
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                focusManager.clearFocus()
+                                keyboardController?.hide()
+                            }
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("input_edit_family_label")

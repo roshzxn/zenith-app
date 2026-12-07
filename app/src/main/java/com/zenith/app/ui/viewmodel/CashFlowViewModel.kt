@@ -25,6 +25,7 @@ import com.zenith.app.data.repository.ScopedMappers
 import com.zenith.app.data.notifications.ReminderAlertEngine
 import com.zenith.app.data.upi.ExtractedUpiPayment
 import com.zenith.app.data.upi.MerchantCategoryRules
+import com.zenith.app.data.upi.NotificationAppPolicyStore
 import com.zenith.app.data.upi.PendingUpiDetectionStore
 import com.zenith.app.data.upi.RecurringPatternDetector
 import com.zenith.app.data.upi.RecurringSuggestion
@@ -40,10 +41,13 @@ import com.zenith.app.domain.FamilyMembershipStatus
 import com.zenith.app.domain.FamilyRole
 import com.zenith.app.domain.FinancialContext
 import com.zenith.app.domain.FinancialMode
+import com.zenith.app.ui.components.HomeWidgetConfigItem
+import com.zenith.app.ui.components.HomeWidgetPrefsStore
+import com.zenith.app.ui.components.HomeWidgetType
 import com.zenith.app.ui.theme.ZenithAccentPreset
 import com.zenith.app.ui.theme.ZenithCardDensity
 import com.zenith.app.ui.theme.ZenithMotionSpec
-import com.zenith.app.widget.ZenithSummaryWidgetProvider
+import com.zenith.app.widget.ZenithWidgetUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -262,6 +266,9 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
 
     val pendingUpiDetections: StateFlow<List<ExtractedUpiPayment>> = PendingUpiDetectionStore.pendingDetections
 
+    private val _homeWidgetConfigs = MutableStateFlow(HomeWidgetPrefsStore.load(application))
+    val homeWidgetConfigs: StateFlow<List<HomeWidgetConfigItem>> = _homeWidgetConfigs.asStateFlow()
+
     private val _dismissedRecurringKeys = MutableStateFlow(
         prefs.getStringSet("dismissed_recurring_keys", emptySet())?.toSet() ?: emptySet()
     )
@@ -332,6 +339,7 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
 
         viewModelScope.launch(Dispatchers.IO) {
             MerchantCategoryRules.init(application)
+            NotificationAppPolicyStore.init(application)
             PendingUpiDetectionStore.init(application)
             authService.restoreSession()
             authService.currentUser.collect { user ->
@@ -1043,6 +1051,18 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
         prefs.edit().putString("default_payment_method", method).apply()
     }
 
+    fun setHomeWidgetVisibility(type: HomeWidgetType, enabled: Boolean) {
+        _homeWidgetConfigs.value = HomeWidgetPrefsStore.setVisibility(getApplication(), type, enabled)
+    }
+
+    fun moveHomeWidget(type: HomeWidgetType, direction: Int) {
+        _homeWidgetConfigs.value = HomeWidgetPrefsStore.move(getApplication(), type, direction)
+    }
+
+    fun resetHomeWidgetLayout() {
+        _homeWidgetConfigs.value = HomeWidgetPrefsStore.reset(getApplication())
+    }
+
     fun setDarkMode(enabled: Boolean) {
         _isDarkMode.value = enabled
         val editor = prefs.edit().putBoolean("is_dark_mode", enabled)
@@ -1526,7 +1546,7 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
             db.userProfileDao().deleteAllProfiles()
             MerchantCategoryRules.clear()
             PendingUpiDetectionStore.clearAll(app)
-            ZenithSummaryWidgetProvider.requestUpdate(app)
+            ZenithWidgetUpdater.requestAllUpdates(app)
             Log.d("CashFlowVM", "clearLocalUserCache: Local user data purged successfully.")
         } catch (e: Exception) {
             Log.w("CashFlowVM", "clearLocalUserCache failed: ${e.message}")
@@ -1889,7 +1909,7 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
                     customLabel = cleanCustomLabel
                 )
             )
-            ZenithSummaryWidgetProvider.requestUpdate(getApplication())
+            ZenithWidgetUpdater.requestAllUpdates(getApplication())
             viewModelScope.launch(Dispatchers.IO) {
                 ReminderAlertEngine.checkAndNotify(getApplication())
             }
@@ -1996,7 +2016,7 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
                 PendingUpiDetectionStore.markResolved(amount, upiTransactionId, getApplication())
                 MerchantCategoryRules.learn(title, upiId, category)
                 UpiNotificationListenerService.cancelNotificationFor(getApplication(), amount, title)
-                ZenithSummaryWidgetProvider.requestUpdate(getApplication())
+                ZenithWidgetUpdater.requestAllUpdates(getApplication())
                 viewModelScope.launch(Dispatchers.IO) {
                     ReminderAlertEngine.checkAndNotify(getApplication())
                 }
@@ -2079,7 +2099,7 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
                     syncStatus = "PENDING_UPDATE"
                 )
             )
-            ZenithSummaryWidgetProvider.requestUpdate(getApplication())
+            ZenithWidgetUpdater.requestAllUpdates(getApplication())
             triggerBackgroundSync()
         }
     }
@@ -2094,7 +2114,7 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
                 return@launch
             }
             repository.deleteTransaction(transaction)
-            ZenithSummaryWidgetProvider.requestUpdate(getApplication())
+            ZenithWidgetUpdater.requestAllUpdates(getApplication())
             triggerBackgroundSync()
         }
     }
@@ -2416,7 +2436,7 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
                 updatedAt = System.currentTimeMillis()
             )
             repository.saveAutoPayReminder(reminder)
-            ZenithSummaryWidgetProvider.requestUpdate(getApplication())
+            ZenithWidgetUpdater.requestAllUpdates(getApplication())
             viewModelScope.launch(Dispatchers.IO) {
                 ReminderAlertEngine.checkAndNotify(getApplication())
             }
@@ -2427,7 +2447,7 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
     fun deleteAutoPayReminder(reminder: AutoPayReminderEntity) {
         viewModelScope.launch {
             repository.deleteAutoPayReminder(reminder)
-            ZenithSummaryWidgetProvider.requestUpdate(getApplication())
+            ZenithWidgetUpdater.requestAllUpdates(getApplication())
             triggerBackgroundSync()
         }
     }
@@ -2887,7 +2907,7 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
             }
             MerchantCategoryRules.clear()
             PendingUpiDetectionStore.clearAll(getApplication())
-            ZenithSummaryWidgetProvider.requestUpdate(getApplication())
+            ZenithWidgetUpdater.requestAllUpdates(getApplication())
         }
     }
 

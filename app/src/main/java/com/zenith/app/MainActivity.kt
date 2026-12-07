@@ -530,6 +530,7 @@ fun CashFlowMainApp(
     val isAuthenticated by viewModel.isAuthenticated.collectAsStateWithLifecycle()
     val pendingUpiDetections by viewModel.pendingUpiDetections.collectAsStateWithLifecycle()
     val recurringSuggestions by viewModel.recurringSuggestions.collectAsStateWithLifecycle()
+    val homeWidgetConfigs by viewModel.homeWidgetConfigs.collectAsStateWithLifecycle()
     val syncUiState by viewModel.syncUiState.collectAsStateWithLifecycle()
     var showAddDialog by remember { mutableStateOf(false) }
     var activeFamilySetupTab by remember { mutableStateOf<com.zenith.app.ui.components.FamilySetupTab?>(null) }
@@ -651,8 +652,13 @@ fun CashFlowMainApp(
                         },
                         onUpdateTransaction = { tx -> viewModel.updateTransaction(tx) },
                         onNavigateToActivity = { viewModel.setTab(1) },
+                        onNavigateToAnalytics = { viewModel.setTab(3) },
                         onNavigateToProfile = { viewModel.setTab(4) },
                         onNavigateToBudgets = { viewModel.setTab(2) },
+                        homeWidgetConfigs = homeWidgetConfigs,
+                        onToggleHomeWidgetVisibility = { type, enabled -> viewModel.setHomeWidgetVisibility(type, enabled) },
+                        onMoveHomeWidget = { type, dir -> viewModel.moveHomeWidget(type, dir) },
+                        onResetHomeWidgets = { viewModel.resetHomeWidgetLayout() },
                         currentUserName = viewModel.currentUserName,
                         syncUiState = syncUiState,
                         onSyncNow = {
@@ -1082,6 +1088,11 @@ fun CashFlowMainApp(
             UpiQrScanModal(
                 currencySymbol = uiState.currencySymbol,
                 onDismiss = { viewModel.closeUpiScanDialog() },
+                availableCategories = uiState.categories.map { it.name },
+                onOpenScanReceipt = {
+                    viewModel.closeUpiScanDialog()
+                    viewModel.openReceiptDialog()
+                },
                 onSaveTransaction = { title, amount, category, upiId, upiTransactionId ->
                     viewModel.addUpiTransaction(
                         title = title,
@@ -1100,6 +1111,7 @@ fun CashFlowMainApp(
             UpiPaymentDetectedModal(
                 payment = detectedPayment,
                 currencySymbol = uiState.currencySymbol,
+                availableCategories = uiState.categories.map { it.name },
                 onDismiss = { viewModel.dismissDetectedUpiPayment(keepPendingForLater = true) },
                 onConfirmSave = { title, amount, category, upiId, upiTransactionId ->
                     viewModel.confirmDetectedUpiPayment(

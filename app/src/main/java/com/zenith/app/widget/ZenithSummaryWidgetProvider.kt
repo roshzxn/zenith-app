@@ -29,20 +29,7 @@ class ZenithSummaryWidgetProvider : AppWidgetProvider() {
 
     companion object {
         fun requestUpdate(context: Context) {
-            try {
-                val manager = AppWidgetManager.getInstance(context)
-                val ids = manager.getAppWidgetIds(
-                    ComponentName(context, ZenithSummaryWidgetProvider::class.java)
-                )
-                if (ids.isNotEmpty()) {
-                    val intent = Intent(context, ZenithSummaryWidgetProvider::class.java).apply {
-                        action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-                        putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-                    }
-                    context.sendBroadcast(intent)
-                }
-            } catch (_: Exception) {
-            }
+            ZenithWidgetUpdater.requestAllUpdates(context)
         }
     }
 

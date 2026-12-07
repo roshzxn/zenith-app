@@ -19,7 +19,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.zenith.app.R
-import com.zenith.app.widget.ZenithSummaryWidgetProvider
+import com.zenith.app.widget.ZenithWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -408,6 +408,7 @@ class UpiNotificationListenerService : NotificationListenerService() {
         super.onCreate()
         MerchantCategoryRules.init(this)
         PendingUpiDetectionStore.init(this)
+        NotificationAppPolicyStore.init(this)
     }
 
     override fun onDestroy() {
@@ -437,24 +438,97 @@ class UpiNotificationListenerService : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         super.onNotificationPosted(sbn)
         if (sbn == null) return
-        if (!isAutoDetectionEnabled(this)) return
 
         MerchantCategoryRules.init(this)
         PendingUpiDetectionStore.init(this)
+        NotificationAppPolicyStore.init(this)
 
         val packageName = sbn.packageName ?: return
         val notification = sbn.notification ?: return
         if (shouldIgnoreNotification(packageName, this.packageName, notification.flags)) return
-        if (!UpiNotificationParser.isSupportedPackage(packageName)) return
+
+        val appLabel = runCatching {
+            val ai = packageManager.getApplicationInfo(packageName, 0)
+            packageManager.getApplicationLabel(ai).toString()
+        }.getOrNull()
+        NotificationAppPolicyStore.recordSeenApp(this, packageName, appLabel)
+
+        if (!isAutoDetectionEnabled(this)) return
+
+        if (!NotificationAppPolicyStore.isPackageAllowed(packageName)) {
+            if (packageName in NotificationAppPolicyStore.MESSENGER_PACKAGES ||
+                UpiNotificationParser.MONITORED_PACKAGES.containsKey(packageName)
+            ) {
+                NotificationAppPolicyStore.recordDiagnostic(
+                    appName = appLabel ?: NotificationAppPolicyStore.getDisplayName(packageName),
+                    packageName = packageName,
+                    decision = "Blocked by your App Selection setting",
+                    accepted = false
+                )
+            }
+            return
+        }
 
         val (title, effectiveText) = extractNotificationPayload(notification)
-        val payment = UpiNotificationParser.parse(packageName, title, effectiveText) ?: return
+        val extras = notification.extras
+        @Suppress("DEPRECATION")
+        val hasMessagesArray = extras?.getParcelableArray(Notification.EXTRA_MESSAGES)?.isNotEmpty() == true
+        val metadata = NotificationMetadata(
+            category = notification.category,
+            isGroupConversation = extras?.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false) == true,
+            hasMessagingStyleMessages = hasMessagesArray,
+            conversationTitle = extras?.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()?.trim(),
+            isOngoing = (notification.flags and Notification.FLAG_ONGOING_EVENT) != 0
+        )
 
+        val messengerMode = NotificationAppPolicyStore.getMessengerFilterMode(this)
+        val outcome = UpiNotificationParser.parseWithOutcome(
+            packageName = packageName,
+            title = title,
+            text = effectiveText,
+            metadata = metadata,
+            messengerFilterMode = messengerMode
+        )
+
+        when (outcome) {
+            is UpiNotificationParseOutcome.Ignored -> {
+                NotificationAppPolicyStore.recordDiagnostic(
+                    appName = appLabel ?: NotificationAppPolicyStore.getDisplayName(packageName),
+                    packageName = packageName,
+                    decision = outcome.reason,
+                    accepted = false
+                )
+                return
+            }
+            is UpiNotificationParseOutcome.AttemptFailedOrCancelled -> {
+                NotificationAppPolicyStore.recordDiagnostic(
+                    appName = outcome.sourceApp,
+                    packageName = packageName,
+                    decision = "Payment ${outcome.status.name.lowercase()} (not saved)",
+                    accepted = false
+                )
+                UpiPaymentBus.postAttempt(
+                    UpiAttemptEvent(
+                        status = outcome.status,
+                        sourceApp = outcome.sourceApp,
+                        amount = outcome.amount,
+                        reason = outcome.reason
+                    )
+                )
+                return
+            }
+            is UpiNotificationParseOutcome.Parsed -> {
+                handleParsedNotificationPayment(outcome.payment, packageName)
+            }
+        }
+    }
+
+    private fun handleParsedNotificationPayment(initialPayment: ExtractedUpiPayment, packageName: String) {
         // Check deduplication
         val now = System.currentTimeMillis()
         cleanExpiredHashes(now)
 
-        val key = payment.deduplicationKey
+        val key = initialPayment.deduplicationKey
         val lastSeen = processedHashes[key]
         if (lastSeen != null && (now - lastSeen) < DEDUPLICATION_WINDOW_MS) {
             Log.d(tag, "Duplicate payment notification ignored")
@@ -464,21 +538,54 @@ class UpiNotificationListenerService : NotificationListenerService() {
         processedHashes[key] = now
         Log.i(
             tag,
-            "Extracted UPI ${if (payment.isDebit) "debit" else "credit"} via ${payment.sourceApp} (hasUtr=${!payment.upiTransactionId.isNullOrBlank()})"
+            "Extracted UPI ${if (initialPayment.isDebit) "debit" else "credit"} via ${initialPayment.sourceApp} (hasUtr=${!initialPayment.upiTransactionId.isNullOrBlank()})"
         )
 
         // Skip duplicate logging/alerts if already recorded in-app within 5 mins
-        if (UpiPaymentBus.wasRecentlyRecorded(payment.amount, payment.upiTransactionId)) {
+        if (UpiPaymentBus.wasRecentlyRecorded(initialPayment.amount, initialPayment.upiTransactionId)) {
             Log.d(tag, "Skipping notification for already-recorded UPI payment")
+            NotificationAppPolicyStore.recordDiagnostic(
+                appName = initialPayment.sourceApp,
+                packageName = packageName,
+                decision = "Skipped duplicate payment",
+                accepted = false
+            )
             return
         }
 
-        // Broadcast to active listeners (e.g., UpiPaymentFlow / UpiQrScanModal)
-        UpiPaymentBus.post(payment)
+        val appContext = applicationContext
+        serviceScope.launch {
+            val needsAiEnrichment = initialPayment.detectedCategory == "Other" ||
+                initialPayment.payeeName == "Merchant" ||
+                initialPayment.payeeName.equals("UPI Payment", ignoreCase = true)
 
-        if (isInstantAutoSaveEnabled(this)) {
-            val appContext = applicationContext
-            serviceScope.launch {
+            val payment = if (needsAiEnrichment) {
+                val analyzed = UpiTransactionIntelligence.analyzeUpiPayment(
+                    rawTitle = initialPayment.payeeName,
+                    rawText = initialPayment.rawText,
+                    vpa = initialPayment.upiId,
+                    isDebit = initialPayment.isDebit,
+                    allowAi = true
+                )
+                initialPayment.copy(
+                    payeeName = analyzed.cleanTitle.ifBlank { initialPayment.payeeName },
+                    detectedCategory = analyzed.suggestedCategory.ifBlank { initialPayment.detectedCategory }
+                )
+            } else {
+                initialPayment
+            }
+
+            NotificationAppPolicyStore.recordDiagnostic(
+                appName = payment.sourceApp,
+                packageName = packageName,
+                decision = "Accepted (${payment.detectedCategory})",
+                accepted = true
+            )
+
+            // Broadcast to active listeners (e.g., UpiPaymentFlow / UpiQrScanModal)
+            UpiPaymentBus.post(payment)
+
+            if (isInstantAutoSaveEnabled(appContext)) {
                 val inserted = NotificationExpenseActionReceiver.persistNotificationTransaction(
                     context = appContext,
                     db = com.zenith.app.data.database.CashFlowDatabase.getDatabase(appContext),
@@ -493,31 +600,31 @@ class UpiNotificationListenerService : NotificationListenerService() {
                 )
                 if (inserted) {
                     PendingUpiDetectionStore.markResolved(payment.amount, payment.upiTransactionId, appContext)
-                    ZenithSummaryWidgetProvider.requestUpdate(appContext)
+                    ZenithWidgetUpdater.requestAllUpdates(appContext)
                     try {
                         postAutoSavedNotification(appContext, payment)
                     } catch (_: Exception) {
                     }
                 }
+                return@launch
             }
-            return
-        }
 
-        // Persist in 48-hour recovery queue in case shade notification is swiped away
-        PendingUpiDetectionStore.enqueue(this, payment)
+            // Persist in 48-hour recovery queue in case shade notification is swiped away
+            PendingUpiDetectionStore.enqueue(appContext, payment)
 
-        // Post system notification with 1-tap quick action when shade permission is granted
-        if (!hasPostNotificationPermission(this)) {
-            Log.w(tag, "POST_NOTIFICATIONS denied; skipping shade prompt")
-            return
-        }
+            // Post system notification with 1-tap quick action when shade permission is granted
+            if (!hasPostNotificationPermission(appContext)) {
+                Log.w(tag, "POST_NOTIFICATIONS denied; skipping shade prompt")
+                return@launch
+            }
 
-        try {
-            postExpenseNotification(this, payment)
-        } catch (e: SecurityException) {
-            Log.w(tag, "Missing notification permission when posting shade prompt: ${e.message}")
-        } catch (e: Exception) {
-            Log.w(tag, "Failed to post expense notification: ${e.message}")
+            try {
+                postExpenseNotification(appContext, payment)
+            } catch (e: SecurityException) {
+                Log.w(tag, "Missing notification permission when posting shade prompt: ${e.message}")
+            } catch (e: Exception) {
+                Log.w(tag, "Failed to post expense notification: ${e.message}")
+            }
         }
     }
 
