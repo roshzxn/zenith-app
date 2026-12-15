@@ -68,7 +68,7 @@ fun GlassCard(
     shape: Shape = RoundedCornerShape(22.dp),
     backgroundColor: Color = ZenithTheme.glassCardBg,
     borderColor: Color = ZenithTheme.borderColor,
-    borderWidth: Dp = 1.dp,
+    borderWidth: Dp = 0.75.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isDark = ZenithTheme.isDark
@@ -100,12 +100,12 @@ fun GlassCard(
 @Composable
 fun CleanCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape = RoundedCornerShape(22.dp),
     backgroundColor: Color = ZenithTheme.cardSurface,
     borderColor: Color = ZenithTheme.borderColor,
-    borderWidth: Dp = 1.dp,
+    borderWidth: Dp = 0.75.dp,
     elevation: Dp = 4.dp,
-    contentPadding: PaddingValues = PaddingValues(18.dp),
+    contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isDark = ZenithTheme.isDark

@@ -585,14 +585,15 @@ fun CashFlowMainApp(
             if (!showFamilyChatSheet) {
                 ZenithFloatingNavigationBar(
                     selectedTab = uiState.selectedTab,
-                    onTabSelected = { index -> viewModel.setTab(index) }
+                    onTabSelected = { index -> viewModel.setTab(index) },
+                    onVoiceClick = { viewModel.openVoiceDialog() }
                 )
             }
         },
         snackbarHost = {
             SnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
             ) { data ->
                 Snackbar(
                     snackbarData = data,
@@ -604,7 +605,7 @@ fun CashFlowMainApp(
             }
         }
     ) { innerPadding ->
-        val bottomBarClearance = innerPadding.calculateBottomPadding() + 18.dp
+        val bottomBarClearance = innerPadding.calculateBottomPadding() + 20.dp
         Box(
             modifier = Modifier
                 .fillMaxSize()

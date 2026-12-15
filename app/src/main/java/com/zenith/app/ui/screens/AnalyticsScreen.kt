@@ -163,7 +163,7 @@ fun AnalyticsScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Financial Analytics",
-                        fontSize = 22.sp,
+                        fontSize = 23.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = ZenithTheme.textPrimary,
                         maxLines = 1,
@@ -189,7 +189,7 @@ fun AnalyticsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(ZenithTheme.cardVariantSurface)
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -953,6 +953,10 @@ fun AnalyticsScreen(
                     }
                 }
             }
+        }
+
+        item(key = "analytics_bottom_spacer") {
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }

@@ -8,11 +8,11 @@ import androidx.compose.ui.graphics.Brush
 // =========================================================================
 
 // --- Dark Surface Architecture (Obsidian Navy) ---
-val SlateDarkBackground = Color(0xFF090D16)      // Deep ambient slate base
-val SlateDarkSurface = Color(0xFF0F172A)         // Primary card surface
-val SlateDarkSurfaceVariant = Color(0xFF1E293B)  // Elevated container / input fields
-val SlateDarkBorder = Color(0xFF334155)          // Clean outline border
-val SlateDarkBorderSubtle = Color(0x2E94A3B8)    // 18% subtle glass border
+val SlateDarkBackground = Color(0xFF070A12)      // Deep ambient slate base
+val SlateDarkSurface = Color(0xFF101727)         // Primary card surface
+val SlateDarkSurfaceVariant = Color(0xFF182235)  // Elevated container / input fields
+val SlateDarkBorder = Color(0xFF283549)          // Clean outline border
+val SlateDarkBorderSubtle = Color(0x1E94A3B8)    // 12% subtle glass border
 
 // --- Light Surface Architecture (Crisp Porcelain & Frost) ---
 val LightBackground = Color(0xFFF3F6FC)          // Crisp cool porcelain canvas
@@ -31,11 +31,11 @@ val LightTextSecondary = Color(0xFF475569)       // Slate secondary subtitle (li
 val LightTextMuted = Color(0xFF526075)           // Accessible tertiary captions (>=5.7:1 on frost)
 
 // --- Minimalist Glass & Elevation Tokens ---
-val GlassCardBg = Color(0x18FFFFFF)              // 9.5% clean translucent glass
-val GlassCardBgElevated = Color(0x24FFFFFF)      // 14% elevated glass
-val GlassCardBgHover = Color(0x2EFFFFFF)         // 18% hover
-val GlassBorderColor = Color(0x2BFFFFFF)         // 17% crisp border
-val GlassBorderHighlight = Color(0x50818CF8)     // Soft pastel indigo glow
+val GlassCardBg = Color(0x16FFFFFF)              // 8.5% clean translucent glass
+val GlassCardBgElevated = Color(0x22FFFFFF)      // 13% elevated glass
+val GlassCardBgHover = Color(0x2BFFFFFF)         // 17% hover
+val GlassBorderColor = Color(0x14FFFFFF)         // 8% refined hairline border
+val GlassBorderHighlight = Color(0x45818CF8)     // Soft pastel indigo glow
 val GlassSurfaceDark = Color(0xCC0F172A)         // 80% surface glass
 
 // --- Brand Primary (Electric Indigo) ---
@@ -138,8 +138,8 @@ val GlassBorderBrush = Brush.linearGradient(
 val OledPureBlackBackground = Color(0xFF000000)      // True #000000 pure black
 val OledPureBlackSurface = Color(0xFF080808)         // Pitch card surface
 val OledPureBlackSurfaceVariant = Color(0xFF121212)  // Elevated container
-val OledPureBlackBorder = Color(0xFF222222)          // Crisp contrast outline
-val OledPureBlackBorderSubtle = Color(0x33444444)
+val OledPureBlackBorder = Color(0xFF1E1E24)          // Refined subtle contrast outline
+val OledPureBlackBorderSubtle = Color(0x29444444)
 
 val OledBackgroundBrush = Brush.verticalGradient(
     colors = listOf(

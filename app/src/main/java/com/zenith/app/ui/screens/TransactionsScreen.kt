@@ -217,7 +217,7 @@ fun TransactionsScreen(
                             }
                         }
                     },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         unfocusedBorderColor = ZenithTheme.borderColor,
                         focusedBorderColor = ZenithTheme.solidGreen,
@@ -473,6 +473,9 @@ fun TransactionsScreen(
                         )
                     }
                 }
+            }
+            item(key = "activity_bottom_spacer") {
+                Spacer(modifier = Modifier.height(12.dp))
             }
         }
     }

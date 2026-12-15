@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -17,6 +18,7 @@ import com.zenith.app.data.models.TransactionEntity
 import com.zenith.app.data.models.TransactionType
 import com.zenith.app.ui.components.HomeWidgetPrefsStore
 import com.zenith.app.ui.components.HomeWidgetType
+import com.zenith.app.ui.components.ZenithFloatingNavigationBar
 import com.zenith.app.ui.components.computeBudgetProgressItems
 import com.zenith.app.ui.components.computeMonthlyCashflowSummary
 import com.zenith.app.ui.components.computeWeeklySpendingSummary
@@ -141,7 +143,11 @@ class HomeWidgetsAndKeyboardTest {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("net_balance_card").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("btn_customize_widgets").performClick()
+        composeTestRule.onNodeWithTag("btn_scan_upi_qr").assertIsDisplayed()
+        val heroTop = composeTestRule.onNodeWithTag("net_balance_card").fetchSemanticsNode().boundsInRoot.top
+        val quickTop = composeTestRule.onNodeWithTag("btn_scan_upi_qr").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(heroTop < quickTop)
+        composeTestRule.onNodeWithTag("btn_customize_widgets").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("customize_home_widgets_sheet").assertIsDisplayed()
@@ -182,5 +188,47 @@ class HomeWidgetsAndKeyboardTest {
 
         composeTestRule.onNodeWithTag("auth_btn_guest_mode").performScrollTo().performClick()
         assertTrue(guestClicked)
+    }
+
+    @Test
+    fun floating_nav_displays_five_labels_and_detached_voice_button() {
+        var selectedTab by mutableStateOf(0)
+        var voiceClicks = 0
+
+        composeTestRule.setContent {
+            CashFlowTheme(isDarkMode = true) {
+                ZenithFloatingNavigationBar(
+                    selectedTab = selectedTab,
+                    onTabSelected = { selectedTab = it },
+                    onVoiceClick = { voiceClicks++ }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        listOf(
+            "nav_home" to "Home",
+            "nav_transactions" to "Activity",
+            "nav_budgets" to "Budgets",
+            "nav_analytics" to "Analytics",
+            "nav_profile" to "Profile"
+        ).forEach { (tag, label) ->
+            composeTestRule.onNodeWithTag(tag).assertIsDisplayed()
+            composeTestRule.onNodeWithText(label).assertIsDisplayed()
+        }
+
+        // Verify detached Voice FAB sits cleanly above the nav pill and invokes callback
+        composeTestRule.onNodeWithTag("nav_voice_button").assertIsDisplayed()
+        val voiceBounds = composeTestRule.onNodeWithTag("nav_voice_button").fetchSemanticsNode().boundsInRoot
+        val navBounds = composeTestRule.onNodeWithTag("nav_profile").fetchSemanticsNode().boundsInRoot
+        assertTrue(voiceBounds.bottom <= navBounds.top + 4f)
+
+        composeTestRule.onNodeWithTag("nav_voice_button").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(1, voiceClicks)
+
+        composeTestRule.onNodeWithTag("nav_analytics").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(3, selectedTab)
     }
 }

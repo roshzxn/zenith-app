@@ -186,8 +186,25 @@ fun ProfileScreen(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(top = 16.dp, bottom = bottomContentPadding)
+        contentPadding = PaddingValues(top = 14.dp, bottom = bottomContentPadding)
     ) {
+        // --- 0. UNIFIED PAGE HEADER ---
+        item {
+            Column(modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
+                Text(
+                    text = "Profile & Settings",
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = ZenithTheme.textPrimary
+                )
+                Text(
+                    text = "Preferences, cloud backup, security & widgets",
+                    fontSize = 12.sp,
+                    color = ZenithTheme.textSecondary
+                )
+            }
+        }
+
         // --- 1. USER PROFILE HEADER CARD ---
         item {
             UserProfileGlassHeader(
@@ -1318,7 +1335,7 @@ fun ProfileScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 

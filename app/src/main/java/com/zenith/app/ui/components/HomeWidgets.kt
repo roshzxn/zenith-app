@@ -382,8 +382,8 @@ fun MonthlyIncomeExpenseWidgetCard(
                 shape = RoundedCornerShape(10.dp),
                 color = if (summary.net >= 0) ZenithTheme.accentGreen.copy(alpha = 0.14f) else ZenithTheme.accentRed.copy(alpha = 0.14f),
                 border = BorderStroke(
-                    1.dp,
-                    if (summary.net >= 0) ZenithTheme.accentGreen.copy(alpha = 0.35f) else ZenithTheme.accentRed.copy(alpha = 0.35f)
+                    0.75.dp,
+                    if (summary.net >= 0) ZenithTheme.accentGreen.copy(alpha = 0.28f) else ZenithTheme.accentRed.copy(alpha = 0.28f)
                 )
             ) {
                 Text(
@@ -405,7 +405,7 @@ fun MonthlyIncomeExpenseWidgetCard(
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = ZenithTheme.accentGreen.copy(alpha = 0.10f),
-                border = BorderStroke(1.dp, ZenithTheme.accentGreen.copy(alpha = 0.25f)),
+                border = BorderStroke(0.75.dp, ZenithTheme.accentGreen.copy(alpha = 0.20f)),
                 modifier = Modifier.weight(1f)
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
@@ -429,7 +429,7 @@ fun MonthlyIncomeExpenseWidgetCard(
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = ZenithTheme.accentRed.copy(alpha = 0.10f),
-                border = BorderStroke(1.dp, ZenithTheme.accentRed.copy(alpha = 0.25f)),
+                border = BorderStroke(0.75.dp, ZenithTheme.accentRed.copy(alpha = 0.20f)),
                 modifier = Modifier.weight(1f)
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {

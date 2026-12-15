@@ -329,8 +329,29 @@ fun BudgetsAndGoalsScreen(
             .fillMaxSize()
             .padding(horizontal = 16.dp)
             .testTag("budgets_lazy_column"),
-        contentPadding = PaddingValues(top = 16.dp, bottom = bottomContentPadding)
+        contentPadding = PaddingValues(top = 14.dp, bottom = bottomContentPadding)
     ) {
+        // --- 0. UNIFIED PAGE HEADER ---
+        item(key = "budgets_screen_header") {
+            Column(modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
+                Text(
+                    text = "Budgets & Goals",
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = ZenithTheme.textPrimary
+                )
+                Text(
+                    text = if (isFamilyMode && state.activeFamily != null) {
+                        "${state.activeFamily.avatarEmoji} ${state.activeFamily.name} • Shared limits, goals & bills"
+                    } else {
+                        "Spending limits, savings targets & auto-pay"
+                    },
+                    fontSize = 12.sp,
+                    color = if (isFamilyMode) ZenithTheme.accentCyan else ZenithTheme.textSecondary
+                )
+            }
+        }
+
         // --- 1. BUDGET HEALTH OVERVIEW CLEAN CARD ---
         item {
             CleanCard(
@@ -1434,6 +1455,10 @@ fun BudgetsAndGoalsScreen(
                 }
             }
         }
+        }
+
+        item(key = "budgets_bottom_spacer") {
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 

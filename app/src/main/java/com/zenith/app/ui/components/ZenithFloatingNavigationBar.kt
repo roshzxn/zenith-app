@@ -36,8 +36,11 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenith.app.ui.theme.*
@@ -59,58 +62,94 @@ enum class ZenithNavTab(
 fun ZenithFloatingNavigationBar(
     selectedTab: Int,
     onTabSelected: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onVoiceClick: (() -> Unit)? = null
 ) {
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-
+    val haptic = LocalHapticFeedback.current
     val isDark = ZenithTheme.isDark
     val isOled = ZenithTheme.isOled
 
-    // Bottom fade scrim + Floating Capsule Container so scrolled list items fade cleanly behind/under the bar
-    Box(
+    // Transparent edge-to-edge wrapper so scrolled content flows visibly behind & below the floating bar.
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        ZenithTheme.scrimFloor.copy(alpha = 0.88f),
-                        ZenithTheme.scrimFloor
-                    )
-                )
-            )
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center
+            .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 14.dp),
+        horizontalAlignment = Alignment.End
     ) {
+        if (onVoiceClick != null) {
+            val voiceInteraction = remember { MutableInteractionSource() }
+            val accentPrimary = ZenithTheme.accentPreset.swatchColor
+            val accentGlow = ZenithTheme.accentCyan
+            Box(
+                modifier = Modifier
+                    .padding(end = 2.dp, bottom = 10.dp)
+                    .size(50.dp)
+                    .shadow(
+                        elevation = if (isOled) 4.dp else 14.dp,
+                        shape = CircleShape,
+                        spotColor = accentPrimary.copy(alpha = 0.55f),
+                        ambientColor = Color.Black.copy(alpha = 0.35f)
+                    )
+                    .clip(CircleShape)
+                    .background(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                accentPrimary.copy(alpha = if (isDark) 0.92f else 0.96f),
+                                accentGlow.copy(alpha = if (isDark) 0.85f else 0.90f)
+                            )
+                        )
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = Color.White.copy(alpha = if (isDark) 0.32f else 0.45f),
+                        shape = CircleShape
+                    )
+                    .clickable(
+                        interactionSource = voiceInteraction,
+                        indication = ripple(bounded = true, radius = 26.dp)
+                    ) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onVoiceClick()
+                    }
+                    .testTag("nav_voice_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Mic,
+                    contentDescription = "Voice Assistant",
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
 
-        // Floating Frosted Glass Capsule (allows taller growth for OS large font scales)
+        // Translucent Floating Glass Capsule with all 5 tab labels cleanly contained inside
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = 64.dp)
+                .height(62.dp)
                 .shadow(
-                    elevation = if (isOled) 0.dp else if (isDark) 18.dp else 10.dp,
-                    shape = RoundedCornerShape(32.dp),
-                    spotColor = if (isDark) Color(0x99000000) else Color(0x1F0F172A),
-                    ambientColor = if (isDark) Color(0x40000000) else Color(0x100F172A)
+                    elevation = if (isOled) 6.dp else if (isDark) 18.dp else 12.dp,
+                    shape = RoundedCornerShape(31.dp),
+                    spotColor = if (isDark) Color(0xAA000000) else Color(0x240F172A),
+                    ambientColor = if (isDark) Color(0x55000000) else Color(0x140F172A)
                 )
-                .clip(RoundedCornerShape(32.dp))
+                .clip(RoundedCornerShape(31.dp))
                 .background(brush = ZenithTheme.navBarBrush)
                 .border(
                     BorderStroke(
                         width = 1.dp,
                         brush = ZenithTheme.navBarBorderBrush
                     ),
-                    shape = RoundedCornerShape(32.dp)
+                    shape = RoundedCornerShape(31.dp)
                 )
         ) {
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 64.dp)
-                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceAround,
+                    .fillMaxSize()
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ZenithNavTab.entries.forEachIndexed { index, tab ->
@@ -118,8 +157,8 @@ fun ZenithFloatingNavigationBar(
                     val interactionSource = remember(index) { MutableInteractionSource() }
                     val reducedMotion = ZenithTheme.motionSpec.isReduced
 
-                    val animatedScale by animateFloatAsState(
-                        targetValue = if (isSelected && !reducedMotion) 1.06f else 1.0f,
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (isSelected && !reducedMotion) 1.08f else 1.0f,
                         animationSpec = if (reducedMotion) {
                             tween(1)
                         } else {
@@ -128,10 +167,10 @@ fun ZenithFloatingNavigationBar(
                                 stiffness = Spring.StiffnessMediumLow
                             )
                         },
-                        label = "tab_scale"
+                        label = "tab_icon_scale"
                     )
 
-                    val selectedTextColor = if (isDark) Color(0xFFF1F5F9) else ZenithTheme.accentIndigo
+                    val selectedTextColor = if (isDark) Color(0xFFF8FAFC) else ZenithTheme.accentIndigo
                     val unselectedTextColor = ZenithTheme.textSecondary
 
                     val activeContentColor by animateColorAsState(
@@ -149,7 +188,7 @@ fun ZenithFloatingNavigationBar(
                     )
                     val activePillTop by animateColorAsState(
                         targetValue = if (isSelected) {
-                            ZenithTheme.accentPreset.swatchColor.copy(alpha = if (isDark) 0.28f else 0.16f)
+                            ZenithTheme.accentPreset.swatchColor.copy(alpha = if (isDark) 0.26f else 0.14f)
                         } else {
                             Color.Transparent
                         },
@@ -167,7 +206,7 @@ fun ZenithFloatingNavigationBar(
                     )
                     val activeBorderColor by animateColorAsState(
                         targetValue = if (isSelected) {
-                            ZenithTheme.accentIndigo.copy(alpha = if (isDark) 0.42f else 0.30f)
+                            ZenithTheme.accentIndigo.copy(alpha = if (isDark) 0.36f else 0.26f)
                         } else {
                             Color.Transparent
                         },
@@ -178,22 +217,21 @@ fun ZenithFloatingNavigationBar(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .defaultMinSize(minHeight = 52.dp)
-                            .scale(animatedScale)
-                            .clip(RoundedCornerShape(22.dp))
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(25.dp))
                             .background(
                                 brush = Brush.verticalGradient(listOf(activePillTop, activePillBottom))
                             )
                             .border(
-                                width = 1.dp,
+                                width = 0.75.dp,
                                 color = activeBorderColor,
-                                shape = RoundedCornerShape(22.dp)
+                                shape = RoundedCornerShape(25.dp)
                             )
                             .clickable(
                                 interactionSource = interactionSource,
-                                indication = ripple(bounded = true, radius = 28.dp)
+                                indication = ripple(bounded = true, radius = 32.dp)
                             ) {
-                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onTabSelected(index)
                             }
                             .testTag(tab.testTag),
@@ -208,19 +246,20 @@ fun ZenithFloatingNavigationBar(
                                 imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
                                 contentDescription = tab.title,
                                 tint = activeContentColor,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier
+                                    .size(19.dp)
+                                    .scale(iconScale)
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = tab.title,
-                                fontSize = 10.sp,
+                                fontSize = 9.5.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 color = activeContentColor,
                                 maxLines = 1,
                                 softWrap = false,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis
                             )
-                            // Glowing micro-indicator bar under active tab
                             AnimatedVisibility(
                                 visible = isSelected,
                                 enter = fadeIn(tween(ZenithTheme.motionSpec.durationMs(150))),
@@ -230,8 +269,8 @@ fun ZenithFloatingNavigationBar(
                                     Spacer(modifier = Modifier.height(2.dp))
                                     Box(
                                         modifier = Modifier
-                                            .size(width = indicatorWidth, height = 2.5.dp)
-                                            .clip(RoundedCornerShape(2.dp))
+                                            .size(width = indicatorWidth, height = 2.dp)
+                                            .clip(RoundedCornerShape(1.dp))
                                             .background(
                                                 brush = Brush.horizontalGradient(
                                                     listOf(
