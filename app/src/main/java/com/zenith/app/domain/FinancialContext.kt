@@ -1,5 +1,7 @@
 package com.zenith.app.domain
 
+import androidx.compose.runtime.Immutable
+
 enum class FinancialMode {
     PERSONAL,
     FAMILY
@@ -32,6 +34,7 @@ enum class FamilyMembershipStatus {
     ERROR
 }
 
+@Immutable
 data class FamilyInfo(
     val id: String,
     val name: String,
@@ -41,6 +44,7 @@ data class FamilyInfo(
     val familyLabel: String = ""
 )
 
+@Immutable
 data class FamilyMemberInfo(
     val id: String,
     val familyId: String,

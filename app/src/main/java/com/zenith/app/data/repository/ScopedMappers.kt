@@ -1,10 +1,12 @@
 package com.zenith.app.data.repository
 
+import androidx.compose.runtime.Immutable
 import com.zenith.app.data.models.*
 import com.zenith.app.data.util.CategoryIconHelper
 import java.util.UUID
 import kotlin.math.abs
 
+@Immutable
 data class FamilyTxAttribution(
     val serverId: String,
     val familyId: String,

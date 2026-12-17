@@ -7,13 +7,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -36,6 +37,17 @@ import com.zenith.app.ui.theme.ZenithTheme
 import com.zenith.app.ui.viewmodel.CashFlowUiState
 import java.util.*
 
+private val ACTIVITY_HEADER_FMT = ThreadLocal.withInitial {
+    java.text.SimpleDateFormat("EEEE, dd MMMM yyyy", Locale.getDefault())
+}
+
+@Immutable
+private data class GroupedTransactionSection(
+    val dateHeader: String,
+    val dayExpense: Double,
+    val transactions: List<TransactionEntity>
+)
+
 @Composable
 fun TransactionsScreen(
     state: CashFlowUiState,
@@ -55,6 +67,8 @@ fun TransactionsScreen(
     var selectedTransactionForDetails by remember { mutableStateOf<TransactionEntity?>(null) }
     var transactionToDelete by remember { mutableStateOf<TransactionEntity?>(null) }
     var selectedDateRange by remember { mutableStateOf("ALL") }
+    val listState = rememberLazyListState()
+    val openTransactionDetails = remember { { tx: TransactionEntity -> selectedTransactionForDetails = tx } }
 
     val distinctCategories = remember(state.categories) {
         state.categories.distinctBy { it.name.trim() }
@@ -64,37 +78,82 @@ fun TransactionsScreen(
     }
 
     val filteredTransactions = remember(state.transactions, selectedDateRange) {
-        val now = Calendar.getInstance()
-        when (selectedDateRange) {
-            "TODAY" -> state.transactions.filter { tx ->
-                val cal = Calendar.getInstance().apply { timeInMillis = tx.dateMillis }
-                cal.get(Calendar.YEAR) == now.get(Calendar.YEAR) && cal.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR)
+        if (selectedDateRange == "ALL") {
+            state.transactions
+        } else {
+            val cal = Calendar.getInstance()
+            cal.set(Calendar.HOUR_OF_DAY, 0)
+            cal.set(Calendar.MINUTE, 0)
+            cal.set(Calendar.SECOND, 0)
+            cal.set(Calendar.MILLISECOND, 0)
+            val (startMillis, endMillis) = when (selectedDateRange) {
+                "TODAY" -> {
+                    val start = cal.timeInMillis
+                    cal.add(Calendar.DAY_OF_YEAR, 1)
+                    start to cal.timeInMillis
+                }
+                "THIS_WEEK" -> {
+                    cal.set(Calendar.DAY_OF_WEEK, cal.firstDayOfWeek)
+                    val start = cal.timeInMillis
+                    cal.add(Calendar.WEEK_OF_YEAR, 1)
+                    start to cal.timeInMillis
+                }
+                "THIS_MONTH" -> {
+                    cal.set(Calendar.DAY_OF_MONTH, 1)
+                    val start = cal.timeInMillis
+                    cal.add(Calendar.MONTH, 1)
+                    start to cal.timeInMillis
+                }
+                else -> 0L to Long.MAX_VALUE
             }
-            "THIS_WEEK" -> state.transactions.filter { tx ->
-                val cal = Calendar.getInstance().apply { timeInMillis = tx.dateMillis }
-                cal.get(Calendar.YEAR) == now.get(Calendar.YEAR) && cal.get(Calendar.WEEK_OF_YEAR) == now.get(Calendar.WEEK_OF_YEAR)
-            }
-            "THIS_MONTH" -> state.transactions.filter { tx ->
-                val cal = Calendar.getInstance().apply { timeInMillis = tx.dateMillis }
-                cal.get(Calendar.YEAR) == now.get(Calendar.YEAR) && cal.get(Calendar.MONTH) == now.get(Calendar.MONTH)
-            }
-            else -> state.transactions
+            state.transactions.filter { tx -> tx.dateMillis in startMillis until endMillis }
         }
     }
 
-    val groupedTransactions = remember(filteredTransactions) {
-        val now = Calendar.getInstance()
-        val yesterday = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }
-        val fmt = java.text.SimpleDateFormat("EEEE, dd MMMM yyyy", Locale.getDefault())
-        filteredTransactions.groupBy { tx ->
-            val date = Date(tx.dateMillis)
-            val txCal = Calendar.getInstance().apply { time = date }
-            when {
-                now.get(Calendar.YEAR) == txCal.get(Calendar.YEAR) &&
-                    now.get(Calendar.DAY_OF_YEAR) == txCal.get(Calendar.DAY_OF_YEAR) -> "Today"
-                yesterday.get(Calendar.YEAR) == txCal.get(Calendar.YEAR) &&
-                    yesterday.get(Calendar.DAY_OF_YEAR) == txCal.get(Calendar.DAY_OF_YEAR) -> "Yesterday"
-                else -> fmt.format(date)
+    val filteredTotals = remember(filteredTransactions) {
+        var inc = 0.0
+        var exp = 0.0
+        filteredTransactions.forEach { tx ->
+            if (tx.type == TransactionType.INCOME) inc += tx.amount else exp += tx.amount
+        }
+        inc to exp
+    }
+
+    val groupedSections = remember(filteredTransactions) {
+        if (filteredTransactions.isEmpty()) {
+            emptyList()
+        } else {
+            val cal = Calendar.getInstance()
+            cal.set(Calendar.HOUR_OF_DAY, 0)
+            cal.set(Calendar.MINUTE, 0)
+            cal.set(Calendar.SECOND, 0)
+            cal.set(Calendar.MILLISECOND, 0)
+            val todayStart = cal.timeInMillis
+            val tomorrowStart = todayStart + 86_400_000L
+            cal.add(Calendar.DAY_OF_YEAR, -1)
+            val yesterdayStart = cal.timeInMillis
+            val fmt = ACTIVITY_HEADER_FMT.get()!!
+
+            val grouped = LinkedHashMap<String, MutableList<TransactionEntity>>()
+            val dayExpenses = HashMap<String, Double>()
+            filteredTransactions.forEach { tx ->
+                val millis = tx.dateMillis
+                val header = when {
+                    millis >= todayStart && millis < tomorrowStart -> "Today"
+                    millis >= yesterdayStart && millis < todayStart -> "Yesterday"
+                    else -> fmt.format(Date(millis))
+                }
+                grouped.getOrPut(header) { ArrayList() }.add(tx)
+                if (tx.type == TransactionType.EXPENSE) {
+                    dayExpenses[header] = (dayExpenses[header] ?: 0.0) + tx.amount
+                }
+            }
+            grouped.entries.map { (header, list) ->
+                GroupedTransactionSection(
+                    dateHeader = header,
+                    dayExpense = dayExpenses[header] ?: 0.0,
+                    transactions = list
+                )
             }
         }
     }
@@ -146,7 +205,7 @@ fun TransactionsScreen(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                Icons.Default.Mic,
+                                Icons.Rounded.Mic,
                                 contentDescription = "Voice Entry",
                                 tint = ZenithTheme.accentIndigo,
                                 modifier = Modifier.size(19.dp)
@@ -169,7 +228,7 @@ fun TransactionsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            Icons.Default.Add,
+                            Icons.Rounded.Add,
                             contentDescription = "Add Transaction",
                             tint = Color.White,
                             modifier = Modifier.size(17.dp)
@@ -190,12 +249,13 @@ fun TransactionsScreen(
 
         // --- 2. UNIFIED SCROLLABLE FEED (Search, Filters, Categories scroll cleanly with transactions) ---
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
             contentPadding = PaddingValues(top = 6.dp, bottom = bottomContentPadding)
         ) {
-            item(key = "activity_search") {
+            item(key = "activity_search", contentType = "search") {
                 OutlinedTextField(
                     value = state.searchQuery,
                     onValueChange = onSearchQueryChange,
@@ -209,12 +269,12 @@ fun TransactionsScreen(
                         )
                     },
                     leadingIcon = {
-                        Icon(Icons.Default.Search, contentDescription = "Search", tint = ZenithTheme.textSecondary)
+                        Icon(Icons.Rounded.Search, contentDescription = "Search", tint = ZenithTheme.textSecondary)
                     },
                     trailingIcon = {
                         if (state.searchQuery.isNotBlank()) {
                             IconButton(onClick = { onSearchQueryChange("") }) {
-                                Icon(Icons.Default.Clear, contentDescription = "Clear search", tint = ZenithTheme.textSecondary)
+                                Icon(Icons.Rounded.Clear, contentDescription = "Clear search", tint = ZenithTheme.textSecondary)
                             }
                         }
                     },
@@ -310,7 +370,7 @@ fun TransactionsScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    Icons.Default.Clear,
+                                    Icons.Rounded.Clear,
                                     contentDescription = "Reset Filters",
                                     tint = ZenithTheme.accentAmber,
                                     modifier = Modifier.size(14.dp)
@@ -453,7 +513,7 @@ fun TransactionsScreen(
                                 .padding(16.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
+                                imageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
                                 contentDescription = null,
                                 modifier = Modifier.size(44.dp),
                                 tint = ZenithTheme.textMuted
@@ -486,9 +546,8 @@ fun TransactionsScreen(
                     }
                 }
             } else {
-                item(key = "activity_filtered_summary") {
-                    val filteredIn = filteredTransactions.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
-                    val filteredOut = filteredTransactions.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+                item(key = "activity_filtered_summary", contentType = "filtered_summary") {
+                    val (filteredIn, filteredOut) = filteredTotals
                     val numFmt = ZenithTheme.numberFormat
                     Surface(
                         shape = RoundedCornerShape(14.dp),
@@ -527,9 +586,11 @@ fun TransactionsScreen(
                         }
                     }
                 }
-                groupedTransactions.forEach { (dateHeader, txList) ->
-                    item(key = "header_$dateHeader") {
-                        val dayExpense = txList.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+                groupedSections.forEach { section ->
+                    val dateHeader = section.dateHeader
+                    val dayExpense = section.dayExpense
+                    val txList = section.transactions
+                    item(key = "header_$dateHeader", contentType = "date_header") {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -559,20 +620,23 @@ fun TransactionsScreen(
                         }
                     }
 
-                    items(txList, key = { "tx_${it.id}" }) { tx ->
+                    items(
+                        items = txList,
+                        key = { "tx_${it.id}" },
+                        contentType = { "tx_item" }
+                    ) { tx ->
                         TransactionItemCard(
                             transaction = tx,
                             currencySymbol = state.currencySymbol,
                             isMasked = state.isBalanceHidden,
                             familyAttribution = tx.serverId?.let { state.txAttributionByServerId[it] },
-                            onClick = { selectedTransactionForDetails = it },
-                            onLongClick = { selectedTransactionForDetails = it },
-                            modifier = Modifier.animateItem()
+                            onClick = openTransactionDetails,
+                            onLongClick = openTransactionDetails
                         )
                     }
                 }
             }
-            item(key = "activity_bottom_spacer") {
+            item(key = "activity_bottom_spacer", contentType = "spacer") {
                 Spacer(modifier = Modifier.height(12.dp))
             }
         }

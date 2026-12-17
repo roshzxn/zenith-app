@@ -12,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -69,6 +71,7 @@ import com.zenith.app.ui.components.BackupRestoreModal
 import com.zenith.app.ui.components.CleanCard
 import com.zenith.app.ui.components.ExportDataModal
 import com.zenith.app.ui.components.ImportDataModal
+import com.zenith.app.ui.components.LiquidGlassIconBadge
 import com.zenith.app.ui.components.NotificationAppSelectorDialog
 import com.zenith.app.ui.components.PaymentMethodDropdown
 import com.zenith.app.ui.components.ZenithFormDialogScaffold
@@ -184,7 +187,9 @@ fun ProfileScreen(
         }
     }
 
+    val listState = rememberLazyListState()
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp),
@@ -1264,7 +1269,8 @@ fun ProfileScreen(
         }
 
         // --- 5. SUPPORT & ABOUT SECTION ---
-        item {
+        item(key = "profile_support_about", contentType = "settings_card") {
+            val appUpdateState by viewModel.appUpdateState.collectAsState()
             ProfileSectionTitle("Support & About")
 
             CleanCard(
@@ -1277,6 +1283,23 @@ fun ProfileScreen(
                     subtitle = "How to speak natural voice expense entries",
                     actionLabel = "Guide",
                     onClick = { showHelpDialog = true }
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = ZenithTheme.borderColor)
+                Spacer(modifier = Modifier.height(10.dp))
+
+                PreferenceActionRow(
+                    icon = Icons.Rounded.SystemUpdate,
+                    title = "App Updates & Upgrade Log",
+                    subtitle = if (appUpdateState.isUpdateAvailable && appUpdateState.latestRelease != null) {
+                        "Update available: ${appUpdateState.latestRelease?.tagName} (Tap to install)"
+                    } else {
+                        "v${BuildConfig.VERSION_NAME} • Check GitHub Releases & changelog"
+                    },
+                    actionLabel = if (appUpdateState.isUpdateAvailable) "Update" else "Changelog",
+                    accentColor = if (appUpdateState.isUpdateAvailable) ZenithTheme.accentGreen else ZenithTheme.accentIndigo,
+                    onClick = { viewModel.openUpdateModal() }
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -2114,11 +2137,11 @@ fun PreferenceSwitchRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
+            LiquidGlassIconBadge(
+                icon = icon,
                 tint = ZenithTheme.accentGreen,
-                modifier = Modifier.size(22.dp)
+                size = 34.dp,
+                iconSize = 18.dp
             )
             Column {
                 Text(
@@ -2172,11 +2195,12 @@ fun PreferenceActionRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (accentColor != defaultTextColor) accentColor else ZenithTheme.accentGreen,
-                modifier = Modifier.size(22.dp)
+            val iconTint = if (accentColor != defaultTextColor) accentColor else ZenithTheme.accentGreen
+            LiquidGlassIconBadge(
+                icon = icon,
+                tint = iconTint,
+                size = 34.dp,
+                iconSize = 18.dp
             )
             Column {
                 Text(

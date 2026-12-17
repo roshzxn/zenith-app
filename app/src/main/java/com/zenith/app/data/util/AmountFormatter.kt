@@ -1,10 +1,8 @@
 package com.zenith.app.data.util
 
 import java.math.RoundingMode
-import java.text.DecimalFormat
-import java.text.DecimalFormatSymbols
-import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.floor
 
 enum class NumberFormatStyle(val label: String, val example: String) {
     INDIAN("Indian (1,00,000)", "1,00,000"),
@@ -30,19 +28,45 @@ object AmountFormatter {
     ): String {
         val safeVal = if (amount.isNaN() || amount.isInfinite()) 0.0 else abs(amount)
         val clampedDecimals = decimalPlaces.coerceIn(0, 2)
-        val rawFixed = safeVal.toBigDecimal()
-            .setScale(clampedDecimals, RoundingMode.HALF_UP)
-            .toPlainString()
-
-        val dotIdx = rawFixed.indexOf('.')
-        val intPart = if (dotIdx >= 0) rawFixed.substring(0, dotIdx) else rawFixed
-        val fracPart = if (dotIdx >= 0) rawFixed.substring(dotIdx) else ""
+        val (intPart, fracPart) = splitFixedParts(safeVal, clampedDecimals)
 
         val groupedInt = when (style) {
             NumberFormatStyle.INTERNATIONAL -> groupInternational(intPart)
             NumberFormatStyle.INDIAN -> groupIndian(intPart)
         }
         return if (amount < 0.0) "-$groupedInt$fracPart" else "$groupedInt$fracPart"
+    }
+
+    private fun splitFixedParts(safeVal: Double, decimals: Int): Pair<String, String> {
+        if (safeVal < 1_000_000_000_000.0) {
+            if (decimals == 0 && safeVal == floor(safeVal)) {
+                return safeVal.toLong().toString() to ""
+            }
+            if (decimals == 1) {
+                val scaled = safeVal * 10.0
+                if (scaled == floor(scaled)) {
+                    val v = scaled.toLong()
+                    return (v / 10L).toString() to ".${v % 10L}"
+                }
+            } else if (decimals == 2) {
+                val scaled = safeVal * 100.0
+                if (scaled == floor(scaled)) {
+                    val v = scaled.toLong()
+                    val cents = (v % 100L).toInt()
+                    val frac = if (cents < 10) ".0$cents" else ".$cents"
+                    return (v / 100L).toString() to frac
+                }
+            }
+        }
+        val rawFixed = safeVal.toBigDecimal()
+            .setScale(decimals, RoundingMode.HALF_UP)
+            .toPlainString()
+        val dotIdx = rawFixed.indexOf('.')
+        return if (dotIdx >= 0) {
+            rawFixed.substring(0, dotIdx) to rawFixed.substring(dotIdx)
+        } else {
+            rawFixed to ""
+        }
     }
 
     fun formatCurrency(

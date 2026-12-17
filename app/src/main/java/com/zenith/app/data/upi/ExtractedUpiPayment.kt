@@ -1,11 +1,13 @@
 package com.zenith.app.data.upi
 
+import androidx.compose.runtime.Immutable
 import com.zenith.app.data.models.FinanceScope
 
 /**
  * Represents a payment transaction extracted automatically from
  * a UPI payment notification, UPI intent response, or payment screenshot.
  */
+@Immutable
 data class ExtractedUpiPayment(
     val amount: Double,
     val payeeName: String,

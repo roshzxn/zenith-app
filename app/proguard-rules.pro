@@ -73,6 +73,7 @@
 -keep class com.zenith.app.data.notifications.** { *; }
 -keep class com.zenith.app.data.util.** { *; }
 -keep class com.zenith.app.data.ai.** { *; }
+-keep class com.zenith.app.data.update.** { *; }
 -keep class com.zenith.app.data.upi.** { *; }
 -keep class com.zenith.app.widget.** { *; }
 -keep class com.zenith.app.ui.viewmodel.** { *; }

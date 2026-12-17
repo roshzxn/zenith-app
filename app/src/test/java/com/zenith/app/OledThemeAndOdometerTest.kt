@@ -89,9 +89,7 @@ class OledThemeAndOdometerTest {
             }
         }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("₹").assertExists()
-        composeTestRule.onNodeWithText(",").assertExists()
-        composeTestRule.onNodeWithText(".").assertExists()
+        composeTestRule.onNodeWithText("₹12,500.50").assertExists()
     }
 
     @Test

@@ -96,10 +96,11 @@ fun RollingCounterText(
         return
     }
 
+    var previousAmount by remember { mutableDoubleStateOf(amount) }
     var previousText by remember { mutableStateOf(fullText) }
     val transitionProgress = remember { Animatable(1f) }
-    val slideDirection = remember(fullText, previousText) {
-        if (fullText.length >= previousText.length && fullText >= previousText) 1f else -1f
+    val slideDirection = remember(amount, previousAmount) {
+        if (amount >= previousAmount) 1f else -1f
     }
 
     LaunchedEffect(fullText) {
@@ -113,16 +114,32 @@ fun RollingCounterText(
                 )
             )
             previousText = fullText
+            previousAmount = amount
         }
     }
 
     val isAnimating = transitionProgress.value < 0.999f
+    if (!isAnimating) {
+        Text(
+            text = fullText,
+            fontSize = effectiveFontSize,
+            fontWeight = fontWeight,
+            color = color,
+            letterSpacing = letterSpacing,
+            style = TabularNumStyle,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = modifier
+        )
+        return
+    }
+
     val slideOffsetPx = with(LocalDensity.current) { 8.sp.toPx() }
 
     Box(modifier = modifier, contentAlignment = Alignment.CenterStart) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             fullText.forEachIndexed { idx, char ->
-                val charChanged = isAnimating && previousText.getOrNull(idx) != char
+                val charChanged = previousText.getOrNull(idx) != char
                 Text(
                     text = char.toString(),
                     fontSize = effectiveFontSize,

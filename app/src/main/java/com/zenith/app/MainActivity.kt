@@ -58,6 +58,7 @@ import com.zenith.app.data.models.TransactionEntity
 import com.zenith.app.data.models.TransactionType
 import com.zenith.app.data.upi.UpiNotificationListenerService
 import com.zenith.app.ui.components.AddTransactionDialog
+import com.zenith.app.ui.components.InAppUpdateAndChangelogModal
 import com.zenith.app.ui.components.ReceiptScanModal
 import com.zenith.app.ui.components.TransactionDetailModal
 import com.zenith.app.ui.components.UPIPaySheet
@@ -85,6 +86,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        requestHighRefreshRate()
         UpiNotificationListenerService.ensureListenerBound(this)
         checkNotificationLaunch(intent)
 
@@ -292,7 +294,46 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        requestHighRefreshRate()
         UpiNotificationListenerService.ensureListenerBound(this)
+    }
+
+    private fun requestHighRefreshRate() {
+        runCatching {
+            val activeDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display ?: @Suppress("DEPRECATION") windowManager.defaultDisplay
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay
+            } ?: return
+
+            val currentMode = activeDisplay.mode
+            val bestMode = activeDisplay.supportedModes
+                .filter {
+                    it.physicalWidth == currentMode.physicalWidth &&
+                        it.physicalHeight == currentMode.physicalHeight
+                }
+                .maxByOrNull { it.refreshRate }
+
+            val attrs = window.attributes
+            var changed = false
+            if (bestMode != null && bestMode.modeId != attrs.preferredDisplayModeId &&
+                bestMode.refreshRate >= currentMode.refreshRate
+            ) {
+                attrs.preferredDisplayModeId = bestMode.modeId
+                changed = true
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val targetRate = bestMode?.refreshRate ?: 120f
+                if (attrs.preferredRefreshRate != targetRate) {
+                    attrs.preferredRefreshRate = targetRate
+                    changed = true
+                }
+            }
+            if (changed) {
+                window.attributes = attrs
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -532,6 +573,19 @@ fun CashFlowMainApp(
     val recurringSuggestions by viewModel.recurringSuggestions.collectAsStateWithLifecycle()
     val homeWidgetConfigs by viewModel.homeWidgetConfigs.collectAsStateWithLifecycle()
     val syncUiState by viewModel.syncUiState.collectAsStateWithLifecycle()
+    val appUpdateState by viewModel.appUpdateState.collectAsStateWithLifecycle()
+    val showUpdateModal by viewModel.showUpdateModal.collectAsStateWithLifecycle()
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshUpdateInstallPermission()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var showAddDialog by remember { mutableStateOf(false) }
     var activeFamilySetupTab by remember { mutableStateOf<com.zenith.app.ui.components.FamilySetupTab?>(null) }
     var showFamilyManageSheet by remember { mutableStateOf(false) }
@@ -575,13 +629,62 @@ fun CashFlowMainApp(
     val netBalance = remember(uiState.allTransactions) { viewModel.getNetBalance(uiState.allTransactions) }
 
     val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val bottomBarClearance = navBottomInset + 142.dp
+    val bottomBarClearance = navBottomInset + 98.dp
+
+    val openAddDialog = remember { { showAddDialog = true } }
+    val openVoiceDialog = remember(viewModel) { { viewModel.openVoiceDialog() } }
+    val openReceiptDialog = remember(viewModel) { { viewModel.openReceiptDialog() } }
+    val openUpiDialog = remember(viewModel) { { viewModel.openUpiDialog() } }
+    val openUpiScanDialog = remember(viewModel) { { viewModel.openUpiScanDialog() } }
+    val goHomeTab = remember(viewModel) { { viewModel.setTab(0) } }
+    val goActivityTab = remember(viewModel) { { viewModel.setTab(1) } }
+    val goBudgetsTab = remember(viewModel) { { viewModel.setTab(2) } }
+    val goAnalyticsTab = remember(viewModel) { { viewModel.setTab(3) } }
+    val goProfileTab = remember(viewModel) { { viewModel.setTab(4) } }
+    val onSelectTab = remember(viewModel) { { idx: Int -> viewModel.setTab(idx) } }
+    val onDeleteTxWithUndo = remember(viewModel, snackbarHostState, coroutineScope) {
+        { tx: TransactionEntity ->
+            viewModel.deleteTransactionWithReceipt(tx)
+            coroutineScope.launch {
+                val res = snackbarHostState.showSnackbar(
+                    message = "Transaction deleted",
+                    actionLabel = "Undo",
+                    duration = SnackbarDuration.Short
+                )
+                if (res == SnackbarResult.ActionPerformed) {
+                    viewModel.undoDeleteTransaction(tx)
+                } else {
+                    viewModel.commitDeletedTransaction(tx)
+                }
+            }
+            Unit
+        }
+    }
+    val onUpdateTx = remember(viewModel) { { tx: TransactionEntity -> viewModel.updateTransaction(tx) } }
+    val onUpdateFamilyTx = remember(viewModel) {
+        { tx: TransactionEntity, paidById: String? -> viewModel.updateTransaction(tx, paidById) }
+    }
+    val onToggleHideBalance = remember(viewModel) { { viewModel.toggleBalanceHidden() } }
+    val onSyncNow = remember(viewModel, context) {
+        {
+            viewModel.syncNow { success ->
+                android.widget.Toast.makeText(
+                    context,
+                    if (success) "Cloud sync completed!" else "Offline / sync complete.",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+    val onSearchQueryChange = remember(viewModel) { { query: String -> viewModel.setSearchQuery(query) } }
+    val onFilterTypeChange = remember(viewModel) { { type: TransactionType? -> viewModel.setFilterType(type) } }
+    val onFilterCategoryChange = remember(viewModel) { { cat: String? -> viewModel.setFilterCategory(cat) } }
+    val onSelectMemberFilter = remember(viewModel) { { memberId: String? -> viewModel.setFilterMemberId(memberId) } }
+    val onSelectLabelFilter = remember(viewModel) { { label: String? -> viewModel.setFilterLabel(label) } }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(brush = ZenithTheme.backgroundBrush),
+            modifier = Modifier.fillMaxSize(),
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             snackbarHost = {
@@ -589,7 +692,7 @@ fun CashFlowMainApp(
                     hostState = snackbarHostState,
                     modifier = Modifier
                         .navigationBarsPadding()
-                        .padding(start = 16.dp, end = 76.dp, bottom = 88.dp)
+                        .padding(start = 16.dp, end = 16.dp, bottom = 84.dp)
                 ) { data ->
                     Snackbar(
                         snackbarData = data,
@@ -626,52 +729,30 @@ fun CashFlowMainApp(
                         totalIncome = totalIncome,
                         totalExpense = totalExpense,
                         netBalance = netBalance,
-                        onOpenAddTransaction = { showAddDialog = true },
-                        onOpenVoiceAssistant = { viewModel.openVoiceDialog() },
-                        onOpenReceiptScanner = { viewModel.openReceiptDialog() },
-                        onOpenUpiPay = { viewModel.openUpiDialog() },
-                        onOpenUpiScanner = { viewModel.openUpiScanDialog() },
-                        onDeleteTransaction = { tx ->
-                            viewModel.deleteTransactionWithReceipt(tx)
-                            coroutineScope.launch {
-                                val res = snackbarHostState.showSnackbar(
-                                    message = "Transaction deleted",
-                                    actionLabel = "Undo",
-                                    duration = SnackbarDuration.Short
-                                )
-                                if (res == SnackbarResult.ActionPerformed) {
-                                    viewModel.undoDeleteTransaction(tx)
-                                } else {
-                                    viewModel.commitDeletedTransaction(tx)
-                                }
-                            }
-                        },
-                        onUpdateTransaction = { tx -> viewModel.updateTransaction(tx) },
-                        onNavigateToActivity = { viewModel.setTab(1) },
-                        onNavigateToAnalytics = { viewModel.setTab(3) },
-                        onNavigateToProfile = { viewModel.setTab(4) },
-                        onNavigateToBudgets = { viewModel.setTab(2) },
+                        onOpenAddTransaction = openAddDialog,
+                        onOpenVoiceAssistant = openVoiceDialog,
+                        onOpenReceiptScanner = openReceiptDialog,
+                        onOpenUpiPay = openUpiDialog,
+                        onOpenUpiScanner = openUpiScanDialog,
+                        onDeleteTransaction = onDeleteTxWithUndo,
+                        onUpdateTransaction = onUpdateTx,
+                        onNavigateToActivity = goActivityTab,
+                        onNavigateToAnalytics = goAnalyticsTab,
+                        onNavigateToProfile = goProfileTab,
+                        onNavigateToBudgets = goBudgetsTab,
                         homeWidgetConfigs = homeWidgetConfigs,
-                        onToggleHomeWidgetVisibility = { type, enabled -> viewModel.setHomeWidgetVisibility(type, enabled) },
-                        onMoveHomeWidget = { type, dir -> viewModel.moveHomeWidget(type, dir) },
-                        onResetHomeWidgets = { viewModel.resetHomeWidgetLayout() },
+                        onToggleHomeWidgetVisibility = viewModel::setHomeWidgetVisibility,
+                        onMoveHomeWidget = viewModel::moveHomeWidget,
+                        onResetHomeWidgets = viewModel::resetHomeWidgetLayout,
                         currentUserName = viewModel.currentUserName,
                         syncUiState = syncUiState,
-                        onSyncNow = {
-                            viewModel.syncNow { success ->
-                                android.widget.Toast.makeText(
-                                    context,
-                                    if (success) "Cloud sync completed!" else "Offline / sync complete.",
-                                    android.widget.Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        },
-                        onToggleHideBalance = { viewModel.toggleBalanceHidden() },
+                        onSyncNow = onSyncNow,
+                        onToggleHideBalance = onToggleHideBalance,
                         pendingDetections = pendingUpiDetections,
-                        onReviewPendingDetection = { payment -> viewModel.showDetectedUpiPayment(payment) },
-                        onQuickLogPendingDetection = { payment -> viewModel.logPendingUpiDetection(payment) },
-                        onDismissPendingDetection = { payment -> viewModel.dismissPendingUpiDetection(payment) },
-                        onDismissAllPendingDetections = { viewModel.dismissAllPendingUpiDetections() },
+                        onReviewPendingDetection = viewModel::showDetectedUpiPayment,
+                        onQuickLogPendingDetection = viewModel::logPendingUpiDetection,
+                        onDismissPendingDetection = viewModel::dismissPendingUpiDetection,
+                        onDismissAllPendingDetections = viewModel::dismissAllPendingUpiDetections,
                         financialContext = financialContext,
                         onSelectFinancialMode = { targetMode ->
                             val switched = viewModel.selectFinancialMode(targetMode)
@@ -698,36 +779,22 @@ fun CashFlowMainApp(
                         },
                         onOpenFamilyManage = { showFamilyManageSheet = true },
                         canModifyTransaction = viewModel::canEditOrDeleteFamilyTransaction,
-                        onUpdateFamilyTransaction = { tx, paidById -> viewModel.updateTransaction(tx, paidById) },
+                        onUpdateFamilyTransaction = onUpdateFamilyTx,
                         bottomContentPadding = bottomBarClearance
                     )
                     1 -> TransactionsScreen(
                         state = uiState,
-                        onSearchQueryChange = { query -> viewModel.setSearchQuery(query) },
-                        onFilterTypeChange = { type -> viewModel.setFilterType(type) },
-                        onFilterCategoryChange = { cat -> viewModel.setFilterCategory(cat) },
-                        onDeleteTransaction = { tx ->
-                            viewModel.deleteTransactionWithReceipt(tx)
-                            coroutineScope.launch {
-                                val res = snackbarHostState.showSnackbar(
-                                    message = "Transaction deleted",
-                                    actionLabel = "Undo",
-                                    duration = SnackbarDuration.Short
-                                )
-                                if (res == SnackbarResult.ActionPerformed) {
-                                    viewModel.undoDeleteTransaction(tx)
-                                } else {
-                                    viewModel.commitDeletedTransaction(tx)
-                                }
-                            }
-                        },
-                        onUpdateTransaction = { tx -> viewModel.updateTransaction(tx) },
-                        onOpenAddTransaction = { showAddDialog = true },
-                        onOpenVoiceAssistant = { viewModel.openVoiceDialog() },
+                        onSearchQueryChange = onSearchQueryChange,
+                        onFilterTypeChange = onFilterTypeChange,
+                        onFilterCategoryChange = onFilterCategoryChange,
+                        onDeleteTransaction = onDeleteTxWithUndo,
+                        onUpdateTransaction = onUpdateTx,
+                        onOpenAddTransaction = openAddDialog,
+                        onOpenVoiceAssistant = openVoiceDialog,
                         canModifyTransaction = viewModel::canEditOrDeleteFamilyTransaction,
-                        onUpdateFamilyTransaction = { tx, paidById -> viewModel.updateTransaction(tx, paidById) },
-                        onSelectMemberFilter = { memberId -> viewModel.setFilterMemberId(memberId) },
-                        onSelectLabelFilter = { label -> viewModel.setFilterLabel(label) },
+                        onUpdateFamilyTransaction = onUpdateFamilyTx,
+                        onSelectMemberFilter = onSelectMemberFilter,
+                        onSelectLabelFilter = onSelectLabelFilter,
                         bottomContentPadding = bottomBarClearance
                     )
                     2 -> BudgetsAndGoalsScreen(
@@ -813,8 +880,8 @@ fun CashFlowMainApp(
         if (!showFamilyChatSheet) {
             ZenithFloatingNavigationBar(
                 selectedTab = uiState.selectedTab,
-                onTabSelected = { index -> viewModel.setTab(index) },
-                onVoiceClick = { viewModel.openVoiceDialog() },
+                onTabSelected = onSelectTab,
+                onVoiceClick = openVoiceDialog,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
@@ -1175,6 +1242,20 @@ fun CashFlowMainApp(
                     viewModel.closeReceiptDialog()
                     showAddDialog = true
                 }
+            )
+        }
+
+        if (showUpdateModal) {
+            InAppUpdateAndChangelogModal(
+                state = appUpdateState,
+                onCheckNow = { viewModel.checkForAppUpdates(force = true) },
+                onDownloadAndInstall = { viewModel.downloadAndInstallUpdate() },
+                onInstallDownloaded = { viewModel.installDownloadedUpdate() },
+                onGrantInstallPermission = {
+                    com.zenith.app.data.update.AppUpdateService.openUnknownAppSourcesSettings(context)
+                },
+                onSkipVersion = { tag -> viewModel.skipUpdateVersion(tag) },
+                onDismiss = { viewModel.dismissUpdateModal() }
             )
         }
     }

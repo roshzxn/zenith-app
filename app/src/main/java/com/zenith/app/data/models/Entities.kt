@@ -1,5 +1,6 @@
 package com.zenith.app.data.models
 
+import androidx.compose.runtime.Immutable
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -26,6 +27,7 @@ enum class FinanceScope {
         Index(value = ["type"])
     ]
 )
+@Immutable
 data class TransactionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
@@ -53,6 +55,7 @@ data class TransactionEntity(
     tableName = "categories",
     indices = [Index(value = ["name"], unique = true)]
 )
+@Immutable
 data class CategoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
@@ -76,6 +79,7 @@ data class CategoryEntity(
         Index(value = ["syncStatus"])
     ]
 )
+@Immutable
 data class BudgetEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val categoryName: String,
@@ -101,6 +105,7 @@ data class BudgetEntity(
         Index(value = ["syncStatus"])
     ]
 )
+@Immutable
 data class SavingsGoalEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
@@ -189,6 +194,7 @@ data class ReceiptItemEntity(
         Index(value = ["syncStatus"])
     ]
 )
+@Immutable
 data class AutoPayReminderEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,

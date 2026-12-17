@@ -217,11 +217,12 @@ class HomeWidgetsAndKeyboardTest {
             composeTestRule.onNodeWithText(label).assertIsDisplayed()
         }
 
-        // Verify detached Voice FAB sits cleanly above the nav pill and invokes callback
+        // Verify inline Liquid Glass Voice pill sits on the same bottom dock row beside Profile and invokes callback
         composeTestRule.onNodeWithTag("nav_voice_button").assertIsDisplayed()
         val voiceBounds = composeTestRule.onNodeWithTag("nav_voice_button").fetchSemanticsNode().boundsInRoot
         val navBounds = composeTestRule.onNodeWithTag("nav_profile").fetchSemanticsNode().boundsInRoot
-        assertTrue(voiceBounds.bottom <= navBounds.top + 4f)
+        assertTrue(voiceBounds.left >= navBounds.right - 4f)
+        assertTrue(kotlin.math.abs(voiceBounds.center.y - navBounds.center.y) <= 24f)
 
         composeTestRule.onNodeWithTag("nav_voice_button").performClick()
         composeTestRule.waitForIdle()

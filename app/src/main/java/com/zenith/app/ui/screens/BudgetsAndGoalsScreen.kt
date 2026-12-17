@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -17,7 +18,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -80,25 +81,38 @@ internal data class MemberSpendContribution(
     val amount: Double
 )
 
+private val BUDGET_DUE_DATE_FMT = object : ThreadLocal<SimpleDateFormat>() {
+    override fun initialValue(): SimpleDateFormat = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
+}
+
+private fun weekWindowBounds(nowMillis: Long): LongRange {
+    val cal = Calendar.getInstance().apply {
+        timeInMillis = nowMillis
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+        set(Calendar.DAY_OF_WEEK, firstDayOfWeek)
+    }
+    val start = cal.timeInMillis
+    cal.add(Calendar.WEEK_OF_YEAR, 1)
+    return start until cal.timeInMillis
+}
+
 private fun TransactionEntity.matchesBudgetWindow(
     budget: BudgetEntity,
     sdfMonth: SimpleDateFormat,
     sdfYear: SimpleDateFormat,
-    nowCal: Calendar
+    weekBounds: LongRange
 ): Boolean {
     if (type != TransactionType.EXPENSE) return false
     if (!budget.categoryName.equals("Overall", ignoreCase = true) && category != budget.categoryName) {
         return false
     }
-    val date = Date(dateMillis)
     return when (budget.periodType) {
-        "MONTHLY" -> budget.monthYear.isNotBlank() && sdfMonth.format(date) == budget.monthYear
-        "YEARLY" -> budget.monthYear.length >= 4 && sdfYear.format(date) == budget.monthYear.take(4)
-        "WEEKLY" -> {
-            val txCal = Calendar.getInstance().apply { timeInMillis = dateMillis }
-            txCal.get(Calendar.YEAR) == nowCal.get(Calendar.YEAR) &&
-                txCal.get(Calendar.WEEK_OF_YEAR) == nowCal.get(Calendar.WEEK_OF_YEAR)
-        }
+        "MONTHLY" -> budget.monthYear.isNotBlank() && sdfMonth.format(Date(dateMillis)) == budget.monthYear
+        "YEARLY" -> budget.monthYear.length >= 4 && sdfYear.format(Date(dateMillis)) == budget.monthYear.take(4)
+        "WEEKLY" -> dateMillis in weekBounds
         else -> true
     }
 }
@@ -114,11 +128,11 @@ internal fun calculateBudgetSpent(
 ): Double {
     val sdfMonth = BUDGET_MONTH_FMT.get()!!
     val sdfYear = BUDGET_YEAR_FMT.get()!!
-    val nowCal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+    val weekBounds = weekWindowBounds(nowMillis)
 
     return transactions
         .asSequence()
-        .filter { it.matchesBudgetWindow(budget, sdfMonth, sdfYear, nowCal) }
+        .filter { it.matchesBudgetWindow(budget, sdfMonth, sdfYear, weekBounds) }
         .sumOf { it.amount }
 }
 
@@ -131,12 +145,12 @@ internal fun calculateBudgetSpentByMember(
 ): List<MemberSpendContribution> {
     val sdfMonth = BUDGET_MONTH_FMT.get()!!
     val sdfYear = BUDGET_YEAR_FMT.get()!!
-    val nowCal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+    val weekBounds = weekWindowBounds(nowMillis)
     val memberByUserId = members.associateBy { it.userId }
     val totals = LinkedHashMap<String, MemberSpendContribution>()
 
     transactions.forEach { tx ->
-        if (!tx.matchesBudgetWindow(budget, sdfMonth, sdfYear, nowCal)) return@forEach
+        if (!tx.matchesBudgetWindow(budget, sdfMonth, sdfYear, weekBounds)) return@forEach
         val attr = tx.serverId?.let { attributionByServerId[it] }
         val userId = attr?.paidByUserId ?: tx.createdByUserId ?: "unknown"
         val member = memberByUserId[userId]
@@ -321,11 +335,13 @@ fun BudgetsAndGoalsScreen(
     }
 
     val numberFormat = ZenithTheme.numberFormat
+    val listState = rememberLazyListState()
     fun formatMoneyOrMask(amount: Double, decimals: Int = 2): String =
         if (state.isBalanceHidden) "${state.currencySymbol}••••"
         else "${state.currencySymbol}${com.zenith.app.data.util.AmountFormatter.formatNumber(amount, decimals, numberFormat)}"
 
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp)
@@ -436,7 +452,7 @@ fun BudgetsAndGoalsScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    Icons.Default.Warning,
+                                    Icons.Rounded.Warning,
                                     contentDescription = null,
                                     tint = ZenithTheme.accentRed,
                                     modifier = Modifier.size(13.dp)
@@ -620,7 +636,7 @@ fun BudgetsAndGoalsScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidGreen),
                         contentPadding = PaddingValues(horizontal = 12.dp)
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("New Budget", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
                     }
@@ -701,7 +717,7 @@ fun BudgetsAndGoalsScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = if (isFamilyMode && !canEditBudgets) Icons.Default.Groups else Icons.Default.PieChart,
+                                imageVector = if (isFamilyMode && !canEditBudgets) Icons.Rounded.Groups else Icons.Rounded.PieChart,
                                 contentDescription = null,
                                 tint = if (isFamilyMode) ZenithTheme.accentCyan else ZenithTheme.accentIndigo,
                                 modifier = Modifier.size(20.dp)
@@ -737,7 +753,7 @@ fun BudgetsAndGoalsScreen(
                             modifier = Modifier.testTag("family_budget_chat_cta")
                         ) {
                             Icon(
-                                Icons.Default.ChatBubbleOutline,
+                                Icons.Rounded.ChatBubbleOutline,
                                 contentDescription = null,
                                 modifier = Modifier.size(15.dp)
                             )
@@ -748,7 +764,11 @@ fun BudgetsAndGoalsScreen(
                 }
             }
         } else {
-            items(filteredBudgets, key = { "budget_${it.id}" }) { budget ->
+            items(
+                items = filteredBudgets,
+                key = { "budget_${it.id}" },
+                contentType = { "budget_item" }
+            ) { budget ->
                 val categorySpent = remember(state.allTransactions, budget) {
                     calculateBudgetSpent(budget, state.allTransactions)
                 }
@@ -783,8 +803,7 @@ fun BudgetsAndGoalsScreen(
                 GlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 5.dp)
-                        .animateItem(),
+                        .padding(vertical = 5.dp),
                     backgroundColor = if (isOver) ZenithTheme.accentRed.copy(alpha = 0.06f) else ZenithTheme.glassCardBg
                 ) {
                     Row(
@@ -881,7 +900,7 @@ fun BudgetsAndGoalsScreen(
                                     modifier = Modifier.size(40.dp)
                                 ) {
                                     Icon(
-                                        Icons.Default.Edit,
+                                        Icons.Rounded.Edit,
                                         contentDescription = "Edit",
                                         tint = ZenithTheme.accentGreen,
                                         modifier = Modifier.size(18.dp)
@@ -893,7 +912,7 @@ fun BudgetsAndGoalsScreen(
                                     modifier = Modifier.size(40.dp)
                                 ) {
                                     Icon(
-                                        Icons.Default.Delete,
+                                        Icons.Rounded.Delete,
                                         contentDescription = "Delete",
                                         tint = ZenithTheme.accentRed.copy(alpha = 0.8f),
                                         modifier = Modifier.size(18.dp)
@@ -905,11 +924,7 @@ fun BudgetsAndGoalsScreen(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    val animatedProgress by androidx.compose.animation.core.animateFloatAsState(
-                        targetValue = progress.coerceIn(0f, 1f),
-                        animationSpec = androidx.compose.animation.core.tween(500),
-                        label = "budget_progress"
-                    )
+                    val clampedProgress = progress.coerceIn(0f, 1f)
                     val progressColor = when {
                         isOver -> ZenithTheme.accentRed
                         progress >= 0.75f -> ZenithTheme.accentAmber
@@ -937,17 +952,23 @@ fun BudgetsAndGoalsScreen(
 
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    LinearProgressIndicator(
-                        progress = { animatedProgress },
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(8.dp)
-                            .clip(CircleShape),
-                        color = progressColor,
-                        trackColor = ZenithTheme.cardVariantSurface,
-                        gapSize = 0.dp,
-                        drawStopIndicator = {}
-                    )
+                            .clip(CircleShape)
+                            .background(ZenithTheme.cardVariantSurface)
+                    ) {
+                        if (clampedProgress > 0f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(clampedProgress)
+                                    .clip(CircleShape)
+                                    .background(progressColor)
+                            )
+                        }
+                    }
 
                     if (isFamilyMode && memberSpendForBudget.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(8.dp))
@@ -1032,7 +1053,7 @@ fun BudgetsAndGoalsScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidGreen),
                         contentPadding = PaddingValues(horizontal = 12.dp)
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("New Goal", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
                     }
@@ -1069,7 +1090,7 @@ fun BudgetsAndGoalsScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Savings,
+                                imageVector = Icons.Rounded.Savings,
                                 contentDescription = null,
                                 tint = ZenithTheme.accentGreen,
                                 modifier = Modifier.size(19.dp)
@@ -1086,15 +1107,18 @@ fun BudgetsAndGoalsScreen(
                 }
             }
         } else {
-            items(state.savingsGoals, key = { "goal_${it.id}" }) { goal ->
+            items(
+                items = state.savingsGoals,
+                key = { "goal_${it.id}" },
+                contentType = { "goal_item" }
+            ) { goal ->
                 val progress = if (goal.targetAmount > 0) (goal.currentAmount / goal.targetAmount).toFloat().coerceIn(0f, 1f) else 0f
                 val percentInt = (progress * 100).toInt()
 
                 GlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 5.dp)
-                        .animateItem(),
+                        .padding(vertical = 5.dp),
                     backgroundColor = ZenithTheme.glassCardBg
                 ) {
                     Row(
@@ -1114,7 +1138,7 @@ fun BudgetsAndGoalsScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    Icons.Default.Savings,
+                                    Icons.Rounded.Savings,
                                     contentDescription = null,
                                     tint = ZenithTheme.accentGreen,
                                     modifier = Modifier.size(18.dp)
@@ -1160,14 +1184,14 @@ fun BudgetsAndGoalsScreen(
                                 },
                                 modifier = Modifier.size(40.dp)
                             ) {
-                                Icon(Icons.Default.Edit, contentDescription = "Edit", tint = ZenithTheme.accentGreen, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.Edit, contentDescription = "Edit", tint = ZenithTheme.accentGreen, modifier = Modifier.size(18.dp))
                             }
 
                             IconButton(
                                 onClick = { goalToDelete = goal },
                                 modifier = Modifier.size(40.dp)
                             ) {
-                                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = ZenithTheme.accentRed.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = ZenithTheme.accentRed.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -1193,23 +1217,24 @@ fun BudgetsAndGoalsScreen(
 
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    val animatedGoalProgress by androidx.compose.animation.core.animateFloatAsState(
-                        targetValue = progress.coerceIn(0f, 1f),
-                        animationSpec = androidx.compose.animation.core.tween(500),
-                        label = "goal_progress"
-                    )
-
-                    LinearProgressIndicator(
-                        progress = { animatedGoalProgress },
+                    val clampedGoalProgress = progress.coerceIn(0f, 1f)
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(8.dp)
-                            .clip(CircleShape),
-                        color = if (progress >= 1f) ZenithTheme.accentAmber else ZenithTheme.accentGreen,
-                        trackColor = ZenithTheme.cardVariantSurface,
-                        gapSize = 0.dp,
-                        drawStopIndicator = {}
-                    )
+                            .clip(CircleShape)
+                            .background(ZenithTheme.cardVariantSurface)
+                    ) {
+                        if (clampedGoalProgress > 0f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(clampedGoalProgress)
+                                    .clip(CircleShape)
+                                    .background(if (progress >= 1f) ZenithTheme.accentAmber else ZenithTheme.accentGreen)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1271,7 +1296,7 @@ fun BudgetsAndGoalsScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidGreen),
                         contentPadding = PaddingValues(horizontal = 12.dp)
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("New Reminder", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
                     }
@@ -1354,7 +1379,7 @@ fun BudgetsAndGoalsScreen(
                                 modifier = Modifier.size(40.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Close,
+                                    imageVector = Icons.Rounded.Close,
                                     contentDescription = "Dismiss suggestion",
                                     tint = ZenithTheme.textSecondary,
                                     modifier = Modifier.size(18.dp)
@@ -1386,7 +1411,7 @@ fun BudgetsAndGoalsScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Schedule,
+                                imageVector = Icons.Rounded.Schedule,
                                 contentDescription = null,
                                 tint = ZenithTheme.accentPurple,
                                 modifier = Modifier.size(19.dp)
@@ -1403,11 +1428,17 @@ fun BudgetsAndGoalsScreen(
                 }
             }
         } else {
-            items(state.autoPayReminders, key = { "autopay_${it.id}" }) { reminder ->
-                val now = System.currentTimeMillis()
-                val diffDays = ((reminder.nextDueDateMillis - now) / (1000 * 60 * 60 * 24)).toInt()
+            items(
+                items = state.autoPayReminders,
+                key = { "autopay_${it.id}" },
+                contentType = { "autopay_item" }
+            ) { reminder ->
+                val diffDays = remember(reminder.nextDueDateMillis) {
+                    val now = System.currentTimeMillis()
+                    ((reminder.nextDueDateMillis - now) / (1000 * 60 * 60 * 24)).toInt()
+                }
                 val dueDateFormatted = remember(reminder.nextDueDateMillis) {
-                    SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(reminder.nextDueDateMillis))
+                    BUDGET_DUE_DATE_FMT.get()!!.format(Date(reminder.nextDueDateMillis))
                 }
 
                 CleanCard(
@@ -1430,7 +1461,7 @@ fun BudgetsAndGoalsScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = if (reminder.isAutoDebit) Icons.Default.FlashOn else Icons.Default.Receipt,
+                                    imageVector = if (reminder.isAutoDebit) Icons.Rounded.FlashOn else Icons.Rounded.Receipt,
                                     contentDescription = null,
                                     tint = if (reminder.isAutoDebit) ZenithTheme.accentPurple else ZenithTheme.accentGreen,
                                     modifier = Modifier.size(22.dp)
@@ -1518,7 +1549,7 @@ fun BudgetsAndGoalsScreen(
                                 },
                                 modifier = Modifier.size(40.dp)
                             ) {
-                                Icon(Icons.Default.Edit, contentDescription = "Edit", tint = ZenithTheme.textSecondary, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.Edit, contentDescription = "Edit", tint = ZenithTheme.textSecondary, modifier = Modifier.size(18.dp))
                             }
 
                             IconButton(
@@ -1526,7 +1557,7 @@ fun BudgetsAndGoalsScreen(
                                 modifier = Modifier.size(40.dp)
                             ) {
                                 Icon(
-                                    imageVector = if (reminder.isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                                    imageVector = if (reminder.isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
                                     contentDescription = if (reminder.isPaused) "Resume" else "Pause",
                                     tint = ZenithTheme.textSecondary,
                                     modifier = Modifier.size(18.dp)
@@ -1537,7 +1568,7 @@ fun BudgetsAndGoalsScreen(
                                 onClick = { autoPayToDelete = reminder },
                                 modifier = Modifier.size(40.dp)
                             ) {
-                                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = ZenithTheme.accentRed.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = ZenithTheme.accentRed.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
                             }
                         }
 
@@ -1551,7 +1582,7 @@ fun BudgetsAndGoalsScreen(
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             modifier = Modifier.height(36.dp)
                         ) {
-                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Mark Paid", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }

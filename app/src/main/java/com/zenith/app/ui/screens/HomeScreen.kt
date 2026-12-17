@@ -17,13 +17,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
-import androidx.compose.material.icons.automirrored.filled.TrendingDown
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.TrendingDown
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -48,6 +49,7 @@ import com.zenith.app.ui.components.BudgetProgressWidgetCard
 import com.zenith.app.ui.components.CleanCard
 import com.zenith.app.ui.components.CustomizeHomeWidgetsSheet
 import com.zenith.app.ui.components.HomeWidgetConfigItem
+import com.zenith.app.ui.components.LiquidGlassIconBadge
 import com.zenith.app.ui.components.HomeWidgetPrefsStore
 import com.zenith.app.ui.components.HomeWidgetType
 import com.zenith.app.ui.components.MonthlyIncomeExpenseWidgetCard
@@ -162,15 +164,21 @@ fun HomeScreen(
         val sevenDaysLater = now + (7L * 24 * 60 * 60 * 1000)
         state.autoPayReminders.filter { !it.isPaused && it.nextDueDateMillis <= sevenDaysLater }
     }
+    val recentTransactions = remember(displayedTransactions) {
+        displayedTransactions.take(6)
+    }
+    val listState = rememberLazyListState()
+    val openTransactionDetails = remember { { tx: TransactionEntity -> selectedTransactionForDetails = tx } }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 14.dp, bottom = bottomContentPadding)
     ) {
         // --- 1. MODERN FINTECH HEADER ---
-        item {
+        item(key = "home_header", contentType = "header") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -287,7 +295,7 @@ fun HomeScreen(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Default.Search,
+                                imageVector = Icons.Rounded.Search,
                                 contentDescription = "Search Transactions",
                                 tint = ZenithTheme.textSecondary,
                                 modifier = Modifier.size(18.dp)
@@ -351,7 +359,7 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Add,
+                                imageVector = Icons.Rounded.Add,
                                 contentDescription = "Add Expense or Income",
                                 tint = Color.White,
                                 modifier = Modifier.size(16.dp)
@@ -374,7 +382,7 @@ fun HomeScreen(
         }
 
         if (financialContext.isFamilyEnabled) {
-            item {
+            item(key = "home_mode_switcher", contentType = "mode_switcher") {
                 val isFamilyMode = financialContext.isFamilyModeActive
                 val activeFamily = financialContext.activeFamily
                 val motionDuration = ZenithTheme.motionSpec.durationMs(220)
@@ -435,7 +443,7 @@ fun HomeScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Person,
+                                    imageVector = Icons.Rounded.Person,
                                     contentDescription = null,
                                     tint = personalPillText,
                                     modifier = Modifier.size(15.dp)
@@ -523,7 +531,7 @@ fun HomeScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.ChatBubbleOutline,
+                                        imageVector = Icons.Rounded.ChatBubbleOutline,
                                         contentDescription = "Family Chat",
                                         tint = ZenithTheme.accentCyan,
                                         modifier = Modifier.size(15.dp)
@@ -572,7 +580,7 @@ fun HomeScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.QrCode2,
+                                            imageVector = Icons.Rounded.QrCode2,
                                             contentDescription = "Family Invite QR",
                                             tint = ZenithTheme.accentGreen,
                                             modifier = Modifier.size(15.dp)
@@ -606,7 +614,7 @@ fun HomeScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.Group,
+                                        imageVector = Icons.Rounded.Group,
                                         contentDescription = "Manage Family",
                                         tint = ZenithTheme.accentIndigo,
                                         modifier = Modifier.size(15.dp)
@@ -648,7 +656,7 @@ fun HomeScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.GroupAdd,
+                                        imageVector = Icons.Rounded.GroupAdd,
                                         contentDescription = "Create or Join Family",
                                         tint = ZenithTheme.accentGreen,
                                         modifier = Modifier.size(15.dp)
@@ -681,7 +689,7 @@ fun HomeScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.QrCode2,
+                                        imageVector = Icons.Rounded.QrCode2,
                                         contentDescription = "Scan Family QR",
                                         tint = ZenithTheme.accentCyan,
                                         modifier = Modifier.size(15.dp)
@@ -762,7 +770,7 @@ fun HomeScreen(
         val heroIsFirst = enabledWidgets.firstOrNull()?.type == HomeWidgetType.TOTAL_BALANCE
 
         if (heroIsFirst) {
-            item(key = "widget_total_balance") {
+            item(key = "widget_total_balance", contentType = "hero_balance") {
                 HeroNetBalanceCard(
                     state = state,
                     financialContext = financialContext,
@@ -771,15 +779,14 @@ fun HomeScreen(
                     totalIncome = totalIncome,
                     totalExpense = totalExpense,
                     onToggleHideBalance = onToggleHideBalance,
-                    onNavigateToBudgets = onNavigateToBudgets,
-                    modifier = Modifier.animateItem()
+                    onNavigateToBudgets = onNavigateToBudgets
                 )
                 Spacer(modifier = Modifier.height(14.dp))
             }
         }
 
         // Quick Actions Strip (sleek horizontal pill/icon dock directly under Hero Balance)
-        item(key = "home_quick_actions") {
+        item(key = "home_quick_actions", contentType = "quick_actions") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -787,7 +794,7 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 QuickActionCard(
-                    icon = Icons.Default.QrCodeScanner,
+                    icon = Icons.Rounded.QrCodeScanner,
                     label = "Scan & Pay",
                     accentColor = ZenithTheme.accentCyan,
                     containerColor = ZenithTheme.accentCyan.copy(alpha = 0.14f),
@@ -797,7 +804,7 @@ fun HomeScreen(
                 )
 
                 QuickActionCard(
-                    icon = Icons.Default.Payment,
+                    icon = Icons.Rounded.Payment,
                     label = "UPI Pay",
                     accentColor = ZenithTheme.accentGreen,
                     containerColor = ZenithTheme.accentGreen.copy(alpha = 0.14f),
@@ -807,7 +814,7 @@ fun HomeScreen(
                 )
 
                 QuickActionCard(
-                    icon = Icons.AutoMirrored.Filled.ReceiptLong,
+                    icon = Icons.AutoMirrored.Rounded.ReceiptLong,
                     label = "Receipt",
                     accentColor = ZenithTheme.accentAmber,
                     containerColor = ZenithTheme.accentAmber.copy(alpha = 0.14f),
@@ -817,7 +824,7 @@ fun HomeScreen(
                 )
 
                 QuickActionCard(
-                    icon = Icons.Default.Mic,
+                    icon = Icons.Rounded.Mic,
                     label = "Voice",
                     accentColor = ZenithTheme.accentIndigo,
                     containerColor = ZenithTheme.accentIndigo.copy(alpha = 0.14f),
@@ -837,7 +844,7 @@ fun HomeScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Default.Widgets,
+                        imageVector = Icons.Rounded.Widgets,
                         contentDescription = null,
                         tint = ZenithTheme.accentIndigo,
                         modifier = Modifier.size(15.dp)
@@ -867,7 +874,7 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Tune,
+                            imageVector = Icons.Rounded.Tune,
                             contentDescription = "Customize Widgets",
                             tint = ZenithTheme.accentIndigo,
                             modifier = Modifier.size(13.dp)
@@ -930,7 +937,7 @@ fun HomeScreen(
         orderedWidgetsToRender.forEach { widgetConfig ->
             when (widgetConfig.type) {
                 HomeWidgetType.TOTAL_BALANCE -> {
-                    item(key = "widget_total_balance") {
+                    item(key = "widget_total_balance", contentType = "hero_balance") {
                         HeroNetBalanceCard(
                             state = state,
                             financialContext = financialContext,
@@ -939,61 +946,53 @@ fun HomeScreen(
                             totalIncome = totalIncome,
                             totalExpense = totalExpense,
                             onToggleHideBalance = onToggleHideBalance,
-                            onNavigateToBudgets = onNavigateToBudgets,
-                            modifier = Modifier.animateItem()
+                            onNavigateToBudgets = onNavigateToBudgets
                         )
                         Spacer(modifier = Modifier.height(14.dp))
                     }
                 }
 
                 HomeWidgetType.MONTHLY_INCOME_EXPENSE -> {
-                    item(key = "widget_monthly_income_expense") {
-                        Box(modifier = Modifier.animateItem()) {
-                            MonthlyIncomeExpenseWidgetCard(
-                                summary = monthlyCashflowSummary,
-                                currencySymbol = state.currencySymbol,
-                                isBalanceHidden = state.isBalanceHidden,
-                                onOpenAnalytics = onNavigateToAnalytics
-                            )
-                        }
+                    item(key = "widget_monthly_income_expense", contentType = "widget_monthly") {
+                        MonthlyIncomeExpenseWidgetCard(
+                            summary = monthlyCashflowSummary,
+                            currencySymbol = state.currencySymbol,
+                            isBalanceHidden = state.isBalanceHidden,
+                            onOpenAnalytics = onNavigateToAnalytics
+                        )
                         Spacer(modifier = Modifier.height(14.dp))
                     }
                 }
 
                 HomeWidgetType.WEEKLY_SPENDING_OVERVIEW -> {
-                    item(key = "widget_weekly_spending") {
-                        Box(modifier = Modifier.animateItem()) {
-                            WeeklySpendingOverviewWidgetCard(
-                                summary = weeklySpendingSummary,
-                                currencySymbol = state.currencySymbol,
-                                isBalanceHidden = state.isBalanceHidden,
-                                onOpenAnalytics = onNavigateToAnalytics
-                            )
-                        }
+                    item(key = "widget_weekly_spending", contentType = "widget_weekly") {
+                        WeeklySpendingOverviewWidgetCard(
+                            summary = weeklySpendingSummary,
+                            currencySymbol = state.currencySymbol,
+                            isBalanceHidden = state.isBalanceHidden,
+                            onOpenAnalytics = onNavigateToAnalytics
+                        )
                         Spacer(modifier = Modifier.height(14.dp))
                     }
                 }
 
                 HomeWidgetType.BUDGET_PROGRESS -> {
-                    item(key = "widget_budget_progress") {
-                        Box(modifier = Modifier.animateItem()) {
-                            BudgetProgressWidgetCard(
-                                items = budgetWidgetItems,
-                                currencySymbol = state.currencySymbol,
-                                isBalanceHidden = state.isBalanceHidden,
-                                onOpenBudgets = onNavigateToBudgets
-                            )
-                        }
+                    item(key = "widget_budget_progress", contentType = "widget_budget") {
+                        BudgetProgressWidgetCard(
+                            items = budgetWidgetItems,
+                            currencySymbol = state.currencySymbol,
+                            isBalanceHidden = state.isBalanceHidden,
+                            onOpenBudgets = onNavigateToBudgets
+                        )
                         Spacer(modifier = Modifier.height(14.dp))
                     }
                 }
 
                 HomeWidgetType.RECENT_TRANSACTIONS -> {
-                    item(key = "widget_recent_transactions_header") {
+                    item(key = "widget_recent_transactions_header", contentType = "recent_header") {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .animateItem()
                                 .testTag("widget_recent_transactions"),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -1029,7 +1028,7 @@ fun HomeScreen(
                                         modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(Icons.Default.Add, contentDescription = "Add Transaction", tint = Color.White, modifier = Modifier.size(14.dp))
+                                        Icon(Icons.Rounded.Add, contentDescription = "Add Transaction", tint = Color.White, modifier = Modifier.size(14.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text("Add", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
                                     }
@@ -1078,7 +1077,7 @@ fun HomeScreen(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
+                                            imageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
                                             contentDescription = null,
                                             tint = ZenithTheme.accentIndigo,
                                             modifier = Modifier.size(24.dp)
@@ -1104,7 +1103,7 @@ fun HomeScreen(
                                         colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidGreen),
                                         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)
                                     ) {
-                                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
+                                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text("Add Transaction", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White)
                                     }
@@ -1113,18 +1112,21 @@ fun HomeScreen(
                             Spacer(modifier = Modifier.height(14.dp))
                         }
                     } else {
-                        items(displayedTransactions.take(6), key = { "recent_${it.id}" }) { tx ->
+                        items(
+                            items = recentTransactions,
+                            key = { "recent_${it.id}" },
+                            contentType = { "tx_item" }
+                        ) { tx ->
                             TransactionItemCard(
                                 transaction = tx,
                                 currencySymbol = state.currencySymbol,
                                 isMasked = state.isBalanceHidden,
                                 familyAttribution = tx.serverId?.let { state.txAttributionByServerId[it] },
-                                onClick = { selectedTransactionForDetails = it },
-                                onLongClick = { selectedTransactionForDetails = it },
-                                modifier = Modifier.animateItem()
+                                onClick = openTransactionDetails,
+                                onLongClick = openTransactionDetails
                             )
                         }
-                        item(key = "widget_recent_transactions_spacer") {
+                        item(key = "widget_recent_transactions_spacer", contentType = "spacer") {
                             Spacer(modifier = Modifier.height(10.dp))
                         }
                     }
@@ -1134,7 +1136,7 @@ fun HomeScreen(
 
         // --- 3B. MISSED / PENDING DETECTED UPI PAYMENTS RECOVERY QUEUE ---
         if (pendingDetections.isNotEmpty()) {
-            item {
+            item(key = "home_pending_upi", contentType = "pending_upi") {
                 val latest = pendingDetections.first()
                 CleanCard(
                     modifier = Modifier
@@ -1154,20 +1156,12 @@ fun HomeScreen(
                             modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(ZenithTheme.accentCyan.copy(alpha = 0.18f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.NotificationsActive,
-                                    contentDescription = null,
-                                    tint = ZenithTheme.accentCyan,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                            LiquidGlassIconBadge(
+                                icon = Icons.Rounded.NotificationsActive,
+                                tint = ZenithTheme.accentCyan,
+                                size = 36.dp,
+                                iconSize = 18.dp
+                            )
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1239,7 +1233,7 @@ fun HomeScreen(
                                 modifier = Modifier.size(36.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Close,
+                                    imageVector = Icons.Rounded.Close,
                                     contentDescription = "Dismiss detection",
                                     tint = ZenithTheme.textSecondary,
                                     modifier = Modifier.size(16.dp)
@@ -1254,11 +1248,17 @@ fun HomeScreen(
 
         // --- 4. UPCOMING AUTO-PAY & BILLS SMART CARD ---
         if (upcomingBills.isNotEmpty()) {
-            item {
-                val totalUpcomingAmt = upcomingBills.sumOf { it.amount }
-                val earliestBill = upcomingBills.minByOrNull { it.nextDueDateMillis }!!
-                val now = System.currentTimeMillis()
-                val diffDays = ((earliestBill.nextDueDateMillis - now) / (1000 * 60 * 60 * 24)).toInt()
+            item(key = "home_upcoming_bills", contentType = "upcoming_bills") {
+                val billsSummary = remember(upcomingBills) {
+                    val total = upcomingBills.sumOf { it.amount }
+                    val earliest = upcomingBills.minByOrNull { it.nextDueDateMillis }!!
+                    val now = System.currentTimeMillis()
+                    val diff = ((earliest.nextDueDateMillis - now) / (1000 * 60 * 60 * 24)).toInt()
+                    Triple(total, earliest, diff)
+                }
+                val totalUpcomingAmt = billsSummary.first
+                val earliestBill = billsSummary.second
+                val diffDays = billsSummary.third
                 val dueText = when {
                     diffDays < 0 -> "Overdue"
                     diffDays == 0 -> "Due today"
@@ -1280,20 +1280,12 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(ZenithTheme.accentPurple.copy(alpha = 0.18f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Schedule,
-                                    contentDescription = null,
-                                    tint = ZenithTheme.accentPurple,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
+                            LiquidGlassIconBadge(
+                                icon = Icons.Rounded.Schedule,
+                                tint = ZenithTheme.accentPurple,
+                                size = 38.dp,
+                                iconSize = 20.dp
+                            )
 
                             Spacer(modifier = Modifier.width(12.dp))
 
@@ -1360,27 +1352,19 @@ fun HomeScreen(
         }
 
         // --- 5. SPENDING INSIGHT CARD ---
-        item {
+        item(key = "home_spending_insight", contentType = "insight") {
             CleanCard(
                 modifier = Modifier.fillMaxWidth(),
                 backgroundColor = ZenithTheme.cardGlassBackground,
                 contentPadding = PaddingValues(14.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(ZenithTheme.accentAmber.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Lightbulb,
-                            contentDescription = null,
-                            tint = ZenithTheme.accentAmber,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
+                    LiquidGlassIconBadge(
+                        icon = Icons.Rounded.Lightbulb,
+                        tint = ZenithTheme.accentAmber,
+                        size = 36.dp,
+                        iconSize = 19.dp
+                    )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -1402,7 +1386,7 @@ fun HomeScreen(
             Spacer(modifier = Modifier.height(4.dp))
         }
 
-        item(key = "home_bottom_spacer") {
+        item(key = "home_bottom_spacer", contentType = "spacer") {
             Spacer(modifier = Modifier.height(4.dp))
         }
     }
@@ -1488,7 +1472,7 @@ private fun SyncSpinningIcon() {
         label = "spin_home"
     )
     Icon(
-        imageVector = Icons.Default.Sync,
+        imageVector = Icons.Rounded.Sync,
         contentDescription = "Syncing",
         tint = ZenithTheme.accentCyan,
         modifier = Modifier
@@ -1556,7 +1540,7 @@ private fun HeroNetBalanceCard(
                             modifier = Modifier.size(36.dp)
                         ) {
                             Icon(
-                                imageVector = if (state.isBalanceHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                imageVector = if (state.isBalanceHidden) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                                 contentDescription = "Toggle Balance Privacy",
                                 tint = ZenithTheme.accentIndigo.copy(alpha = 0.85f),
                                 modifier = Modifier.size(16.dp)
@@ -1577,7 +1561,7 @@ private fun HeroNetBalanceCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = if (netBalance >= 0) Icons.AutoMirrored.Filled.TrendingUp else Icons.AutoMirrored.Filled.TrendingDown,
+                                    imageVector = if (netBalance >= 0) Icons.AutoMirrored.Rounded.TrendingUp else Icons.AutoMirrored.Rounded.TrendingDown,
                                     contentDescription = null,
                                     tint = badgeColor,
                                     modifier = Modifier.size(13.dp)
@@ -1634,7 +1618,7 @@ private fun HeroNetBalanceCard(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    Icons.Default.ArrowDownward,
+                                    Icons.Rounded.ArrowDownward,
                                     contentDescription = null,
                                     tint = ZenithTheme.accentGreen,
                                     modifier = Modifier.size(15.dp)
@@ -1682,7 +1666,7 @@ private fun HeroNetBalanceCard(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    Icons.Default.ArrowUpward,
+                                    Icons.Rounded.ArrowUpward,
                                     contentDescription = null,
                                     tint = ZenithTheme.accentRed,
                                     modifier = Modifier.size(15.dp)
@@ -1737,12 +1721,14 @@ private fun HeroNetBalanceCard(
                 }
 
                 if (financialContext.isFamilyModeActive) {
-                    val sharedLimit = state.budgets.firstOrNull {
-                        it.categoryName.equals("Overall", ignoreCase = true)
-                    }?.monthlyLimit?.takeIf { it > 0.0 }
-                        ?: financialContext.activeFamily?.monthlyBudgetLimit?.takeIf { it > 0.0 }
-                        ?: state.budgets.sumOf { it.monthlyLimit }.takeIf { it > 0.0 }
-                        ?: 0.0
+                    val sharedLimit = remember(state.budgets, financialContext.activeFamily?.monthlyBudgetLimit) {
+                        state.budgets.firstOrNull {
+                            it.categoryName.equals("Overall", ignoreCase = true)
+                        }?.monthlyLimit?.takeIf { it > 0.0 }
+                            ?: financialContext.activeFamily?.monthlyBudgetLimit?.takeIf { it > 0.0 }
+                            ?: state.budgets.sumOf { it.monthlyLimit }.takeIf { it > 0.0 }
+                            ?: 0.0
+                    }
                     if (sharedLimit > 0.0) {
                         val remaining = sharedLimit - totalExpense
                         Spacer(modifier = Modifier.height(12.dp))
@@ -1783,12 +1769,7 @@ private fun HeroNetBalanceCard(
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(6.dp))
-                                val rawProgress = (totalExpense / sharedLimit).toFloat().coerceIn(0f, 1f)
-                                val animatedBudgetProgress by animateFloatAsState(
-                                    targetValue = rawProgress,
-                                    animationSpec = tween(ZenithTheme.motionSpec.durationMs(450)),
-                                    label = "home_family_budget_progress"
-                                )
+                                val budgetProgress = (totalExpense / sharedLimit).toFloat().coerceIn(0f, 1f)
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1796,11 +1777,11 @@ private fun HeroNetBalanceCard(
                                         .clip(RoundedCornerShape(3.dp))
                                         .background(ZenithTheme.borderColor)
                                 ) {
-                                    if (animatedBudgetProgress > 0f) {
+                                    if (budgetProgress > 0f) {
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxHeight()
-                                                .fillMaxWidth(animatedBudgetProgress)
+                                                .fillMaxWidth(budgetProgress)
                                                 .clip(RoundedCornerShape(3.dp))
                                                 .background(if (remaining >= 0) ZenithTheme.accentCyan else ZenithTheme.accentRed)
                                         )
@@ -1846,20 +1827,13 @@ fun QuickActionCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(containerColor),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = accentColor,
-                    modifier = Modifier.size(17.dp)
-                )
-            }
+            LiquidGlassIconBadge(
+                icon = icon,
+                tint = accentColor,
+                size = 34.dp,
+                iconSize = 17.dp,
+                contentDescription = label
+            )
             Spacer(modifier = Modifier.height(5.dp))
             Text(
                 text = label,

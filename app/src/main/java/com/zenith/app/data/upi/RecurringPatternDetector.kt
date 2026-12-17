@@ -1,11 +1,13 @@
 package com.zenith.app.data.upi
 
+import androidx.compose.runtime.Immutable
 import com.zenith.app.data.models.AutoPayReminderEntity
 import com.zenith.app.data.models.TransactionEntity
 import com.zenith.app.data.models.TransactionType
 import java.util.Calendar
 import kotlin.math.abs
 
+@Immutable
 data class RecurringSuggestion(
     val title: String,
     val amount: Double,

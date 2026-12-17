@@ -6,10 +6,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -146,7 +147,9 @@ fun AnalyticsScreen(
         if (state.isBalanceHidden) "$prefix${state.currencySymbol}••••"
         else "$prefix${state.currencySymbol}${com.zenith.app.data.util.AmountFormatter.formatNumber(amount, 0, numberFormat)}"
 
+    val listState = rememberLazyListState()
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp)
@@ -238,7 +241,7 @@ fun AnalyticsScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Icon(
-                            imageVector = Icons.Default.PieChart,
+                            imageVector = Icons.Rounded.PieChart,
                             contentDescription = null,
                             tint = ZenithTheme.textMuted,
                             modifier = Modifier.size(44.dp)
@@ -283,7 +286,7 @@ fun AnalyticsScreen(
                                     .background(ZenithTheme.accentGreen.copy(alpha = 0.14f)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.ArrowDownward, contentDescription = null, tint = ZenithTheme.accentGreen, modifier = Modifier.size(14.dp))
+                                Icon(Icons.Rounded.ArrowDownward, contentDescription = null, tint = ZenithTheme.accentGreen, modifier = Modifier.size(14.dp))
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Income", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = ZenithTheme.textSecondary, maxLines = 1)
@@ -315,7 +318,7 @@ fun AnalyticsScreen(
                                     .background(ZenithTheme.accentRed.copy(alpha = 0.14f)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.ArrowUpward, contentDescription = null, tint = ZenithTheme.accentRed, modifier = Modifier.size(14.dp))
+                                Icon(Icons.Rounded.ArrowUpward, contentDescription = null, tint = ZenithTheme.accentRed, modifier = Modifier.size(14.dp))
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Expenses", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = ZenithTheme.textSecondary, maxLines = 1)
@@ -356,7 +359,7 @@ fun AnalyticsScreen(
                                     .background(ZenithTheme.accentIndigo.copy(alpha = 0.14f)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = ZenithTheme.accentIndigo, modifier = Modifier.size(14.dp))
+                                Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null, tint = ZenithTheme.accentIndigo, modifier = Modifier.size(14.dp))
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Net Cash Flow", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = ZenithTheme.textSecondary, maxLines = 1)
@@ -388,7 +391,7 @@ fun AnalyticsScreen(
                                     .background(ZenithTheme.accentAmber.copy(alpha = 0.14f)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.Savings, contentDescription = null, tint = ZenithTheme.accentAmber, modifier = Modifier.size(14.dp))
+                                Icon(Icons.Rounded.Savings, contentDescription = null, tint = ZenithTheme.accentAmber, modifier = Modifier.size(14.dp))
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Savings Rate", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = ZenithTheme.textSecondary, maxLines = 1)
@@ -605,7 +608,7 @@ fun AnalyticsScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Icon(
-                                imageVector = Icons.Default.PieChart,
+                                imageVector = Icons.Rounded.PieChart,
                                 contentDescription = null,
                                 modifier = Modifier.size(36.dp),
                                 tint = ZenithTheme.textMuted
@@ -776,10 +779,10 @@ fun AnalyticsScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(
                                             imageVector = when {
-                                                entry.key.contains("UPI", ignoreCase = true) -> Icons.Default.QrCodeScanner
-                                                entry.key.contains("Card", ignoreCase = true) -> Icons.Default.CreditCard
-                                                entry.key.contains("Bank", ignoreCase = true) -> Icons.Default.AccountBalance
-                                                else -> Icons.Default.Payments
+                                                entry.key.contains("UPI", ignoreCase = true) -> Icons.Rounded.QrCodeScanner
+                                                entry.key.contains("Card", ignoreCase = true) -> Icons.Rounded.CreditCard
+                                                entry.key.contains("Bank", ignoreCase = true) -> Icons.Rounded.AccountBalance
+                                                else -> Icons.Rounded.Payments
                                             },
                                             contentDescription = null,
                                             modifier = Modifier.size(14.dp),
@@ -921,7 +924,7 @@ fun AnalyticsScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.AutoAwesome,
+                                        imageVector = Icons.Rounded.AutoAwesome,
                                         contentDescription = "AI Coach",
                                         tint = Color.White,
                                         modifier = Modifier.size(20.dp)
@@ -955,7 +958,7 @@ fun AnalyticsScreen(
                                     .testTag("refresh_ai_coach_btn")
                             ) {
                                 Icon(
-                                    Icons.Default.Refresh,
+                                    Icons.Rounded.Refresh,
                                     contentDescription = "Refresh Advice",
                                     tint = ZenithTheme.textPrimary,
                                     modifier = Modifier.size(18.dp)

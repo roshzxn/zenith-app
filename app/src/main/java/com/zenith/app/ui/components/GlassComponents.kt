@@ -77,16 +77,22 @@ fun GlassCard(
     } else {
         backgroundColor
     }
-    val effectiveElevation = if (isDark || effectiveBg.alpha < 0.98f) 0.dp else 3.dp
+    val effectiveElevation = if (isDark || effectiveBg.alpha < 0.98f) 0.dp else 2.dp
     Card(
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = effectiveBg),
         modifier = modifier
-            .shadow(
-                elevation = effectiveElevation,
-                shape = shape,
-                ambientColor = Color.Black.copy(alpha = 0.06f),
-                spotColor = Color.Black.copy(alpha = 0.10f)
+            .then(
+                if (effectiveElevation > 0.dp) {
+                    Modifier.shadow(
+                        elevation = effectiveElevation,
+                        shape = shape,
+                        ambientColor = Color.Black.copy(alpha = 0.05f),
+                        spotColor = Color.Black.copy(alpha = 0.08f)
+                    )
+                } else {
+                    Modifier
+                }
             )
             .border(borderWidth, borderColor, shape)
     ) {
@@ -109,16 +115,22 @@ fun CleanCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isDark = ZenithTheme.isDark
-    val effectiveElevation = if (ZenithTheme.isOled || backgroundColor.alpha < 0.98f) 0.dp else elevation
+    val effectiveElevation = if (isDark || backgroundColor.alpha < 0.98f) 0.dp else elevation.coerceAtMost(2.dp)
     Card(
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = backgroundColor),
         modifier = modifier
-            .shadow(
-                elevation = effectiveElevation,
-                shape = shape,
-                ambientColor = Color.Black.copy(alpha = if (isDark) 0.30f else 0.08f),
-                spotColor = Color.Black.copy(alpha = if (isDark) 0.40f else 0.12f)
+            .then(
+                if (effectiveElevation > 0.dp) {
+                    Modifier.shadow(
+                        elevation = effectiveElevation,
+                        shape = shape,
+                        ambientColor = Color.Black.copy(alpha = 0.06f),
+                        spotColor = Color.Black.copy(alpha = 0.10f)
+                    )
+                } else {
+                    Modifier
+                }
             )
             .border(borderWidth, borderColor, shape)
     ) {
@@ -215,16 +227,52 @@ fun SectionHeader(
 }
 
 @Composable
+fun LiquidGlassIconBadge(
+    icon: ImageVector,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 40.dp,
+    iconSize: Dp = (size.value * 0.48f).dp,
+    contentDescription: String? = null
+) {
+    val isDark = ZenithTheme.isDark
+    val shape = RoundedCornerShape(size * 0.32f)
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        tint.copy(alpha = if (isDark) 0.28f else 0.18f),
+                        tint.copy(alpha = if (isDark) 0.11f else 0.08f)
+                    )
+                )
+            )
+            .border(0.85.dp, ZenithTheme.glassIconRimBrush, shape),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(iconSize)
+        )
+    }
+}
+
+@Composable
 fun ZenithLogo(
     modifier: Modifier = Modifier,
     size: Dp = 32.dp
 ) {
     val primaryTint = ZenithTheme.accentPreset.swatchColor
     val secondaryTint = ZenithTheme.accentCyan
+    val logoShape = RoundedCornerShape(size * 0.32f)
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(size * 0.32f))
+            .clip(logoShape)
             .background(
                 Brush.linearGradient(
                     colors = listOf(
@@ -233,7 +281,16 @@ fun ZenithLogo(
                     )
                 )
             )
-            .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(size * 0.32f)),
+            .border(
+                width = 1.dp,
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.65f),
+                        Color.White.copy(alpha = 0.18f)
+                    )
+                ),
+                shape = logoShape
+            ),
         contentAlignment = Alignment.Center
     ) {
         Text(

@@ -17,8 +17,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -53,39 +53,40 @@ enum class HomeWidgetType(
         title = "Total Balance",
         subtitle = "Net balance, surplus/deficit status & quick privacy mask",
         defaultEnabled = true,
-        icon = Icons.Default.AccountBalanceWallet,
+        icon = Icons.Rounded.AccountBalanceWallet,
         launcherProviderClass = "com.zenith.app.widget.ZenithBalanceWidgetProvider"
     ),
     MONTHLY_INCOME_EXPENSE(
         title = "Monthly Income & Expense",
         subtitle = "This month's inflows, outflows, and net savings progress",
         defaultEnabled = true,
-        icon = Icons.Default.SwapVert,
+        icon = Icons.Rounded.SwapVert,
         launcherProviderClass = "com.zenith.app.widget.ZenithMonthlyCashflowWidgetProvider"
     ),
     WEEKLY_SPENDING_OVERVIEW(
         title = "Weekly Spending Overview",
         subtitle = "Rolling 7-day daily spending bars and peak day tracker",
         defaultEnabled = true,
-        icon = Icons.Default.BarChart,
+        icon = Icons.Rounded.BarChart,
         launcherProviderClass = "com.zenith.app.widget.ZenithWeeklySpendWidgetProvider"
     ),
     BUDGET_PROGRESS(
         title = "Budget Progress",
         subtitle = "Live spending vs limit across your top budgets",
         defaultEnabled = true,
-        icon = Icons.Default.TrackChanges,
+        icon = Icons.Rounded.TrackChanges,
         launcherProviderClass = "com.zenith.app.widget.ZenithBudgetWidgetProvider"
     ),
     RECENT_TRANSACTIONS(
         title = "Recent Transactions",
         subtitle = "Your latest entries with instant detail access",
         defaultEnabled = true,
-        icon = Icons.AutoMirrored.Filled.ReceiptLong,
+        icon = Icons.AutoMirrored.Rounded.ReceiptLong,
         launcherProviderClass = "com.zenith.app.widget.ZenithRecentTxWidgetProvider"
     )
 }
 
+@Immutable
 data class HomeWidgetConfigItem(
     val type: HomeWidgetType,
     val enabled: Boolean = type.defaultEnabled
@@ -284,14 +285,17 @@ fun computeWeeklySpendingSummary(
     )
 }
 
+private val WIDGET_MONTH_FMT = ThreadLocal.withInitial { SimpleDateFormat("yyyy-MM", Locale.US) }
+private val WIDGET_YEAR_FMT = ThreadLocal.withInitial { SimpleDateFormat("yyyy", Locale.US) }
+
 fun computeBudgetProgressItems(
     budgets: List<BudgetEntity>,
     transactions: List<TransactionEntity>,
     nowMillis: Long = System.currentTimeMillis()
 ): List<BudgetProgressWidgetItem> {
     if (budgets.isEmpty()) return emptyList()
-    val monthKeyFmt = SimpleDateFormat("yyyy-MM", Locale.US)
-    val yearKeyFmt = SimpleDateFormat("yyyy", Locale.US)
+    val monthKeyFmt = WIDGET_MONTH_FMT.get()!!
+    val yearKeyFmt = WIDGET_YEAR_FMT.get()!!
     val nowDate = Date(nowMillis)
     val currentMonthKey = monthKeyFmt.format(nowDate)
     val currentYearKey = yearKeyFmt.format(nowDate)
@@ -342,14 +346,8 @@ fun MonthlyIncomeExpenseWidgetCard(
     onOpenAnalytics: () -> Unit = {}
 ) {
     val numStyle = ZenithTheme.numberFormat
-    val motionSpec = ZenithTheme.motionSpec
     val totalVolume = (summary.income + summary.expense).coerceAtLeast(1.0)
-    val rawIncomeFraction = (summary.income / totalVolume).toFloat().coerceIn(0f, 1f)
-    val animatedIncomeFraction by animateFloatAsState(
-        targetValue = rawIncomeFraction,
-        animationSpec = tween(motionSpec.durationMs(450)),
-        label = "monthly_cashflow_split"
-    )
+    val incomeFraction = (summary.income / totalVolume).toFloat().coerceIn(0f, 1f)
 
     CleanCard(
         modifier = Modifier
@@ -413,7 +411,7 @@ fun MonthlyIncomeExpenseWidgetCard(
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.ArrowDownward, contentDescription = null, tint = ZenithTheme.accentGreen, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Rounded.ArrowDownward, contentDescription = null, tint = ZenithTheme.accentGreen, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Income", fontSize = 11.sp, color = ZenithTheme.textSecondary, fontWeight = FontWeight.Medium)
                     }
@@ -437,7 +435,7 @@ fun MonthlyIncomeExpenseWidgetCard(
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.ArrowUpward, contentDescription = null, tint = ZenithTheme.accentRed, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Rounded.ArrowUpward, contentDescription = null, tint = ZenithTheme.accentRed, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Expense", fontSize = 11.sp, color = ZenithTheme.textSecondary, fontWeight = FontWeight.Medium)
                     }
@@ -467,7 +465,7 @@ fun MonthlyIncomeExpenseWidgetCard(
                 Box(
                     modifier = Modifier
                         .fillMaxHeight()
-                        .fillMaxWidth(if (summary.income + summary.expense <= 0.0) 0.5f else animatedIncomeFraction)
+                        .fillMaxWidth(if (summary.income + summary.expense <= 0.0) 0.5f else incomeFraction)
                         .clip(RoundedCornerShape(4.dp))
                         .background(ZenithTheme.accentGreen)
                 )
@@ -541,12 +539,7 @@ fun WeeklySpendingOverviewWidgetCard(
         ) {
             summary.days.forEachIndexed { index, day ->
                 val isSelected = index == selectedDayIndex
-                val targetHeightFraction = if (day.amount <= 0.0) 0.06f else (day.amount / maxDay).toFloat().coerceIn(0.16f, 1f)
-                val heightFraction by animateFloatAsState(
-                    targetValue = targetHeightFraction,
-                    animationSpec = tween(ZenithTheme.motionSpec.durationMs(360)),
-                    label = "weekly_bar_height_$index"
-                )
+                val heightFraction = if (day.amount <= 0.0) 0.06f else (day.amount / maxDay).toFloat().coerceIn(0.16f, 1f)
                 val barShape = if (day.amount <= 0.0) {
                     RoundedCornerShape(4.dp)
                 } else {
@@ -677,7 +670,7 @@ fun BudgetProgressWidgetCard(
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Default.TrackChanges, contentDescription = null, tint = ZenithTheme.accentGreen, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.TrackChanges, contentDescription = null, tint = ZenithTheme.accentGreen, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "No active budgets yet. Tap Create to track monthly limits.",
@@ -721,11 +714,7 @@ fun BudgetProgressWidgetCard(
                             )
                         }
                         Spacer(modifier = Modifier.height(5.dp))
-                        val animatedRatio by animateFloatAsState(
-                            targetValue = item.ratio.coerceIn(0f, 1f),
-                            animationSpec = tween(ZenithTheme.motionSpec.durationMs(420)),
-                            label = "budget_widget_bar_${item.categoryName}"
-                        )
+                        val barRatio = item.ratio.coerceIn(0f, 1f)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -733,11 +722,11 @@ fun BudgetProgressWidgetCard(
                                 .clip(RoundedCornerShape(4.dp))
                                 .background(ZenithTheme.borderColor)
                         ) {
-                            if (animatedRatio > 0f) {
+                            if (barRatio > 0f) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxHeight()
-                                        .fillMaxWidth(animatedRatio)
+                                        .fillMaxWidth(barRatio)
                                         .clip(RoundedCornerShape(4.dp))
                                         .background(statusColor)
                                 )
@@ -818,7 +807,7 @@ fun CustomizeHomeWidgetsSheet(
                         .size(40.dp)
                         .testTag("btn_close_widget_customizer")
                 ) {
-                    Icon(Icons.Default.Close, contentDescription = "Close", tint = ZenithTheme.textSecondary)
+                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = ZenithTheme.textSecondary)
                 }
             }
         },
@@ -915,7 +904,7 @@ fun CustomizeHomeWidgetsSheet(
                                     .testTag("widget_up_${item.type.name}")
                             ) {
                                 Icon(
-                                    Icons.Default.KeyboardArrowUp,
+                                    Icons.Rounded.KeyboardArrowUp,
                                     contentDescription = "Move Up",
                                     tint = if (index > 0) ZenithTheme.textPrimary else ZenithTheme.textMuted,
                                     modifier = Modifier.size(18.dp)
@@ -929,7 +918,7 @@ fun CustomizeHomeWidgetsSheet(
                                     .testTag("widget_down_${item.type.name}")
                             ) {
                                 Icon(
-                                    Icons.Default.KeyboardArrowDown,
+                                    Icons.Rounded.KeyboardArrowDown,
                                     contentDescription = "Move Down",
                                     tint = if (index < configs.lastIndex) ZenithTheme.textPrimary else ZenithTheme.textMuted,
                                     modifier = Modifier.size(18.dp)

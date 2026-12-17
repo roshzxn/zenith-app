@@ -328,35 +328,91 @@ object ZenithTheme {
     val navBarBrush: Brush
         @Composable
         get() = when (LocalThemeMode.current) {
-            ZenithThemeMode.LIGHT -> Brush.verticalGradient(
-                listOf(Color(0xEBFFFFFF), Color(0xE0F8FAFC))
-            )
-            ZenithThemeMode.OBSIDIAN_NAVY -> Brush.verticalGradient(
-                listOf(Color(0xD817223B), Color(0xE20C1324))
-            )
-            ZenithThemeMode.OLED_BLACK -> Brush.verticalGradient(
-                listOf(Color(0xE016161F), Color(0xE80A0A10))
-            )
+            ZenithThemeMode.LIGHT -> LightNavBarBrush
+            ZenithThemeMode.OBSIDIAN_NAVY -> DarkNavBarBrush
+            ZenithThemeMode.OLED_BLACK -> OledNavBarBrush
         }
 
     val navBarBorderBrush: Brush
         @Composable
         get() = when (LocalThemeMode.current) {
-            ZenithThemeMode.LIGHT -> Brush.verticalGradient(
-                listOf(Color(0xFFCBD5E1), Color(0xFFD8E2EF))
-            )
-            ZenithThemeMode.OLED_BLACK -> Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = 0.24f), Color(0xFF282834))
-            )
-            ZenithThemeMode.OBSIDIAN_NAVY -> Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.28f),
-                    Color(0x36818CF8),
-                    Color.White.copy(alpha = 0.10f)
-                )
-            )
+            ZenithThemeMode.LIGHT -> LightNavBarBorderBrush
+            ZenithThemeMode.OLED_BLACK -> OledNavBarBorderBrush
+            ZenithThemeMode.OBSIDIAN_NAVY -> DarkNavBarBorderBrush
+        }
+
+    val navLensBrush: Brush
+        @Composable
+        get() = when (LocalThemeMode.current) {
+            ZenithThemeMode.LIGHT -> LightNavLensBrush
+            ZenithThemeMode.OBSIDIAN_NAVY -> DarkNavLensBrush
+            ZenithThemeMode.OLED_BLACK -> OledNavLensBrush
+        }
+
+    val navLensBorderBrush: Brush
+        @Composable
+        get() = when (LocalThemeMode.current) {
+            ZenithThemeMode.LIGHT -> LightNavLensBorderBrush
+            ZenithThemeMode.OBSIDIAN_NAVY -> DarkNavLensBorderBrush
+            ZenithThemeMode.OLED_BLACK -> OledNavLensBorderBrush
+        }
+
+    val glassIconRimBrush: Brush
+        @Composable
+        get() = when (LocalThemeMode.current) {
+            ZenithThemeMode.LIGHT -> LightGlassIconRimBrush
+            ZenithThemeMode.OBSIDIAN_NAVY -> DarkGlassIconRimBrush
+            ZenithThemeMode.OLED_BLACK -> DarkGlassIconRimBrush
         }
 }
+
+private val LightNavBarBrush = Brush.verticalGradient(
+    listOf(Color(0xF5FFFFFF), Color(0xDDF1F5F9), Color(0xEBFFFFFF))
+)
+private val DarkNavBarBrush = Brush.verticalGradient(
+    listOf(Color(0xCC1E293B), Color(0xE00F172A), Color(0xEE0B1120))
+)
+private val OledNavBarBrush = Brush.verticalGradient(
+    listOf(Color(0xD81A1A26), Color(0xEC09090F))
+)
+private val LightNavBarBorderBrush = Brush.linearGradient(
+    listOf(Color(0xFFFFFFFF), Color(0xFFCBD5E1), Color(0xFFFFFFFF))
+)
+private val OledNavBarBorderBrush = Brush.linearGradient(
+    listOf(Color(0x66FFFFFF), Color(0x2838BDF8), Color(0x33FFFFFF))
+)
+private val DarkNavBarBorderBrush = Brush.linearGradient(
+    listOf(
+        Color(0x70FFFFFF),
+        Color(0x45818CF8),
+        Color(0x20FFFFFF),
+        Color(0x5522D3EE)
+    )
+)
+private val LightNavLensBrush = Brush.verticalGradient(
+    listOf(Color(0xFFFFFFFF), Color(0xE6E0E7FF))
+)
+private val DarkNavLensBrush = Brush.verticalGradient(
+    listOf(Color(0x3DFFFFFF), Color(0x22818CF8), Color(0x18FFFFFF))
+)
+private val OledNavLensBrush = Brush.verticalGradient(
+    listOf(Color(0x33FFFFFF), Color(0x20818CF8))
+)
+private val LightNavLensBorderBrush = Brush.linearGradient(
+    listOf(Color(0xFFFFFFFF), Color(0x666366F1), Color(0x88FFFFFF))
+)
+private val DarkNavLensBorderBrush = Brush.linearGradient(
+    listOf(Color(0x75FFFFFF), Color(0x45818CF8), Color(0x33FFFFFF))
+)
+private val OledNavLensBorderBrush = Brush.linearGradient(
+    listOf(Color(0x60FFFFFF), Color(0x40818CF8))
+)
+private val LightGlassIconRimBrush = Brush.linearGradient(
+    listOf(Color(0xFFFFFFFF), Color(0x66CBD5E1))
+)
+private val DarkGlassIconRimBrush = Brush.linearGradient(
+    listOf(Color(0x55FFFFFF), Color(0x18FFFFFF))
+)
 
 @Composable
 fun CashFlowTheme(

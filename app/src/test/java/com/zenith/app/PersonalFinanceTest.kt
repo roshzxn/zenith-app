@@ -5,10 +5,10 @@ import android.content.Context
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.DirectionsCar
-import androidx.compose.material.icons.filled.MedicalServices
-import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.MedicalServices
+import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.zenith.app.data.database.CashFlowDatabase
@@ -335,14 +335,14 @@ class PersonalFinanceTest {
 
     @Test
     fun testCategoryVectorForSupportsPascalSnakeAndCategoryFallback() {
-        assertEquals(Icons.Default.DirectionsCar, categoryVectorFor("DirectionsCar"))
-        assertEquals(Icons.Default.DirectionsCar, categoryVectorFor("directions_car"))
-        assertEquals(Icons.Default.ShoppingBag, categoryVectorFor("ShoppingBag"))
-        assertEquals(Icons.Default.ShoppingBag, categoryVectorFor("shopping_bag"))
-        assertEquals(Icons.Default.MedicalServices, categoryVectorFor("MedicalServices"))
-        assertEquals(Icons.Default.MedicalServices, categoryVectorFor("medical_services"))
-        assertEquals(Icons.Default.Bolt, categoryVectorFor("Receipt", "Bills & Utilities"))
-        assertEquals(Icons.Default.DirectionsCar, categoryVectorFor("", "Transportation"))
+        assertEquals(Icons.Rounded.DirectionsCar, categoryVectorFor("DirectionsCar"))
+        assertEquals(Icons.Rounded.DirectionsCar, categoryVectorFor("directions_car"))
+        assertEquals(Icons.Rounded.ShoppingBag, categoryVectorFor("ShoppingBag"))
+        assertEquals(Icons.Rounded.ShoppingBag, categoryVectorFor("shopping_bag"))
+        assertEquals(Icons.Rounded.MedicalServices, categoryVectorFor("MedicalServices"))
+        assertEquals(Icons.Rounded.MedicalServices, categoryVectorFor("medical_services"))
+        assertEquals(Icons.Rounded.Bolt, categoryVectorFor("Receipt", "Bills & Utilities"))
+        assertEquals(Icons.Rounded.DirectionsCar, categoryVectorFor("", "Transportation"))
     }
 
     @Test

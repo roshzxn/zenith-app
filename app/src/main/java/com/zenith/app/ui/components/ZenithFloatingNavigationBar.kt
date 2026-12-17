@@ -14,10 +14,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
-import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -31,8 +33,10 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
@@ -49,12 +53,15 @@ enum class ZenithNavTab(
     val unselectedIcon: ImageVector,
     val testTag: String
 ) {
-    HOME("Home", Icons.Default.Home, Icons.Outlined.Home, "nav_home"),
-    TRANSACTIONS("Activity", Icons.AutoMirrored.Filled.ReceiptLong, Icons.AutoMirrored.Outlined.ReceiptLong, "nav_transactions"),
-    BUDGETS("Budgets", Icons.Default.PieChart, Icons.Outlined.PieChart, "nav_budgets"),
-    ANALYTICS("Analytics", Icons.Default.BarChart, Icons.Outlined.BarChart, "nav_analytics"),
-    PROFILE("Profile", Icons.Default.Person, Icons.Outlined.Person, "nav_profile")
+    HOME("Home", Icons.Rounded.Home, Icons.Rounded.Home, "nav_home"),
+    TRANSACTIONS("Activity", Icons.AutoMirrored.Rounded.ReceiptLong, Icons.AutoMirrored.Rounded.ReceiptLong, "nav_transactions"),
+    BUDGETS("Budgets", Icons.Rounded.PieChart, Icons.Rounded.PieChart, "nav_budgets"),
+    ANALYTICS("Analytics", Icons.Rounded.BarChart, Icons.Rounded.BarChart, "nav_analytics"),
+    PROFILE("Profile", Icons.Rounded.Person, Icons.Rounded.Person, "nav_profile")
 }
+
+private val NavCapsuleShape = RoundedCornerShape(30.dp)
+private val NavLensShape = RoundedCornerShape(25.dp)
 
 @Composable
 fun ZenithFloatingNavigationBar(
@@ -66,46 +73,183 @@ fun ZenithFloatingNavigationBar(
     val haptic = LocalHapticFeedback.current
     val isDark = ZenithTheme.isDark
     val isOled = ZenithTheme.isOled
+    val reducedMotion = ZenithTheme.motionSpec.isReduced
+    val density = LocalDensity.current
+    val tabCount = ZenithNavTab.entries.size
+    val clampedSelected = selectedTab.coerceIn(0, tabCount - 1)
 
-    // Transparent edge-to-edge wrapper so scrolled content flows visibly behind & below the floating bar.
-    Column(
+    // Unified iPhone Liquid Glass bottom dock: sliding glass lens capsule + inline Voice/AI pill
+    Row(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
-        horizontalAlignment = Alignment.End
+            .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        // 1. Main Liquid Glass Tab Capsule with 120 FPS graphicsLayer-translated lens
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(60.dp)
+                .shadow(
+                    elevation = if (isOled) 4.dp else if (isDark) 10.dp else 8.dp,
+                    shape = NavCapsuleShape,
+                    spotColor = if (isOled) ZenithTheme.accentPreset.swatchColor.copy(alpha = 0.16f) else if (isDark) Color(0x88000000) else Color(0x200F172A),
+                    ambientColor = if (isDark) Color(0x40000000) else Color(0x100F172A)
+                )
+                .clip(NavCapsuleShape)
+                .background(brush = ZenithTheme.navBarBrush)
+                .border(
+                    BorderStroke(width = 1.dp, brush = ZenithTheme.navBarBorderBrush),
+                    shape = NavCapsuleShape
+                )
+        ) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 5.dp, vertical = 5.dp)
+            ) {
+                val slotWidth = maxWidth / tabCount
+                val slotWidthPx = with(density) { slotWidth.toPx() }
+                val animatedTabPosition by animateFloatAsState(
+                    targetValue = clampedSelected.toFloat(),
+                    animationSpec = if (reducedMotion) {
+                        tween(1)
+                    } else {
+                        spring(
+                            dampingRatio = 0.82f,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    },
+                    label = "liquid_glass_lens_x"
+                )
+
+                // Single sliding Liquid Glass lens indicator (translated on GPU layer)
+                Box(
+                    modifier = Modifier
+                        .width(slotWidth)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            translationX = animatedTabPosition * slotWidthPx
+                        }
+                        .clip(NavLensShape)
+                        .background(brush = ZenithTheme.navLensBrush)
+                        .border(
+                            width = 0.9.dp,
+                            brush = ZenithTheme.navLensBorderBrush,
+                            shape = NavLensShape
+                        )
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val lightSafeAccent = ZenithTheme.accentPreset.solidFill
+                    val selectedColor = if (isDark) Color(0xFFF8FAFC) else lightSafeAccent
+                    val unselectedColor = ZenithTheme.textSecondary
+
+                    ZenithNavTab.entries.forEachIndexed { index, tab ->
+                        val isSelected = clampedSelected == index
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (isSelected) 1.08f else 1f,
+                            animationSpec = if (reducedMotion) tween(1) else spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMedium
+                            ),
+                            label = "tab_icon_scale_$index"
+                        )
+                        val activeContentColor by animateColorAsState(
+                            targetValue = if (isSelected) selectedColor else unselectedColor,
+                            animationSpec = tween(ZenithTheme.motionSpec.durationMs(150)),
+                            label = "tab_content_color_$index"
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(NavLensShape)
+                                .semantics { selected = isSelected }
+                                .clickable(
+                                    interactionSource = interactionSource,
+                                    indication = ripple(bounded = true, radius = 32.dp)
+                                ) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onTabSelected(index)
+                                }
+                                .testTag(tab.testTag),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 1.dp, vertical = 2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
+                                    contentDescription = tab.title,
+                                    tint = activeContentColor,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .scale(iconScale)
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = tab.title,
+                                    fontSize = 9.5.sp,
+                                    letterSpacing = (-0.25).sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = activeContentColor,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Integrated Inline Liquid Glass Voice/AI Action Pill
         if (onVoiceClick != null) {
             val voiceInteraction = remember { MutableInteractionSource() }
             val voiceStart = if (isDark) ZenithTheme.accentPreset.swatchColor else ZenithTheme.accentPreset.solidFill
             val voiceEnd = if (isDark) ZenithTheme.accentCyan else Color(0xFF0E7490)
             Box(
                 modifier = Modifier
-                    .padding(end = 2.dp, bottom = 8.dp)
-                    .size(48.dp)
+                    .size(58.dp)
                     .shadow(
-                        elevation = if (isOled) 4.dp else 12.dp,
+                        elevation = if (isOled) 4.dp else 10.dp,
                         shape = CircleShape,
-                        spotColor = voiceStart.copy(alpha = 0.50f),
-                        ambientColor = Color.Black.copy(alpha = 0.30f)
+                        spotColor = voiceStart.copy(alpha = 0.45f),
+                        ambientColor = Color.Black.copy(alpha = 0.25f)
                     )
                     .clip(CircleShape)
                     .background(
                         brush = Brush.linearGradient(
                             colors = listOf(
-                                voiceStart.copy(alpha = if (isDark) 0.95f else 0.98f),
-                                voiceEnd.copy(alpha = if (isDark) 0.88f else 0.96f)
+                                voiceStart.copy(alpha = if (isDark) 0.92f else 0.96f),
+                                voiceEnd.copy(alpha = if (isDark) 0.86f else 0.94f)
                             )
                         )
                     )
                     .border(
-                        width = 0.75.dp,
-                        color = Color.White.copy(alpha = if (isDark) 0.28f else 0.45f),
+                        width = 1.dp,
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.72f),
+                                Color.White.copy(alpha = 0.22f)
+                            )
+                        ),
                         shape = CircleShape
                     )
                     .clickable(
                         interactionSource = voiceInteraction,
-                        indication = ripple(bounded = true, radius = 24.dp)
+                        indication = ripple(bounded = true, radius = 29.dp)
                     ) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onVoiceClick()
@@ -114,151 +258,11 @@ fun ZenithFloatingNavigationBar(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.Mic,
+                    imageVector = Icons.Rounded.Mic,
                     contentDescription = "Voice Assistant",
                     tint = Color.White,
-                    modifier = Modifier.size(21.dp)
+                    modifier = Modifier.size(23.dp)
                 )
-            }
-        }
-
-        // Translucent Floating Glass Capsule with all 5 tab labels cleanly contained inside
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(60.dp)
-                .shadow(
-                    elevation = if (isOled) 10.dp else if (isDark) 22.dp else 16.dp,
-                    shape = RoundedCornerShape(30.dp),
-                    spotColor = if (isOled) ZenithTheme.accentPreset.swatchColor.copy(alpha = 0.20f) else if (isDark) Color(0xCC000000) else Color(0x2E0F172A),
-                    ambientColor = if (isDark) Color(0x77000000) else Color(0x180F172A)
-                )
-                .clip(RoundedCornerShape(30.dp))
-                .background(brush = ZenithTheme.navBarBrush)
-                .border(
-                    BorderStroke(
-                        width = 1.dp,
-                        brush = ZenithTheme.navBarBorderBrush
-                    ),
-                    shape = RoundedCornerShape(30.dp)
-                )
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 5.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ZenithNavTab.entries.forEachIndexed { index, tab ->
-                    val isSelected = selectedTab == index
-                    val interactionSource = remember(index) { MutableInteractionSource() }
-                    val reducedMotion = ZenithTheme.motionSpec.isReduced
-
-                    val iconScale by animateFloatAsState(
-                        targetValue = if (isSelected && !reducedMotion) 1.08f else 1.0f,
-                        animationSpec = if (reducedMotion) {
-                            tween(1)
-                        } else {
-                            spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessMediumLow
-                            )
-                        },
-                        label = "tab_icon_scale"
-                    )
-
-                    val lightSafeAccent = ZenithTheme.accentPreset.solidFill
-                    val selectedTextColor = if (isDark) Color(0xFFF8FAFC) else lightSafeAccent
-                    val unselectedTextColor = ZenithTheme.textSecondary
-
-                    val activeContentColor by animateColorAsState(
-                        targetValue = if (isSelected) selectedTextColor else unselectedTextColor,
-                        animationSpec = tween(ZenithTheme.motionSpec.durationMs(180)),
-                        label = "tab_content_color"
-                    )
-                    val activePillTop by animateColorAsState(
-                        targetValue = if (isSelected) {
-                            if (isDark) ZenithTheme.accentPreset.swatchColor.copy(alpha = 0.28f)
-                            else lightSafeAccent.copy(alpha = 0.13f)
-                        } else {
-                            Color.Transparent
-                        },
-                        animationSpec = tween(ZenithTheme.motionSpec.durationMs(200)),
-                        label = "tab_pill_top"
-                    )
-                    val activePillBottom by animateColorAsState(
-                        targetValue = if (isSelected) {
-                            if (isDark) ZenithTheme.accentIndigo.copy(alpha = 0.14f)
-                            else lightSafeAccent.copy(alpha = 0.06f)
-                        } else {
-                            Color.Transparent
-                        },
-                        animationSpec = tween(ZenithTheme.motionSpec.durationMs(200)),
-                        label = "tab_pill_bottom"
-                    )
-                    val activeBorderColor by animateColorAsState(
-                        targetValue = if (isSelected) {
-                            if (isDark) ZenithTheme.accentPreset.swatchColor.copy(alpha = 0.40f)
-                            else lightSafeAccent.copy(alpha = 0.26f)
-                        } else {
-                            Color.Transparent
-                        },
-                        animationSpec = tween(ZenithTheme.motionSpec.durationMs(200)),
-                        label = "tab_pill_border"
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(25.dp))
-                            .background(
-                                brush = Brush.verticalGradient(listOf(activePillTop, activePillBottom))
-                            )
-                            .border(
-                                width = 0.75.dp,
-                                color = activeBorderColor,
-                                shape = RoundedCornerShape(25.dp)
-                            )
-                            .semantics { selected = isSelected }
-                            .clickable(
-                                interactionSource = interactionSource,
-                                indication = ripple(bounded = true, radius = 32.dp)
-                            ) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onTabSelected(index)
-                            }
-                            .testTag(tab.testTag),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 1.dp, vertical = 2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
-                                contentDescription = tab.title,
-                                tint = activeContentColor,
-                                modifier = Modifier
-                                    .size(if (isSelected) 20.dp else 19.dp)
-                                    .scale(iconScale)
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = tab.title,
-                                fontSize = 10.sp,
-                                letterSpacing = (-0.2).sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = activeContentColor,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
             }
         }
     }
