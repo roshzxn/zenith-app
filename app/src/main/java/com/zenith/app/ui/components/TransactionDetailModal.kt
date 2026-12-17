@@ -85,7 +85,8 @@ fun TransactionDetailModal(
     familyAttribution: FamilyTxAttribution? = null,
     canModify: Boolean = true,
     familyMembers: List<FamilyMemberInfo> = emptyList(),
-    onUpdateWithPaidBy: ((TransactionEntity, String?) -> Unit)? = null
+    onUpdateWithPaidBy: ((TransactionEntity, String?) -> Unit)? = null,
+    availableCategories: List<CategoryEntity> = emptyList()
 ) {
     val context = LocalContext.current
     val database = remember { CashFlowDatabase.getDatabase(context) }
@@ -102,6 +103,7 @@ fun TransactionDetailModal(
     var editAmountText by remember(transaction) { mutableStateOf(String.format(Locale.US, "%.2f", transaction.amount)) }
     var editCategory by remember(transaction) { mutableStateOf(transaction.category) }
     var editPaymentMethod by remember(transaction) { mutableStateOf(transaction.paymentMethod) }
+    var editDateMillis by remember(transaction) { mutableLongStateOf(transaction.dateMillis) }
     var editType by remember(transaction) { mutableStateOf(transaction.type) }
     var editNote by remember(transaction) { mutableStateOf(transaction.note) }
     var editCustomLabel by remember(transaction) { mutableStateOf(transaction.customLabel) }
@@ -118,18 +120,22 @@ fun TransactionDetailModal(
     val editLabelBringIntoView = remember { BringIntoViewRequester() }
     val editNoteBringIntoView = remember { BringIntoViewRequester() }
 
-    val categoryList = remember {
-        listOf(
+    val categoryList = remember(availableCategories, transaction.category) {
+        (availableCategories.map { it.name } + listOf(
             "Food & Dining",
             "Transportation",
             "Shopping",
+            "Entertainment",
             "Bills & Utilities",
+            "Subscriptions",
             "Housing & Rent",
             "Healthcare",
-            "Entertainment",
             "Education",
-            "Salary & Income"
-        )
+            "Investments",
+            "Salary & Income",
+            "Other",
+            transaction.category
+        )).filter { it.isNotBlank() }.distinct()
     }
 
     LaunchedEffect(isEditing, editTitle, editNote, editType, hasManuallySelectedCategory) {
@@ -253,6 +259,7 @@ fun TransactionDetailModal(
                                     category = editCategory,
                                     categoryIconName = CategoryIconHelper.iconNameForCategory(editCategory),
                                     paymentMethod = editPaymentMethod,
+                                    dateMillis = editDateMillis,
                                     note = editNote.trim(),
                                     customLabel = editCustomLabel.trim(),
                                     updatedAt = System.currentTimeMillis()
@@ -741,6 +748,13 @@ fun TransactionDetailModal(
                         selectedMethod = editPaymentMethod,
                         onMethodSelected = { editPaymentMethod = it },
                         modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    ZenithDateTimePickerRow(
+                        dateMillis = editDateMillis,
+                        onDateMillisChange = { editDateMillis = it }
                     )
 
                     Spacer(modifier = Modifier.height(10.dp))

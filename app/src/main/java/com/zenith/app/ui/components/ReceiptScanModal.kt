@@ -60,6 +60,7 @@ import androidx.core.content.FileProvider
 import com.zenith.app.data.ai.ParsedReceipt
 import com.zenith.app.data.models.ReceiptItemEntity
 import com.zenith.app.ui.theme.*
+import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -95,6 +96,7 @@ fun ReceiptScanModal(
         rawText: String?
     ) -> Unit)? = null,
     onBarcodeScanned: (String) -> Unit,
+    defaultPaymentMethod: String = "UPI",
     onOpenManualAdd: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -106,6 +108,7 @@ fun ReceiptScanModal(
     var isOcrRunning by remember { mutableStateOf(false) }
     var ocrFailed by remember { mutableStateOf(false) }
     var extractedRawText by remember { mutableStateOf<String?>(null) }
+    var detectedBarcodeValue by remember { mutableStateOf<String?>(null) }
     var isCameraPermissionDenied by remember { mutableStateOf(false) }
 
     // Editable review state after OCR
@@ -114,7 +117,7 @@ fun ReceiptScanModal(
     var editDate by remember { mutableStateOf("Today") }
     var editTime by remember { mutableStateOf("") }
     var editCategory by remember { mutableStateOf("Shopping") }
-    var editPaymentMethod by remember { mutableStateOf("UPI") }
+    var editPaymentMethod by remember(defaultPaymentMethod) { mutableStateOf(defaultPaymentMethod.ifBlank { "UPI" }) }
     var editSubtotal by remember { mutableStateOf("") }
     var editDiscount by remember { mutableStateOf("") }
     var editTax by remember { mutableStateOf("") }
@@ -253,6 +256,14 @@ fun ReceiptScanModal(
                     }
                 }
 
+                BarcodeScanning.getClient().process(image)
+                    .addOnSuccessListener { barcodes ->
+                        val found = barcodes.firstOrNull { !it.rawValue.isNullOrBlank() }?.rawValue
+                        if (!found.isNullOrBlank()) {
+                            detectedBarcodeValue = found
+                        }
+                    }
+
                 val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
                 recognizer.process(image)
                     .addOnSuccessListener { visionText ->
@@ -298,6 +309,14 @@ fun ReceiptScanModal(
             coroutineScope.launch {
                 selectedImageUri = persistBitmapLocally(bitmap)
                 val image = InputImage.fromBitmap(bitmap, 0)
+                BarcodeScanning.getClient().process(image)
+                    .addOnSuccessListener { barcodes ->
+                        val found = barcodes.firstOrNull { !it.rawValue.isNullOrBlank() }?.rawValue
+                        if (!found.isNullOrBlank()) {
+                            detectedBarcodeValue = found
+                        }
+                    }
+
                 val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
                 recognizer.process(image)
                     .addOnSuccessListener { visionText ->
@@ -500,6 +519,7 @@ fun ReceiptScanModal(
                             selectedImageUri = null
                             tempCameraUri = null
                             extractedRawText = null
+                            detectedBarcodeValue = null
                             receiptItems = emptyList()
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -514,6 +534,32 @@ fun ReceiptScanModal(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+
+                // Detected product barcode quick-tracker CTA
+                detectedBarcodeValue?.let { barcodeVal ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = ZenithTheme.accentIndigo.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, ZenithTheme.accentIndigo.copy(alpha = 0.4f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Barcode Detected", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.accentIndigo)
+                                Text(barcodeVal, fontSize = 11.sp, color = ZenithTheme.textSecondary, maxLines = 1)
+                            }
+                            TextButton(onClick = { onBarcodeScanned(barcodeVal) }) {
+                                Text("Track Price →", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.accentIndigo)
+                            }
+                        }
+                    }
+                }
 
                 // Camera Permission Warning Banner if Denied
                 if (isCameraPermissionDenied) {

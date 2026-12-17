@@ -2,6 +2,7 @@ package com.zenith.app.data.update
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -16,7 +17,9 @@ import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 @Immutable
@@ -30,7 +33,8 @@ data class AppReleaseEntry(
     val apkSizeBytes: Long = 0L,
     val htmlUrl: String = "",
     val isPrerelease: Boolean = false,
-    val isBundledFallback: Boolean = false
+    val isBundledFallback: Boolean = false,
+    val apkSha256: String? = null
 )
 
 @Immutable
@@ -67,11 +71,41 @@ private data class GitHubReleaseDto(
 private data class GitHubReleaseAssetDto(
     val name: String = "",
     @SerialName("browser_download_url") val browserDownloadUrl: String = "",
-    val size: Long = 0L
+    val size: Long = 0L,
+    val digest: String? = null
 )
 
 object BundledUpgradeLog {
     val entries: List<AppReleaseEntry> = listOf(
+        AppReleaseEntry(
+            tagName = "v2.5.0",
+            title = "Custom Brand Logo, Liquid Glass Splash & Price Tracker",
+            publishedDate = "Dec 2026",
+            summaryBullets = listOf(
+                "New Zenith brand launcher icons (adaptive, monochrome & Android 12+ splash) and in-app emblem",
+                "Redesigned Liquid Glass Splash & Login screens with 650ms cold-start brand intro animation",
+                "New Barcode & Item Price Tracker sheet wired to Receipt Scanner and Profile tools",
+                "Interactive Date & Time picker + full dynamic custom categories in Add and Edit Transaction",
+                "Enforced Default Payment Method, Budget Alert Threshold %, full JSON export, and cloud Display Name sync"
+            ),
+            rawBody = "",
+            htmlUrl = "https://github.com/roshzxn/zenith-app/releases",
+            isBundledFallback = true
+        ),
+        AppReleaseEntry(
+            tagName = "v2.4.1",
+            title = "Live Voice Entry & Sync / Stability Fixes",
+            publishedDate = "Dec 2026",
+            summaryBullets = listOf(
+                "Restored fast live SpeechRecognizer voice recognition UX from v2.3.0",
+                "Fixed Personal Savings Goals cloud sync and home-screen widget Quick Add action",
+                "Hardened in-app updater with atomic downloads, SHA-256 checks, and signing verification",
+                "Fixed App Lock rotation reset, voice quantity parsing, and UPI duplicate-UTR matching"
+            ),
+            rawBody = "",
+            htmlUrl = "https://github.com/roshzxn/zenith-app/releases",
+            isBundledFallback = true
+        ),
         AppReleaseEntry(
             tagName = "v2.3.0",
             title = "Liquid Glass UI, 120 FPS & In-App Updater",
@@ -169,8 +203,7 @@ object AppUpdateService {
                 val latestStable = remoteReleases.firstOrNull { !it.isPrerelease }
                     ?: remoteReleases.firstOrNull()
                 val mergedLog = mergeWithBundledChangelog(remoteReleases)
-                val hasNewer = latestStable != null && isNewerVersion(latestStable.tagName, currentVersionName)
-                (if (hasNewer) latestStable else latestStable) to mergedLog
+                latestStable to mergedLog
             }
         }
     }
@@ -186,6 +219,10 @@ object AppUpdateService {
                 val apkAsset = dto.assets.firstOrNull {
                     it.name.endsWith(".apk", ignoreCase = true) && it.browserDownloadUrl.isNotBlank()
                 }
+                val shaFromDigest = apkAsset?.digest
+                    ?.removePrefix("sha256:")
+                    ?.trim()
+                    ?.takeIf { it.length == 64 }
                 AppReleaseEntry(
                     tagName = dto.tagName.trim(),
                     title = dto.name.trim().ifBlank { dto.tagName.trim() },
@@ -196,7 +233,8 @@ object AppUpdateService {
                     apkSizeBytes = apkAsset?.size ?: 0L,
                     htmlUrl = dto.htmlUrl.ifBlank { GITHUB_RELEASES_PAGE },
                     isPrerelease = dto.prerelease,
-                    isBundledFallback = false
+                    isBundledFallback = false,
+                    apkSha256 = shaFromDigest
                 )
             }
     }
@@ -248,6 +286,10 @@ object AppUpdateService {
         return !remoteIsPre && currentIsPre
     }
 
+    fun areSameVersion(versionA: String, versionB: String): Boolean {
+        return parseSemverParts(versionA) == parseSemverParts(versionB)
+    }
+
     private fun normalizeTagKey(raw: String): String {
         val parts = parseSemverParts(raw)
         return if (parts.isEmpty()) raw.trim().lowercase() else parts.joinToString(".")
@@ -279,9 +321,12 @@ object AppUpdateService {
 
             val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
             updatesDir.listFiles()?.forEach { old ->
-                if (old.isFile && old.name.endsWith(".apk")) old.delete()
+                if (old.isFile && (old.name.endsWith(".apk") || old.name.endsWith(".apk.part"))) {
+                    old.delete()
+                }
             }
             val safeTag = release.tagName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            val tempFile = File(updatesDir, "zenith-update-$safeTag.apk.part")
             val targetFile = File(updatesDir, "zenith-update-$safeTag.apk")
 
             val request = Request.Builder()
@@ -289,32 +334,129 @@ object AppUpdateService {
                 .header("User-Agent", "Zenith-Android/${BuildConfig.VERSION_NAME}")
                 .build()
 
-            httpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    error("Download failed with HTTP ${response.code}")
-                }
-                val body = response.body ?: error("Empty download response")
-                val total = body.contentLength().takeIf { it > 0L } ?: release.apkSizeBytes
-                var downloaded = 0L
-                val buffer = ByteArray(16 * 1024)
-                body.byteStream().use { input ->
-                    FileOutputStream(targetFile).use { output ->
-                        while (true) {
-                            val read = input.read(buffer)
-                            if (read <= 0) break
-                            output.write(buffer, 0, read)
-                            downloaded += read
-                            onProgress(downloaded, total)
+            try {
+                httpClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        error("Download failed with HTTP ${response.code}")
+                    }
+                    val body = response.body ?: error("Empty download response")
+                    val total = body.contentLength().takeIf { it > 0L } ?: release.apkSizeBytes
+                    var downloaded = 0L
+                    val buffer = ByteArray(16 * 1024)
+                    body.byteStream().use { input ->
+                        FileOutputStream(tempFile).use { output ->
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read <= 0) break
+                                output.write(buffer, 0, read)
+                                downloaded += read
+                                onProgress(downloaded, total)
+                            }
+                            output.flush()
                         }
-                        output.flush()
+                    }
+                    if (tempFile.length() <= 0L) {
+                        error("Downloaded APK file was empty")
+                    }
+                    if (total > 0L && downloaded != total) {
+                        error("Incomplete download ($downloaded / $total bytes)")
                     }
                 }
-                if (targetFile.length() <= 0L) {
-                    error("Downloaded APK file was empty")
+
+                val expectedSha = release.apkSha256?.takeIf { it.length == 64 }
+                if (expectedSha != null) {
+                    val actualSha = computeFileSha256(tempFile)
+                    if (!actualSha.equals(expectedSha, ignoreCase = true)) {
+                        error("Downloaded APK failed SHA-256 integrity verification")
+                    }
+                }
+
+                if (!verifyApkSigningMatchesInstalled(context, tempFile)) {
+                    error("APK signing certificate does not match the installed app. Back up data in Profile and reinstall cleanly from GitHub Releases.")
+                }
+
+                if (targetFile.exists()) targetFile.delete()
+                if (!tempFile.renameTo(targetFile)) {
+                    tempFile.copyTo(targetFile, overwrite = true)
+                    tempFile.delete()
+                }
+                targetFile
+            } catch (t: Throwable) {
+                runCatching { tempFile.delete() }
+                throw t
+            }
+        }
+    }
+
+    fun cleanupAppliedUpdates(context: Context, currentVersion: String = BuildConfig.VERSION_NAME) {
+        runCatching {
+            val updatesDir = File(context.cacheDir, "updates")
+            if (!updatesDir.exists()) return
+            val now = System.currentTimeMillis()
+            updatesDir.listFiles()?.forEach { file ->
+                if (!file.isFile) return@forEach
+                if (file.name.endsWith(".apk.part")) {
+                    if (now - file.lastModified() > 5 * 60_000L) file.delete()
+                } else if (file.name.startsWith("zenith-update-") && file.name.endsWith(".apk")) {
+                    val tag = file.name.removePrefix("zenith-update-").removeSuffix(".apk")
+                    if (!isNewerVersion(tag, currentVersion)) {
+                        file.delete()
+                    }
                 }
             }
-            targetFile
         }
+    }
+
+    fun verifyApkSigningMatchesInstalled(context: Context, apkFile: File): Boolean {
+        return runCatching {
+            val pm = context.packageManager
+            val installedDigests = getInstalledSigningDigests(pm, context.packageName)
+            if (installedDigests.isEmpty()) return@runCatching true
+            val archiveDigests = getArchiveSigningDigests(pm, apkFile.absolutePath)
+            if (archiveDigests.isEmpty()) return@runCatching false
+            installedDigests.any { it in archiveDigests }
+        }.getOrDefault(true)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getInstalledSigningDigests(pm: PackageManager, packageName: String): Set<String> {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val info = pm.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+            val signers = info.signingInfo?.apkContentsSigners ?: info.signingInfo?.signingCertificateHistory
+            signers?.map { sha256Hex(it.toByteArray()) }?.toSet().orEmpty()
+        } else {
+            val info = pm.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
+            info.signatures?.map { sha256Hex(it.toByteArray()) }?.toSet().orEmpty()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getArchiveSigningDigests(pm: PackageManager, apkPath: String): Set<String> {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val info = pm.getPackageArchiveInfo(apkPath, PackageManager.GET_SIGNING_CERTIFICATES)
+            val signers = info?.signingInfo?.apkContentsSigners ?: info?.signingInfo?.signingCertificateHistory
+            signers?.map { sha256Hex(it.toByteArray()) }?.toSet().orEmpty()
+        } else {
+            val info = pm.getPackageArchiveInfo(apkPath, PackageManager.GET_SIGNATURES)
+            info?.signatures?.map { sha256Hex(it.toByteArray()) }?.toSet().orEmpty()
+        }
+    }
+
+    private fun computeFileSha256(file: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        val buf = ByteArray(16 * 1024)
+        FileInputStream(file).use { input ->
+            while (true) {
+                val read = input.read(buf)
+                if (read <= 0) break
+                md.update(buf, 0, read)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun sha256Hex(bytes: ByteArray): String {
+        return MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
     }
 
     fun canInstallPackages(context: Context): Boolean {

@@ -6,6 +6,7 @@ import com.zenith.app.data.notifications.ReminderAlertEngine
 import com.zenith.app.data.upi.MerchantCategoryRules
 import com.zenith.app.data.upi.PendingUpiDetectionStore
 import com.zenith.app.data.upi.UpiNotificationListenerService
+import com.zenith.app.data.update.AppUpdateService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,6 +22,7 @@ class ZenithApplication : Application() {
         SupabaseClientConfig.init(this)
         // Warm non-UI stores & alarm scheduling off the main thread to speed cold start
         appScope.launch {
+            AppUpdateService.cleanupAppliedUpdates(this@ZenithApplication)
             MerchantCategoryRules.init(this@ZenithApplication)
             PendingUpiDetectionStore.init(this@ZenithApplication)
             UpiNotificationListenerService.ensureChannel(this@ZenithApplication)

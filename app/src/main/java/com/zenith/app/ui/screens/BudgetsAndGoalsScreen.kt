@@ -791,7 +791,7 @@ fun BudgetsAndGoalsScreen(
                 val remaining = budget.monthlyLimit - categorySpent
                 val progress = if (budget.monthlyLimit > 0) (categorySpent / budget.monthlyLimit).toFloat().coerceIn(0f, 1f) else 0f
                 val isOver = categorySpent > budget.monthlyLimit
-                val isNearLimit = progress >= 0.8f && !isOver
+                val isNearLimit = progress >= (state.budgetAlertThresholdPct / 100f) && !isOver
 
                 val periodLabel = when (budget.periodType) {
                     "WEEKLY" -> "Weekly"
@@ -1717,6 +1717,7 @@ fun BudgetsAndGoalsScreen(
         AddAutoPayReminderDialog(
             currencySymbol = state.currencySymbol,
             initialReminder = editingAutoPay,
+            defaultPaymentMethod = state.defaultPaymentMethod,
             onDismiss = {
                 showAddAutoPayModal = false
                 editingAutoPay = null

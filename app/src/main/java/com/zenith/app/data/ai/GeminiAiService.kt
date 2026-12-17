@@ -158,6 +158,22 @@ object GeminiAiService {
         }
     }
 
+    /**
+     * Converts any Tamil Unicode numerals (\u0BE6..\u0BEF) to ASCII digits and strips
+     * Tamil script characters (\u0B80..\u0BFF) so persisted titles and notes remain English-only.
+     */
+    internal fun sanitizeToEnglishText(raw: String, fallback: String = ""): String {
+        val sb = StringBuilder(raw.length)
+        for (ch in raw) {
+            when (ch.code) {
+                in 0x0BE6..0x0BEF -> sb.append(('0'.code + (ch.code - 0x0BE6)).toChar())
+                in 0x0B80..0x0BFF -> sb.append(' ')
+                else -> sb.append(ch)
+            }
+        }
+        return sb.toString().replace(Regex("""\s+"""), " ").trim().ifBlank { fallback }
+    }
+
     suspend fun parseAudioCommand(audioBase64: String): ParsedVoiceExpense = withContext(Dispatchers.IO) {
         val apiKey = try { BuildConfig.GEMINI_API_KEY } catch (e: Exception) { "" }
         if (apiKey.isBlank() || apiKey == "MY_GEMINI_API_KEY") {
@@ -183,10 +199,11 @@ object GeminiAiService {
                     Return plain JSON only without markdown formatting.
                 """.trimIndent()
 
-                val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey")
+                val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
                 conn = url.openConnection() as HttpURLConnection
                 conn.requestMethod = "POST"
                 conn.setRequestProperty("Content-Type", "application/json")
+                conn.setRequestProperty("x-goog-api-key", apiKey)
                 conn.doOutput = true
                 conn.connectTimeout = 8000
                 conn.readTimeout = 15000
@@ -566,10 +583,11 @@ object GeminiAiService {
         for (model in candidateModels) {
             var conn: HttpURLConnection? = null
             try {
-                val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey")
+                val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
                 conn = url.openConnection() as HttpURLConnection
                 conn.requestMethod = "POST"
                 conn.setRequestProperty("Content-Type", "application/json")
+                conn.setRequestProperty("x-goog-api-key", apiKey)
                 conn.doOutput = true
                 conn.connectTimeout = 8000
                 conn.readTimeout = 15000
@@ -801,7 +819,8 @@ object GeminiAiService {
     )
 
     fun fallbackParseVoiceCommand(prompt: String): ParsedVoiceExpense {
-        val lower = prompt.lowercase().trim()
+        val sanitizedPrompt = sanitizeToEnglishText(prompt, prompt)
+        val lower = sanitizedPrompt.lowercase().trim()
         val scope = FinanceScope.PERSONAL
 
         // 2. Explicit Income vs Expense Detection
@@ -903,10 +922,13 @@ object GeminiAiService {
         }
 
         if (detectedAmount == null || detectedAmount <= 0.0) {
-            val amountRegex = Regex("""(?:[$₹€£]|rs|rupees|inr|paid|spent|cost|of)\s*(\d+(?:\.\d{1,2})?)|(\d+(?:\.\d{1,2})?)\s*(?:rs|rupees|inr|bucks)?""", RegexOption.IGNORE_CASE)
+            val taggedAmountRegex = Regex(
+                """(?:[$₹€£]|rs\.?|rupees|inr|paid|spent|cost|for|of)\s*(\d+(?:\.\d{1,2})?)|(\d+(?:\.\d{1,2})?)\s*(?:rs\.?|rupees|inr|bucks)\b""",
+                RegexOption.IGNORE_CASE
+            )
             val allNumbers = Regex("""\b\d+(?:\.\d{1,2})?\b""").findAll(lower).mapNotNull { it.value.toDoubleOrNull() }.toList()
 
-            val match = amountRegex.find(lower)
+            val match = taggedAmountRegex.find(lower)
             if (match != null) {
                 val num1 = match.groupValues[1].toDoubleOrNull()
                 val num2 = match.groupValues[2].toDoubleOrNull()
@@ -922,7 +944,8 @@ object GeminiAiService {
         var bestKeyword = ""
         for ((key, meta) in ENGLISH_ITEM_DICTIONARY) {
             val matches = if (key.length <= 5 && key.all { it.isLetterOrDigit() }) {
-                Regex("""\b${Regex.escape(key)}\b""").containsMatchIn(lower)
+                val pattern = if (key.length >= 3) """\b${Regex.escape(key)}s?\b""" else """\b${Regex.escape(key)}\b"""
+                Regex(pattern).containsMatchIn(lower)
             } else {
                 lower.contains(key)
             }
@@ -955,7 +978,7 @@ object GeminiAiService {
             type = type,
             category = finalCategory,
             paymentMethod = paymentMethod,
-            note = prompt,
+            note = sanitizedPrompt.ifBlank { finalTitle },
             scope = scope
         )
     }

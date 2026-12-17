@@ -621,6 +621,7 @@ fun BudgetProgressWidgetCard(
     items: List<BudgetProgressWidgetItem>,
     currencySymbol: String,
     isBalanceHidden: Boolean,
+    warningThresholdPct: Int = 80,
     onOpenBudgets: () -> Unit = {}
 ) {
     val numStyle = ZenithTheme.numberFormat
@@ -683,7 +684,7 @@ fun BudgetProgressWidgetCard(
                 items.take(3).forEach { item ->
                     val statusColor = when {
                         item.ratio >= 1f -> ZenithTheme.accentRed
-                        item.ratio >= 0.8f -> ZenithTheme.accentAmber
+                        item.ratio >= (warningThresholdPct / 100f) -> ZenithTheme.accentAmber
                         else -> ZenithTheme.accentGreen
                     }
                     Column {

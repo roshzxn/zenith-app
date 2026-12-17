@@ -116,6 +116,7 @@ data class CashFlowUiState(
     val hasCompletedOnboarding: Boolean = true,
     val defaultPaymentMethod: String = "UPI",
     val defaultTransactionType: TransactionType = TransactionType.EXPENSE,
+    val budgetAlertThresholdPct: Int = 85,
     val isHapticEnabled: Boolean = true,
     val isNotificationEnabled: Boolean = true,
     val detectedUpiPayment: ExtractedUpiPayment? = null,
@@ -177,11 +178,16 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
 
     private val authServiceInitialized = MutableStateFlow(false)
     private val authSessionSyncMutex = Mutex()
+    private val _isAppForegrounded = MutableStateFlow(true)
     private var voiceRefineJob: Job? = null
+
+    fun setAppForegrounded(foregrounded: Boolean) {
+        _isAppForegrounded.value = foregrounded
+    }
 
     val currentMonthYear: String
         get() {
-            val sdf = SimpleDateFormat("yyyy-MM", Locale.getDefault())
+            val sdf = SimpleDateFormat("yyyy-MM", Locale.US)
             return sdf.format(Date())
         }
 
@@ -370,10 +376,11 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
             }
         }
 
-        // Background cloud synchronization loop (every 15s when authenticated)
+        // Background cloud synchronization loop (every 15s when authenticated and foregrounded)
         viewModelScope.launch(Dispatchers.IO) {
             while (isActive) {
                 delay(15000)
+                if (!_isAppForegrounded.value) continue
                 val uid = authService.currentUser.value?.id ?: _userSupabaseId.value
                 if (!uid.isNullOrBlank() && syncEngine.isValidUuid(uid)) {
                     try {
@@ -397,7 +404,8 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
                 if (UpiPaymentBus.wasRecentlyRecorded(payment.amount, payment.upiTransactionId)) {
                     return@collect
                 }
-                val dupByUtr = payment.upiTransactionId?.takeIf { it.isNotBlank() }?.let {
+                val normalizedUtr = payment.upiTransactionId?.trim()?.takeIf { it.isNotBlank() }
+                val dupByUtr = normalizedUtr?.let {
                     repository.getTransactionByUtr(it)
                 }
                 val expectedType = if (payment.isDebit) TransactionType.EXPENSE else TransactionType.INCOME
@@ -407,7 +415,10 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
                     scope = FinanceScope.PERSONAL,
                     startMillis = payment.timestamp - 300_000L,
                     endMillis = payment.timestamp + 300_000L
-                ).firstOrNull()
+                ).firstOrNull { candidate ->
+                    val candidateUtr = candidate.upiTransactionId?.trim()?.takeIf { it.isNotBlank() }
+                    normalizedUtr == null || candidateUtr == null || candidateUtr.equals(normalizedUtr, ignoreCase = true)
+                }
                 if (dupByUtr == null && dupNearby == null) {
                     _detectedUpiPayment.value = payment
                 }
@@ -1376,9 +1387,11 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
 
     private val scannedItemState: Flow<ScannedItemState> = combine(
         _scannedBarcodeValue,
-        _isScannedBarcodeSheetShowing
-    ) { barcodeValue, sheetShowing ->
-        ScannedItemState(barcodeValue, sheetShowing)
+        _isScannedBarcodeSheetShowing,
+        _defaultPaymentMethod,
+        _budgetAlertThresholdPct
+    ) { barcodeValue, sheetShowing, defPayMethod, alertThreshold ->
+        ScannedItemState(barcodeValue, sheetShowing, defPayMethod, alertThreshold)
     }
 
     val uiState: StateFlow<CashFlowUiState> = combine(
@@ -1433,6 +1446,8 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
             selectedTab = filter.tab,
             scannedBarcodeValue = scannedItem.barcodeValue,
             isScannedBarcodeSheetShowing = scannedItem.sheetShowing,
+            defaultPaymentMethod = scannedItem.defaultPaymentMethod,
+            budgetAlertThresholdPct = scannedItem.budgetAlertThresholdPct,
             detectedUpiPayment = voice.detectedPayment,
             isBalanceHidden = filter.isBalanceHidden,
             autoPayReminders = base.autoPayReminders,
@@ -1967,10 +1982,11 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
                 } else {
                     emptyList()
                 }
+                val normalizedUtr = upiTransactionId?.trim()?.takeIf { it.isNotBlank() }
                 val existingByUtr: Any? = if (!targetFamilyMode) {
-                    upiTransactionId?.takeIf { it.isNotBlank() }?.let { repository.getTransactionByUtr(it) }
+                    normalizedUtr?.let { repository.getTransactionByUtr(it) }
                 } else {
-                    upiTransactionId?.takeIf { it.isNotBlank() }?.let { utr ->
+                    normalizedUtr?.let { utr ->
                         famTxs.firstOrNull { !it.isDeleted && it.upiTransactionId.equals(utr, ignoreCase = true) }
                     }
                 }
@@ -1981,11 +1997,17 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
                         scope = targetScope,
                         startMillis = dateMillis - 300_000L,
                         endMillis = dateMillis + 300_000L
-                    ).firstOrNull()
+                    ).firstOrNull { candidate ->
+                        val candidateUtr = candidate.upiTransactionId?.trim()?.takeIf { it.isNotBlank() }
+                        normalizedUtr == null || candidateUtr == null || candidateUtr.equals(normalizedUtr, ignoreCase = true)
+                    }
                 } else {
                     famTxs.firstOrNull { tx ->
+                        val txUtr = tx.upiTransactionId?.trim()?.takeIf { it.isNotBlank() }
+                        val utrCompatible = normalizedUtr == null || txUtr == null || txUtr.equals(normalizedUtr, ignoreCase = true)
                         !tx.isDeleted &&
                             tx.transactionType == type &&
+                            utrCompatible &&
                             kotlin.math.abs(tx.amount - amount) < 0.01 &&
                             tx.transactionDateMillis in (dateMillis - 300_000L)..(dateMillis + 300_000L)
                     }
@@ -2507,10 +2529,19 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
             val cal = Calendar.getInstance().apply { timeInMillis = reminder.nextDueDateMillis }
             when (reminder.frequency.uppercase()) {
                 "WEEKLY" -> cal.add(Calendar.WEEK_OF_YEAR, 1)
-                "QUARTERLY" -> cal.add(Calendar.MONTH, 3)
-                "YEARLY" -> cal.add(Calendar.YEAR, 1)
+                "QUARTERLY" -> {
+                    cal.add(Calendar.MONTH, 3)
+                    cal.set(Calendar.DAY_OF_MONTH, reminder.dueDayOfMonth.coerceIn(1, cal.getActualMaximum(Calendar.DAY_OF_MONTH)))
+                }
+                "YEARLY" -> {
+                    cal.add(Calendar.YEAR, 1)
+                    cal.set(Calendar.DAY_OF_MONTH, reminder.dueDayOfMonth.coerceIn(1, cal.getActualMaximum(Calendar.DAY_OF_MONTH)))
+                }
                 "ONE_TIME" -> repository.togglePauseAutoPayReminder(reminder.id, true)
-                else -> cal.add(Calendar.MONTH, 1)
+                else -> {
+                    cal.add(Calendar.MONTH, 1)
+                    cal.set(Calendar.DAY_OF_MONTH, reminder.dueDayOfMonth.coerceIn(1, cal.getActualMaximum(Calendar.DAY_OF_MONTH)))
+                }
             }
             val nextDate = cal.timeInMillis
             repository.markAutoPayPaid(reminder.id, nextDate, now)
@@ -2527,6 +2558,7 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun closeVoiceDialog() {
+        voiceRefineJob?.cancel()
         _voiceDialogShowing.value = false
         _voiceProcessing.value = false
         _parsedVoice.value = null
@@ -2551,9 +2583,9 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
         voiceRefineJob = viewModelScope.launch {
             try {
                 val parsed = GeminiAiService.parseVoiceCommand(trimmed)
-                // Only update if user is still reviewing this exact session and hasn't edited details manually
+                // Preserve requestId so VoiceAiModal does not abruptly restart countdown on refinement
                 if (parsed.amount > 0 && _parsedVoice.value?.requestId == reqId && !_voiceUserEditing.value) {
-                    _parsedVoice.value = parsed.copy(requestId = UUID.randomUUID().toString())
+                    _parsedVoice.value = parsed.copy(requestId = reqId)
                 }
             } catch (_: Exception) {
             }
@@ -2945,16 +2977,27 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
             "Date,Title,Category,Type,Amount,PaymentMethod,Note\n"
         }
         val sb = StringBuilder(header)
-        val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+        val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+        val esc = com.zenith.app.data.export.ExportImportService::escapeCsv
         txs.forEach { tx ->
             val dateStr = sdf.format(Date(tx.dateMillis))
             if (isFamily) {
                 val attr = tx.serverId?.let { state.txAttributionByServerId[it] }
                 val entered = attr?.createdByName ?: "Member"
                 val paid = attr?.paidByName ?: entered
-                sb.append("\"$dateStr\",\"${tx.title}\",\"${tx.category}\",\"${tx.type.name}\",${tx.amount},\"${tx.paymentMethod}\",\"$entered\",\"$paid\",\"${tx.note}\"\n")
+                sb.append(
+                    listOf(
+                        esc(dateStr), esc(tx.title), esc(tx.category), esc(tx.type.name),
+                        tx.amount.toString(), esc(tx.paymentMethod), esc(entered), esc(paid), esc(tx.note)
+                    ).joinToString(",")
+                ).append('\n')
             } else {
-                sb.append("\"$dateStr\",\"${tx.title}\",\"${tx.category}\",\"${tx.type.name}\",${tx.amount},\"${tx.paymentMethod}\",\"${tx.note}\"\n")
+                sb.append(
+                    listOf(
+                        esc(dateStr), esc(tx.title), esc(tx.category), esc(tx.type.name),
+                        tx.amount.toString(), esc(tx.paymentMethod), esc(tx.note)
+                    ).joinToString(",")
+                ).append('\n')
             }
         }
         return sb.toString()
@@ -3000,6 +3043,7 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
                     isChecking = false,
                     latestRelease = latest,
                     isUpdateAvailable = isNewer,
+                    downloadedApkPath = if (isNewer) _appUpdateState.value.downloadedApkPath else null,
                     upgradeLog = mergedLog,
                     lastCheckedMillis = now,
                     errorMessage = null
@@ -3051,7 +3095,11 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
                     )
                     if (canInstall) {
                         withContext(Dispatchers.Main) {
-                            AppUpdateService.launchApkInstaller(getApplication(), apkFile)
+                            AppUpdateService.launchApkInstaller(getApplication(), apkFile).onFailure { err ->
+                                _appUpdateState.value = _appUpdateState.value.copy(
+                                    errorMessage = err.message ?: "Unable to launch package installer"
+                                )
+                            }
                         }
                     }
                 },
@@ -3157,5 +3205,7 @@ private data class AiState(
 
 private data class ScannedItemState(
     val barcodeValue: String?,
-    val sheetShowing: Boolean
+    val sheetShowing: Boolean,
+    val defaultPaymentMethod: String = "UPI",
+    val budgetAlertThresholdPct: Int = 85
 )

@@ -353,12 +353,21 @@ object UpiNotificationParser {
 
     private fun isDebitTransaction(text: String): Boolean {
         val lower = text.lowercase().replace("non-refundable", "")
-        // Incoming transfers in GPay/PhonePe can read "X paid you ₹500" or "X sent you ₹500"
-        val creditRegex = Regex(
-            """\b(?:paid you|sent you|received|credited|refunded|cashback credited)\b""",
+        // Incoming transfers in GPay/PhonePe read "X paid you ₹500" or "is credited"
+        val explicitCreditRegex = Regex(
+            """\b(?:paid you|sent you|is credited|has been credited|credited to|refunded|cashback credited|received rs|received ₹|received inr)\b""",
             RegexOption.IGNORE_CASE
         )
-        return !creditRegex.containsMatchIn(lower)
+        if (explicitCreditRegex.containsMatchIn(lower)) return false
+
+        val explicitDebitRegex = Regex(
+            """\b(?:debited|deducted|paid to|sent to|transferred to|spent|withdrawn)\b""",
+            RegexOption.IGNORE_CASE
+        )
+        if (explicitDebitRegex.containsMatchIn(lower)) return true
+
+        val fallbackCreditRegex = Regex("""\b(?:received|credited)\b""", RegexOption.IGNORE_CASE)
+        return !fallbackCreditRegex.containsMatchIn(lower)
     }
 
     fun extractAmount(text: String): Double? {

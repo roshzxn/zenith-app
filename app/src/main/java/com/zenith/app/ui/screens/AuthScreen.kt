@@ -18,9 +18,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -98,8 +97,8 @@ fun AuthScreen(
         animationSpec = tween(ZenithTheme.motionSpec.durationMs(180)),
         label = "auth_header_spacing"
     )
-    val logoSize by animateDpAsState(
-        targetValue = if (imeVisible) 42.dp else 58.dp,
+        val logoSize by animateDpAsState(
+        targetValue = if (imeVisible) 44.dp else 64.dp,
         animationSpec = tween(ZenithTheme.motionSpec.durationMs(180)),
         label = "auth_logo_size"
     )
@@ -225,16 +224,16 @@ fun AuthScreen(
                         onBackToSplash()
                     },
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .background(ZenithTheme.cardSurface)
                         .border(1.dp, ZenithTheme.borderColor, CircleShape)
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "Back",
                         tint = ZenithTheme.textPrimary,
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
 
@@ -249,7 +248,7 @@ fun AuthScreen(
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.VerifiedUser,
+                            imageVector = Icons.Rounded.VerifiedUser,
                             contentDescription = null,
                             tint = ZenithTheme.accentGreen,
                             modifier = Modifier.size(12.dp)
@@ -272,13 +271,13 @@ fun AuthScreen(
                 if (!imeVisible) {
                     Box(
                         modifier = Modifier
-                            .size(86.dp)
+                            .size(92.dp)
                             .clip(CircleShape)
                             .background(
                                 Brush.radialGradient(
                                     colors = listOf(
-                                        ZenithTheme.accentIndigo.copy(alpha = 0.28f),
-                                        ZenithTheme.accentCyan.copy(alpha = 0.12f),
+                                        Color(0xFF7C3AED).copy(alpha = 0.36f),
+                                        Color(0xFFD946EF).copy(alpha = 0.16f),
                                         Color.Transparent
                                     )
                                 )
@@ -401,7 +400,7 @@ fun AuthScreen(
                             modifier = Modifier.padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = ZenithTheme.accentGreen, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = ZenithTheme.accentGreen, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(text = info, fontSize = 12.sp, color = ZenithTheme.textPrimary, modifier = Modifier.weight(1f))
                         }
@@ -422,7 +421,7 @@ fun AuthScreen(
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = ZenithTheme.accentRed, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = ZenithTheme.accentRed, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(text = error, fontSize = 12.sp, color = ZenithTheme.textPrimary, modifier = Modifier.weight(1f))
                             }
@@ -444,7 +443,7 @@ fun AuthScreen(
                                     shape = RoundedCornerShape(10.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidGreen)
                                 ) {
-                                    Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(15.dp), tint = Color.White)
+                                    Icon(Icons.Rounded.LockOpen, contentDescription = null, modifier = Modifier.size(15.dp), tint = Color.White)
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = "Continue in Offline Vault (No Cloud Required)",
@@ -486,7 +485,7 @@ fun AuthScreen(
                             },
                             label = { Text("Full Name") },
                             placeholder = { Text("e.g. Arun Roshan", color = ZenithTheme.textMuted) },
-                            leadingIcon = { Icon(Icons.Outlined.Person, contentDescription = null, tint = ZenithTheme.textSecondary) },
+                            leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null, tint = ZenithTheme.textSecondary) },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             colors = fieldColors,
@@ -514,7 +513,7 @@ fun AuthScreen(
                     },
                     label = { Text("Email Address") },
                     placeholder = { Text("name@example.com", color = ZenithTheme.textMuted) },
-                    leadingIcon = { Icon(Icons.Outlined.Email, contentDescription = null, tint = ZenithTheme.textSecondary) },
+                    leadingIcon = { Icon(Icons.Rounded.Email, contentDescription = null, tint = ZenithTheme.textSecondary) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     colors = fieldColors,
@@ -541,11 +540,11 @@ fun AuthScreen(
                     },
                     label = { Text("Password") },
                     placeholder = { Text("••••••••", color = ZenithTheme.textMuted) },
-                    leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null, tint = ZenithTheme.textSecondary) },
+                    leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null, tint = ZenithTheme.textSecondary) },
                     trailingIcon = {
                         IconButton(onClick = { passwordVisible = !passwordVisible }) {
                             Icon(
-                                imageVector = if (passwordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                imageVector = if (passwordVisible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
                                 contentDescription = if (passwordVisible) "Hide password" else "Show password",
                                 tint = ZenithTheme.textSecondary
                             )
@@ -585,11 +584,11 @@ fun AuthScreen(
                             },
                             label = { Text("Confirm Password") },
                             placeholder = { Text("••••••••", color = ZenithTheme.textMuted) },
-                            leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null, tint = ZenithTheme.textSecondary) },
+                            leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null, tint = ZenithTheme.textSecondary) },
                             trailingIcon = {
                                 IconButton(onClick = { confirmPasswordVisible = !confirmPasswordVisible }) {
                                     Icon(
-                                        imageVector = if (confirmPasswordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                        imageVector = if (confirmPasswordVisible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
                                         contentDescription = if (confirmPasswordVisible) "Hide password" else "Show password",
                                         tint = ZenithTheme.textSecondary
                                     )
@@ -725,7 +724,7 @@ fun AuthScreen(
                 border = BorderStroke(1.dp, ZenithTheme.borderColor),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = ZenithTheme.textSecondary)
             ) {
-                Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp), tint = ZenithTheme.accentAmber)
+                Icon(Icons.Rounded.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp), tint = ZenithTheme.accentAmber)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Open Offline Vault (Guest Mode)",
@@ -759,7 +758,7 @@ fun AuthScreen(
                                 .background(ZenithTheme.accentAmber.copy(alpha = 0.16f)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Default.LockReset, contentDescription = null, tint = ZenithTheme.accentAmber, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Rounded.LockReset, contentDescription = null, tint = ZenithTheme.accentAmber, modifier = Modifier.size(20.dp))
                         }
                         Column {
                             Text(
@@ -775,8 +774,8 @@ fun AuthScreen(
                             )
                         }
                     }
-                    IconButton(onClick = { showForgotPasswordSheet = false }, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Default.Close, contentDescription = "Close", tint = ZenithTheme.textSecondary)
+                    IconButton(onClick = { showForgotPasswordSheet = false }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close", tint = ZenithTheme.textSecondary)
                     }
                 }
             },
@@ -870,7 +869,7 @@ fun AuthScreen(
                     onValueChange = { forgotPasswordEmail = it },
                     label = { Text("Email Address") },
                     placeholder = { Text("name@example.com") },
-                    leadingIcon = { Icon(Icons.Outlined.Email, contentDescription = null, tint = ZenithTheme.textSecondary) },
+                    leadingIcon = { Icon(Icons.Rounded.Email, contentDescription = null, tint = ZenithTheme.textSecondary) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
@@ -903,7 +902,7 @@ private fun PasswordRulePill(
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Icon(
-                imageVector = if (satisfied) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                imageVector = if (satisfied) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                 contentDescription = null,
                 tint = accent,
                 modifier = Modifier.size(13.dp)

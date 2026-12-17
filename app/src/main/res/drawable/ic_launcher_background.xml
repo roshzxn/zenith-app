@@ -3,32 +3,55 @@
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <path android:pathData="M0,0h108v108h-108z">
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+
+    <!-- Deep obsidian-indigo radial backdrop -->
+    <path android:pathData="M0,0 h1024 v1024 h-1024 z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:startX="10"
-                android:startY="6"
-                android:endX="98"
-                android:endY="102"
+                android:startX="0"
+                android:startY="0"
+                android:endX="1024"
+                android:endY="1024"
                 android:type="linear">
-                <item android:color="#FF0F172A" android:offset="0.0" />
-                <item android:color="#FF1E1B4B" android:offset="0.52" />
-                <item android:color="#FF083344" android:offset="1.0" />
+                <item android:color="#FF10052D" android:offset="0.0" />
+                <item android:color="#FF170B45" android:offset="0.55" />
+                <item android:color="#FF09051B" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
-    <path android:pathData="M0,0h108v108h-108z">
+
+    <!-- Subtle rising market curve wash -->
+    <path android:pathData="M0,820 C210,770 270,860 440,710 S760,610 1024,330 V1024 H0 Z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:centerX="32"
-                android:centerY="28"
-                android:gradientRadius="68"
-                android:type="radial">
-                <item android:color="#4038BDF8" android:offset="0.0" />
-                <item android:color="#0038BDF8" android:offset="1.0" />
+                android:startX="0"
+                android:startY="1024"
+                android:endX="1024"
+                android:endY="330"
+                android:type="linear">
+                <item android:color="#0D6D28D9" android:offset="0.0" />
+                <item android:color="#52C026D3" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
+
+    <!-- Trend line highlight -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M0,820 C210,770 270,860 440,710 S760,610 1024,330"
+        android:strokeColor="#478B5CF6"
+        android:strokeWidth="5" />
+
+    <!-- Translucent ambient chart columns -->
+    <path
+        android:fillColor="#1FA78BFA"
+        android:pathData="M118,690 H144 A8,8 0 0 1 152,698 V792 A8,8 0 0 1 144,800 H118 A8,8 0 0 1 110,792 V698 A8,8 0 0 1 118,690 Z" />
+    <path
+        android:fillColor="#1FA78BFA"
+        android:pathData="M188,640 H214 A8,8 0 0 1 222,648 V792 A8,8 0 0 1 214,800 H188 A8,8 0 0 1 180,792 V648 A8,8 0 0 1 188,640 Z" />
+    <path
+        android:fillColor="#1FA78BFA"
+        android:pathData="M258,585 H284 A8,8 0 0 1 292,593 V792 A8,8 0 0 1 284,800 H258 A8,8 0 0 1 250,792 V593 A8,8 0 0 1 258,585 Z" />
 </vector>

@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -1186,6 +1187,19 @@ fun ProfileScreen(
                     accentColor = ZenithTheme.accentIndigo,
                     onClick = { showCustomizeWidgetsDialog = true }
                 )
+
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = ZenithTheme.borderColor)
+                Spacer(modifier = Modifier.height(10.dp))
+
+                PreferenceActionRow(
+                    icon = Icons.Rounded.QrCode2,
+                    title = "Barcode & Price Tracker",
+                    subtitle = "${state.scannedItems.size} tracked item(s) • Compare product prices",
+                    actionLabel = "Open",
+                    accentColor = ZenithTheme.accentCyan,
+                    onClick = { viewModel.openScannedBarcodeSheet("") }
+                )
             }
 
             Spacer(modifier = Modifier.height(18.dp))
@@ -1377,7 +1391,7 @@ fun ProfileScreen(
             currentName = activeUserName ?: viewModel.currentUserName,
             onDismiss = { showEditNameDialog = false },
             onSave = { newName ->
-                viewModel.updateUserName(newName)
+                viewModel.updateUserDisplayName(newName)
                 showEditNameDialog = false
                 Toast.makeText(context, "Name updated to $newName", Toast.LENGTH_SHORT).show()
             }
@@ -1794,6 +1808,9 @@ fun ProfileScreen(
         ExportDataModal(
             transactions = state.allTransactions,
             currencySymbol = state.currencySymbol,
+            categories = state.categories,
+            budgets = state.budgets,
+            savingsGoals = state.savingsGoals,
             onDismiss = { showExportModal = false },
             isFamilyMode = state.activeMode == com.zenith.app.domain.FinancialMode.FAMILY,
             workspaceName = state.activeFamily?.name ?: "Personal",

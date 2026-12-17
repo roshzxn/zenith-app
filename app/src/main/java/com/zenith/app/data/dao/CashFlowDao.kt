@@ -304,6 +304,12 @@ interface ReceiptDao {
     @Query("DELETE FROM receipts WHERE transactionId = :transactionId")
     suspend fun deleteReceiptByTransactionId(transactionId: Long)
 
+    @Query("UPDATE receipts SET transactionId = :newTransactionId WHERE transactionId = :oldTransactionId")
+    suspend fun reassignReceiptTransactionId(oldTransactionId: Long, newTransactionId: Long)
+
+    @Query("UPDATE receipt_items SET transactionId = :newTransactionId WHERE transactionId = :oldTransactionId")
+    suspend fun reassignReceiptItemsTransactionId(oldTransactionId: Long, newTransactionId: Long)
+
     @Transaction
     suspend fun insertReceiptWithItems(receipt: ReceiptEntity, items: List<ReceiptItemEntity>): Long {
         val receiptId = insertReceipt(receipt)

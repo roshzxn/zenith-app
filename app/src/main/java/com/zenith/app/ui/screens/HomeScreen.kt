@@ -982,6 +982,7 @@ fun HomeScreen(
                             items = budgetWidgetItems,
                             currencySymbol = state.currencySymbol,
                             isBalanceHidden = state.isBalanceHidden,
+                            warningThresholdPct = state.budgetAlertThresholdPct,
                             onOpenBudgets = onNavigateToBudgets
                         )
                         Spacer(modifier = Modifier.height(14.dp))
@@ -1447,6 +1448,7 @@ fun HomeScreen(
             familyAttribution = attr,
             canModify = canModifyTransaction(tx),
             familyMembers = if (financialContext.isFamilyModeActive) financialContext.activeMembers else emptyList(),
+            availableCategories = state.categories,
             onUpdateWithPaidBy = { updated, paidById ->
                 if (onUpdateFamilyTransaction != null) {
                     onUpdateFamilyTransaction.invoke(updated, paidById)

@@ -1017,7 +1017,7 @@ object ExportImportService {
         return tokens
     }
 
-    private fun escapeCsv(value: String): String {
+    internal fun escapeCsv(value: String): String {
         val neutralized = if (value.isNotEmpty() && value[0] in charArrayOf('=', '+', '-', '@', '\t', '\r')) {
             "'$value"
         } else {

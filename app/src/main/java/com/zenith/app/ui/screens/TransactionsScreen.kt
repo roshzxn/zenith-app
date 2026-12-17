@@ -659,6 +659,7 @@ fun TransactionsScreen(
             familyAttribution = attr,
             canModify = canModifyTransaction(tx),
             familyMembers = if (state.activeMode == FinancialMode.FAMILY) state.activeFamilyMembers else emptyList(),
+            availableCategories = state.categories,
             onUpdateWithPaidBy = { updated, paidById ->
                 if (onUpdateFamilyTransaction != null) {
                     onUpdateFamilyTransaction.invoke(updated, paidById)

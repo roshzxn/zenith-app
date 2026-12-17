@@ -475,5 +475,72 @@ class PersonalFinanceTest {
         val expense = all.first { it.upiTransactionId == "991122334455" }
         assertEquals(TransactionType.INCOME, credit.type)
         assertEquals(TransactionType.EXPENSE, expense.type)
+
+        // Repeat payment of same amount within 5 minutes with a DIFFERENT non-blank UTR must still be saved
+        val secondRepeatSaved = NotificationExpenseActionReceiver.persistNotificationTransaction(
+            context = context,
+            db = db,
+            title = "Swiggy",
+            amount = 420.0,
+            category = "Food & Dining",
+            paymentMethod = "HDFC Bank",
+            upiId = null,
+            utr = "991122334499",
+            dateMillis = now + 5_000L,
+            isDebit = true,
+            syncWithCloud = false
+        )
+        assertTrue(secondRepeatSaved)
+    }
+
+    @Test
+    fun testSavingsGoalDtoSerialNamesAndWidgetQuickActionAndPendingUtrResolution() {
+        val dto = com.zenith.app.data.network.SavingsGoalDto(
+            id = "goal-1",
+            userId = "user-1",
+            name = "Emergency Fund",
+            targetAmount = 50000.0,
+            currentAmount = 12000.0
+        )
+        val encoded = kotlinx.serialization.json.Json.encodeToString(
+            com.zenith.app.data.network.SavingsGoalDto.serializer(),
+            dto
+        )
+        assertTrue(encoded.contains("\"target_amount\":50000.0"))
+        assertTrue(encoded.contains("\"current_amount\":12000.0"))
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val pi = com.zenith.app.widget.ZenithWidgetDataHelper.buildLaunchPendingIntent(
+            context = context,
+            requestCode = 901,
+            quickAction = "add_transaction"
+        )
+        val launchedIntent = org.robolectric.Shadows.shadowOf(pi).savedIntent
+        assertEquals("add_transaction", launchedIntent.getStringExtra("extra_quick_action"))
+
+        com.zenith.app.data.upi.PendingUpiDetectionStore.clearAll(context)
+        val first = com.zenith.app.data.upi.ExtractedUpiPayment(
+            amount = 150.0,
+            payeeName = "Cafe One",
+            upiId = null,
+            upiTransactionId = "UTR11111111",
+            sourceApp = "Google Pay",
+            rawText = "Paid 150",
+            isDebit = true,
+            timestamp = 1_700_000_000_000L
+        )
+        val second = first.copy(
+            payeeName = "Cafe Two",
+            upiTransactionId = "UTR22222222",
+            timestamp = 1_700_000_010_000L
+        )
+        com.zenith.app.data.upi.PendingUpiDetectionStore.enqueue(context, first)
+        com.zenith.app.data.upi.PendingUpiDetectionStore.enqueue(context, second)
+        com.zenith.app.data.upi.PendingUpiDetectionStore.markResolved(150.0, "UTR11111111", context)
+
+        val remaining = com.zenith.app.data.upi.PendingUpiDetectionStore.pendingDetections.value
+        assertEquals(1, remaining.size)
+        assertEquals("UTR22222222", remaining.first().upiTransactionId)
+        com.zenith.app.data.upi.PendingUpiDetectionStore.clearAll(context)
     }
 }

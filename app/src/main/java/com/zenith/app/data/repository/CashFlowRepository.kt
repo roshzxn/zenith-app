@@ -133,8 +133,12 @@ class CashFlowRepository(
                     sameWindow && !utrConflict && sameServerOrUnsynced
                 }
                 for (dup in duplicates) {
-                    deleteReceiptByTransactionId(dup.id)
-                    transactionDao.deleteTransactionById(dup.id)
+                    if (!dup.serverId.isNullOrBlank()) {
+                        transactionDao.markTransactionDeleted(dup.id)
+                    } else {
+                        deleteReceiptByTransactionId(dup.id)
+                        transactionDao.deleteTransactionById(dup.id)
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -181,7 +185,7 @@ class CashFlowRepository(
             transactionDao.restoreTransactionByServerId(sid)
         } else {
             // Re-insert cleanly if background sync already removed local tombstone during brief race
-            transactionDao.insertTransaction(
+            val newId = transactionDao.insertTransaction(
                 transaction.copy(
                     id = 0,
                     isDeleted = false,
@@ -189,6 +193,10 @@ class CashFlowRepository(
                     updatedAt = System.currentTimeMillis()
                 )
             )
+            if (transaction.id > 0 && newId > 0 && newId != transaction.id) {
+                receiptDao.reassignReceiptTransactionId(transaction.id, newId)
+                receiptDao.reassignReceiptItemsTransactionId(transaction.id, newId)
+            }
         }
     }
 

@@ -21,6 +21,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.*
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -30,16 +31,18 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Fingerprint
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +63,7 @@ import com.zenith.app.data.upi.UpiNotificationListenerService
 import com.zenith.app.ui.components.AddTransactionDialog
 import com.zenith.app.ui.components.InAppUpdateAndChangelogModal
 import com.zenith.app.ui.components.ReceiptScanModal
+import com.zenith.app.ui.components.ScannedItemsTrackerSheet
 import com.zenith.app.ui.components.TransactionDetailModal
 import com.zenith.app.ui.components.UPIPaySheet
 import com.zenith.app.ui.components.UpiPaymentDetectedModal
@@ -148,20 +152,26 @@ class MainActivity : ComponentActivity() {
                 }
                 var initialAuthIsSignUp by remember { mutableStateOf(false) }
 
-                // App lock state: remember across recompositions; lock only on startup or background return
-                var isAppUnlocked by remember { mutableStateOf(!isAppLockEnabled) }
+                // App lock state: persist across rotation/recreation; lock only on startup or background return
+                var isAppUnlocked by rememberSaveable(isAppLockEnabled) { mutableStateOf(!isAppLockEnabled) }
                 var isUnlockPromptInFlight by remember { mutableStateOf(false) }
                 val lifecycleOwner = LocalLifecycleOwner.current
 
                 DisposableEffect(lifecycleOwner, isAppLockEnabled) {
                     val observer = LifecycleEventObserver { _, event ->
-                        if (event == Lifecycle.Event.ON_STOP &&
-                            isAppLockEnabled &&
-                            currentScreen == ZenithNavScreen.MAIN &&
-                            !isUnlockPromptInFlight &&
-                            !this@MainActivity.isChangingConfigurations
-                        ) {
-                            isAppUnlocked = false
+                        when (event) {
+                            Lifecycle.Event.ON_START -> viewModel.setAppForegrounded(true)
+                            Lifecycle.Event.ON_STOP -> {
+                                viewModel.setAppForegrounded(false)
+                                if (isAppLockEnabled &&
+                                    currentScreen == ZenithNavScreen.MAIN &&
+                                    !isUnlockPromptInFlight &&
+                                    !this@MainActivity.isChangingConfigurations
+                                ) {
+                                    isAppUnlocked = false
+                                }
+                            }
+                            else -> Unit
                         }
                     }
                     lifecycleOwner.lifecycle.addObserver(observer)
@@ -212,6 +222,16 @@ class MainActivity : ComponentActivity() {
                 }
 
                 Box(modifier = Modifier.fillMaxSize()) {
+                    var showColdStartIntro by rememberSaveable {
+                        mutableStateOf(!Build.FINGERPRINT.equals("robolectric", ignoreCase = true))
+                    }
+                    LaunchedEffect(showColdStartIntro) {
+                        if (showColdStartIntro) {
+                            kotlinx.coroutines.delay(650L)
+                            showColdStartIntro = false
+                        }
+                    }
+
                     AnimatedContent(
                         targetState = currentScreen,
                         transitionSpec = {
@@ -286,6 +306,14 @@ class MainActivity : ComponentActivity() {
                                 }
                             )
                         }
+                    }
+
+                    AnimatedVisibility(
+                        visible = showColdStartIntro,
+                        enter = fadeIn(tween(120)),
+                        exit = fadeOut(tween(260))
+                    ) {
+                        ZenithColdStartIntroOverlay()
                     }
                 }
             }
@@ -520,7 +548,7 @@ private fun AppLockOverlay(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Lock,
+                        imageVector = Icons.Rounded.Lock,
                         contentDescription = "Locked",
                         tint = ZenithTheme.accentIndigo,
                         modifier = Modifier.size(28.dp)
@@ -549,11 +577,80 @@ private fun AppLockOverlay(
                         .fillMaxWidth()
                         .height(50.dp)
                 ) {
-                    Icon(Icons.Default.Fingerprint, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Rounded.Fingerprint, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Unlock Zenith", fontWeight = FontWeight.Bold, color = Color.White)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ZenithColdStartIntroOverlay() {
+    val logoScale = remember { Animatable(0.84f) }
+    val logoAlpha = remember { Animatable(0f) }
+
+    LaunchedEffect(Unit) {
+        logoAlpha.animateTo(1f, tween(240))
+        logoScale.animateTo(1.0f, spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow))
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF10052D),
+                        Color(0xFF170B45),
+                        Color(0xFF09051B)
+                    )
+                )
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.graphicsLayer {
+                scaleX = logoScale.value
+                scaleY = logoScale.value
+                alpha = logoAlpha.value
+            }
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .size(124.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFF7C3AED).copy(alpha = 0.42f),
+                                    Color(0xFFD946EF).copy(alpha = 0.16f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                )
+                ZenithLogo(size = 82.dp)
+            }
+            Spacer(modifier = Modifier.height(18.dp))
+            Text(
+                text = "ZENITH",
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 6.sp,
+                color = Color.White
+            )
+            Text(
+                text = "Personal & Family Finance",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 1.2.sp,
+                color = Color(0xFFD9D4FF).copy(alpha = 0.8f),
+                modifier = Modifier.padding(top = 4.dp)
+            )
         }
     }
 }
@@ -1072,6 +1169,7 @@ fun CashFlowMainApp(
                 familyAttribution = attr,
                 canModify = viewModel.canEditOrDeleteFamilyTransaction(chatTx),
                 familyMembers = if (financialContext.isFamilyModeActive) financialContext.activeMembers else emptyList(),
+                availableCategories = uiState.categories,
                 onUpdateWithPaidBy = { updated, paidById ->
                     viewModel.updateTransaction(updated, paidById)
                     selectedChatSharedTransaction = null
@@ -1130,7 +1228,8 @@ fun CashFlowMainApp(
                     { name, colorHex -> viewModel.addCategory(name, colorHex) }
                 } else {
                     null
-                }
+                },
+                defaultPaymentMethod = uiState.defaultPaymentMethod
             )
         }
 
@@ -1238,10 +1337,37 @@ fun CashFlowMainApp(
                     )
                 },
                 onBarcodeScanned = { barcode -> viewModel.openScannedBarcodeSheet(barcode) },
+                defaultPaymentMethod = uiState.defaultPaymentMethod,
                 onOpenManualAdd = {
                     viewModel.closeReceiptDialog()
                     showAddDialog = true
                 }
+            )
+        }
+
+        if (uiState.isScannedBarcodeSheetShowing) {
+            ScannedItemsTrackerSheet(
+                scannedItems = uiState.scannedItems,
+                allTransactions = uiState.allTransactions,
+                currencySymbol = uiState.currencySymbol,
+                preselectedBarcode = uiState.scannedBarcodeValue,
+                onAddScannedItem = { barcode, productName ->
+                    viewModel.addScannedItem(barcode, productName)
+                },
+                onDeleteScannedItem = { item ->
+                    viewModel.deleteScannedItem(item)
+                },
+                onLogQuickExpense = { title, amount, barcode ->
+                    viewModel.addTransaction(
+                        title = title,
+                        amount = amount,
+                        type = TransactionType.EXPENSE,
+                        category = "Shopping",
+                        paymentMethod = uiState.defaultPaymentMethod,
+                        note = "Barcode $barcode"
+                    )
+                },
+                onDismiss = { viewModel.closeScannedBarcodeSheet() }
             )
         }
 

@@ -447,11 +447,15 @@ class UpiNotificationListenerService : NotificationListenerService() {
         val notification = sbn.notification ?: return
         if (shouldIgnoreNotification(packageName, this.packageName, notification.flags)) return
 
-        val appLabel = runCatching {
-            val ai = packageManager.getApplicationInfo(packageName, 0)
-            packageManager.getApplicationLabel(ai).toString()
-        }.getOrNull()
-        NotificationAppPolicyStore.recordSeenApp(this, packageName, appLabel)
+        val appContext = applicationContext
+        serviceScope.launch {
+            val appLabel = runCatching {
+                val ai = packageManager.getApplicationInfo(packageName, 0)
+                packageManager.getApplicationLabel(ai).toString()
+            }.getOrNull()
+            NotificationAppPolicyStore.recordSeenApp(appContext, packageName, appLabel)
+        }
+        val appLabel: String? = null
 
         if (!isAutoDetectionEnabled(this)) return
 
@@ -554,6 +558,9 @@ class UpiNotificationListenerService : NotificationListenerService() {
         }
 
         val appContext = applicationContext
+        if (!isInstantAutoSaveEnabled(appContext)) {
+            PendingUpiDetectionStore.enqueue(appContext, initialPayment)
+        }
         serviceScope.launch {
             val needsAiEnrichment = initialPayment.detectedCategory == "Other" ||
                 initialPayment.payeeName == "Merchant" ||
@@ -573,6 +580,10 @@ class UpiNotificationListenerService : NotificationListenerService() {
                 )
             } else {
                 initialPayment
+            }
+
+            if (!isInstantAutoSaveEnabled(appContext) && payment != initialPayment) {
+                PendingUpiDetectionStore.enqueue(appContext, payment)
             }
 
             NotificationAppPolicyStore.recordDiagnostic(

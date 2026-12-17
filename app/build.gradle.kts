@@ -14,8 +14,8 @@ android {
     applicationId = "com.zenith.app"
     minSdk = 24
     targetSdk = 36
-    versionCode = 5
-    versionName = "2.3.0"
+    versionCode = 8
+    versionName = "2.5.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -46,9 +46,11 @@ android {
         storePassword = "android"
         keyAlias = "androiddebugkey"
         keyPassword = "android"
-      } else if (gradle.startParameter.taskNames.any { it.contains("bundleRelease", ignoreCase = true) }) {
+      } else if (gradle.startParameter.taskNames.any {
+          it.contains("bundleRelease", ignoreCase = true) || it.contains("assembleRelease", ignoreCase = true)
+        }) {
         throw org.gradle.api.GradleException(
-          "Missing release upload keystore ($keystorePath). Configure KEYSTORE_PATH/STORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD for Play Store bundleRelease, or pass -Pzenith.allowDebugReleaseSigning=true for local verification."
+          "Missing release upload keystore ($keystorePath). Configure KEYSTORE_PATH/STORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD, or pass -Pzenith.allowDebugReleaseSigning=true for local verification."
         )
       }
     }

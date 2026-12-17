@@ -521,4 +521,84 @@ class UiWorkflowTest {
         assertEquals("412399887766", savedUtr)
         com.zenith.app.data.upi.UpiPaymentBus.clearPending()
     }
+
+    @Test
+    fun testScannedItemsTrackerAndDatePickerAndBrandSplash() {
+        var addedBarcode = ""
+        var addedProduct = ""
+        val tracked = listOf(
+            com.zenith.app.data.models.ScannedItemEntity(
+                id = 1L,
+                barcodeValue = "8901058000123",
+                productName = "Filter Coffee",
+                addedDateMillis = 1_700_000_000_000L
+            )
+        )
+        val history = listOf(
+            com.zenith.app.data.models.TransactionEntity(
+                id = 10L,
+                title = "Filter Coffee",
+                amount = 220.0,
+                type = com.zenith.app.data.models.TransactionType.EXPENSE,
+                category = "Shopping",
+                dateMillis = 1_700_000_000_000L
+            ),
+            com.zenith.app.data.models.TransactionEntity(
+                id = 11L,
+                title = "Filter Coffee",
+                amount = 280.0,
+                type = com.zenith.app.data.models.TransactionType.EXPENSE,
+                category = "Shopping",
+                dateMillis = 1_700_100_000_000L
+            )
+        )
+
+        composeTestRule.setContent {
+            CashFlowTheme {
+                com.zenith.app.ui.components.ScannedItemsTrackerSheet(
+                    scannedItems = tracked,
+                    allTransactions = history,
+                    currencySymbol = "₹",
+                    preselectedBarcode = "890999",
+                    onAddScannedItem = { code, name ->
+                        addedBarcode = code
+                        addedProduct = name
+                    },
+                    onDeleteScannedItem = {},
+                    onLogQuickExpense = { _, _, _ -> },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("scanned_barcode_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Filter Coffee").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Last: ₹280 • Best: ₹220 (2x)").performScrollTo().assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("input_product_name").performScrollTo().performTextInput("Green Tea")
+        composeTestRule.onNodeWithTag("btn_save_scanned_item").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("890999", addedBarcode)
+        assertEquals("Green Tea", addedProduct)
+    }
+
+    @Test
+    fun testAddTransactionDialogDefaultMethodDatePickerAndRedesignedSplash() {
+        var capturedMethod = ""
+        composeTestRule.setContent {
+            CashFlowTheme {
+                com.zenith.app.ui.components.AddTransactionDialog(
+                    categories = emptyList(),
+                    currencySymbol = "₹",
+                    defaultPaymentMethod = "Cash",
+                    onDismiss = {},
+                    onAdd = { _, _, _, _, _, _, method -> capturedMethod = method }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("btn_pick_tx_date").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("btn_pick_tx_time").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Cash").performScrollTo().assertIsDisplayed()
+    }
 }

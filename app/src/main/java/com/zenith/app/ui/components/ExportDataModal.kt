@@ -26,7 +26,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.zenith.app.data.export.*
+import com.zenith.app.data.models.BudgetEntity
+import com.zenith.app.data.models.CategoryEntity
 import com.zenith.app.data.models.FinanceScope
+import com.zenith.app.data.models.SavingsGoalEntity
 import com.zenith.app.data.models.TransactionEntity
 import com.zenith.app.data.models.TransactionType
 import com.zenith.app.data.repository.FamilyTxAttribution
@@ -41,7 +44,10 @@ fun ExportDataModal(
     onDismiss: () -> Unit,
     isFamilyMode: Boolean = false,
     workspaceName: String = "Personal",
-    txAttributionByServerId: Map<String, FamilyTxAttribution> = emptyMap()
+    txAttributionByServerId: Map<String, FamilyTxAttribution> = emptyMap(),
+    categories: List<CategoryEntity> = emptyList(),
+    budgets: List<BudgetEntity> = emptyList(),
+    savingsGoals: List<SavingsGoalEntity> = emptyList()
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -295,24 +301,35 @@ fun ExportDataModal(
                                     includeBudgetSummary = incBudgetSummary
                                 )
 
-                                val scopedTransactions = ExportImportService.filterTransactions(transactions, options)
+                                val scopedTransactions = if (incTransactions) {
+                                    ExportImportService.filterTransactions(transactions, options)
+                                } else {
+                                    emptyList()
+                                }
+                                val exportTxInput = if (incTransactions) transactions else emptyList()
                                 val result = when (selectedFormat) {
                                     ExportFormat.PDF -> ExportImportService.exportPdf(
-                                        context, transactions, currencySymbol, options,
+                                        context, exportTxInput, currencySymbol, options,
                                         txAttributionByServerId = txAttributionByServerId,
                                         workspaceName = workspaceName
                                     )
                                     ExportFormat.CSV -> ExportImportService.exportCsv(
-                                        context, transactions, com.zenith.app.data.util.AmountFormatter.currencyCodeForSymbol(currencySymbol), options,
+                                        context, exportTxInput, com.zenith.app.data.util.AmountFormatter.currencyCodeForSymbol(currencySymbol), options,
                                         txAttributionByServerId = txAttributionByServerId,
                                         workspaceName = workspaceName
                                     )
                                     ExportFormat.EXCEL -> ExportImportService.exportExcel(
-                                        context, transactions, com.zenith.app.data.util.AmountFormatter.currencyCodeForSymbol(currencySymbol), options,
+                                        context, exportTxInput, com.zenith.app.data.util.AmountFormatter.currencyCodeForSymbol(currencySymbol), options,
                                         txAttributionByServerId = txAttributionByServerId,
                                         workspaceName = workspaceName
                                     )
-                                    ExportFormat.JSON -> ExportImportService.exportJsonBackup(context, scopedTransactions, emptyList(), emptyList(), emptyList())
+                                    ExportFormat.JSON -> ExportImportService.exportJsonBackup(
+                                        context,
+                                        scopedTransactions,
+                                        if (incCategories) categories else emptyList(),
+                                        budgets,
+                                        savingsGoals
+                                    )
                                 }
 
                                 exportResult = result

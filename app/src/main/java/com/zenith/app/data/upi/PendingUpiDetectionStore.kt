@@ -78,10 +78,12 @@ object PendingUpiDetectionStore {
             val current = _pendingDetections.value
             val normalizedUtr = utr?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
             val filtered = current.filterNot { item ->
-                val utrMatch = normalizedUtr != null &&
-                    item.upiTransactionId?.trim()?.lowercase() == normalizedUtr
-                val amountMatch = abs(item.amount - amount) < 0.01
-                utrMatch || amountMatch
+                val itemUtr = item.upiTransactionId?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+                if (normalizedUtr != null && itemUtr != null) {
+                    itemUtr == normalizedUtr
+                } else {
+                    abs(item.amount - amount) < 0.01
+                }
             }
             persistLocked(filtered)
         }

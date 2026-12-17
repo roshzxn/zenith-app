@@ -40,6 +40,7 @@ import java.util.*
 fun AddAutoPayReminderDialog(
     currencySymbol: String,
     initialReminder: AutoPayReminderEntity? = null,
+    defaultPaymentMethod: String = "UPI",
     onDismiss: () -> Unit,
     onSave: (
         title: String,
@@ -59,7 +60,9 @@ fun AddAutoPayReminderDialog(
     var title by remember { mutableStateOf(initialReminder?.title ?: "") }
     var amountText by remember { mutableStateOf(if (initialReminder != null && initialReminder.amount > 0) String.format(Locale.US, "%.2f", initialReminder.amount) else "") }
     var selectedCategory by remember { mutableStateOf(initialReminder?.category ?: "Bills & Utilities") }
-    var selectedPaymentMethod by remember { mutableStateOf(initialReminder?.paymentMethod ?: "UPI") }
+    var selectedPaymentMethod by remember(defaultPaymentMethod, initialReminder) {
+        mutableStateOf(initialReminder?.paymentMethod ?: defaultPaymentMethod.ifBlank { "UPI" })
+    }
     var selectedFrequency by remember { mutableStateOf(initialReminder?.frequency ?: "MONTHLY") }
     var isAutoDebit by remember { mutableStateOf(initialReminder?.isAutoDebit ?: true) }
     var reminderDaysBefore by remember { mutableIntStateOf(initialReminder?.reminderDaysBefore ?: 2) }

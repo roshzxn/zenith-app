@@ -3,6 +3,7 @@ package com.zenith.app.ui.components
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,10 +28,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zenith.app.R
 import com.zenith.app.ui.theme.*
 
 /**
@@ -266,9 +269,7 @@ fun ZenithLogo(
     modifier: Modifier = Modifier,
     size: Dp = 32.dp
 ) {
-    val primaryTint = ZenithTheme.accentPreset.swatchColor
-    val secondaryTint = ZenithTheme.accentCyan
-    val logoShape = RoundedCornerShape(size * 0.32f)
+    val logoShape = RoundedCornerShape(size * 0.30f)
     Box(
         modifier = modifier
             .size(size)
@@ -276,8 +277,9 @@ fun ZenithLogo(
             .background(
                 Brush.linearGradient(
                     colors = listOf(
-                        primaryTint,
-                        secondaryTint
+                        Color(0xFF10052D),
+                        Color(0xFF170B45),
+                        Color(0xFF09051B)
                     )
                 )
             )
@@ -285,19 +287,19 @@ fun ZenithLogo(
                 width = 1.dp,
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.65f),
-                        Color.White.copy(alpha = 0.18f)
+                        Color.White.copy(alpha = 0.68f),
+                        Color(0xFF7C3AED).copy(alpha = 0.55f),
+                        Color(0xFFD946EF).copy(alpha = 0.65f)
                     )
                 ),
                 shape = logoShape
             ),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = "Z",
-            color = Color.White,
-            fontWeight = FontWeight.Black,
-            fontSize = (size.value * 0.52f).sp
+        Image(
+            painter = painterResource(id = R.drawable.ic_zenith_inapp_mark),
+            contentDescription = "Zenith Logo",
+            modifier = Modifier.fillMaxSize(0.78f)
         )
     }
 }

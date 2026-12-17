@@ -59,14 +59,18 @@ class NotificationExpenseActionReceiver : BroadcastReceiver() {
             val transactionDao = db.transactionDao()
 
             // Prevent duplicate insertion if already logged by UTR or in-app UPI flow within 5 minutes
-            val existingByUtr = utr?.takeIf { it.isNotBlank() }?.let { transactionDao.getTransactionByUtr(it) }
+            val normalizedUtr = utr?.trim()?.takeIf { it.isNotBlank() }
+            val existingByUtr = normalizedUtr?.let { transactionDao.getTransactionByUtr(it) }
             val existingDup = transactionDao.findPotentialDuplicates(
                 amount = amount,
                 type = txnType,
                 scope = FinanceScope.PERSONAL,
                 startMillis = dateMillis - 300_000L,
                 endMillis = dateMillis + 300_000L
-            ).firstOrNull()
+            ).firstOrNull { candidate ->
+                val candidateUtr = candidate.upiTransactionId?.trim()?.takeIf { it.isNotBlank() }
+                normalizedUtr == null || candidateUtr == null || candidateUtr.equals(normalizedUtr, ignoreCase = true)
+            }
 
             if (existingByUtr != null || existingDup != null || !UpiPaymentBus.tryClaimRecording(amount, utr)) {
                 UpiPaymentBus.markRecorded(amount, utr)

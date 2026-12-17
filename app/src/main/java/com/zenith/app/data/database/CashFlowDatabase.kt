@@ -13,12 +13,33 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 
+private fun hasColumn(db: SupportSQLiteDatabase, tableName: String, columnName: String): Boolean {
+    return db.query("PRAGMA table_info(`$tableName`)").use { cursor ->
+        val nameIdx = cursor.getColumnIndex("name")
+        if (nameIdx < 0) return false
+        while (cursor.moveToNext()) {
+            if (cursor.getString(nameIdx).equals(columnName, ignoreCase = true)) {
+                return true
+            }
+        }
+        false
+    }
+}
+
+private fun addColumnIfMissing(db: SupportSQLiteDatabase, tableName: String, columnName: String, sql: String) {
+    if (!hasColumn(db, tableName, columnName)) {
+        db.execSQL(sql)
+    }
+}
+
 val MIGRATION_19_20 = object : Migration(19, 20) {
     override fun migrate(db: SupportSQLiteDatabase) {
-        try {
-            db.execSQL("ALTER TABLE `family_budgets` ADD COLUMN `customPeriodName` TEXT NOT NULL DEFAULT ''")
-        } catch (_: Exception) {
-        }
+        addColumnIfMissing(
+            db,
+            "family_budgets",
+            "customPeriodName",
+            "ALTER TABLE `family_budgets` ADD COLUMN `customPeriodName` TEXT NOT NULL DEFAULT ''"
+        )
         db.execSQL("DROP TABLE IF EXISTS `ledger_transactions`")
         db.execSQL("DROP TABLE IF EXISTS `family_vaults`")
         db.execSQL("DROP TABLE IF EXISTS `family_vault_members`")
@@ -41,18 +62,10 @@ val MIGRATION_18_19 = object : Migration(18, 19) {
 
 val MIGRATION_17_18 = object : Migration(17, 18) {
     override fun migrate(db: SupportSQLiteDatabase) {
-        val alterations = listOf(
-            "ALTER TABLE `families` ADD COLUMN `familyLabel` TEXT NOT NULL DEFAULT ''",
-            "ALTER TABLE `family_members` ADD COLUMN `memberLabel` TEXT NOT NULL DEFAULT ''",
-            "ALTER TABLE `family_transactions` ADD COLUMN `customLabel` TEXT NOT NULL DEFAULT ''",
-            "ALTER TABLE `transactions` ADD COLUMN `customLabel` TEXT NOT NULL DEFAULT ''"
-        )
-        for (sql in alterations) {
-            try {
-                db.execSQL(sql)
-            } catch (_: Exception) {
-            }
-        }
+        addColumnIfMissing(db, "families", "familyLabel", "ALTER TABLE `families` ADD COLUMN `familyLabel` TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, "family_members", "memberLabel", "ALTER TABLE `family_members` ADD COLUMN `memberLabel` TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, "family_transactions", "customLabel", "ALTER TABLE `family_transactions` ADD COLUMN `customLabel` TEXT NOT NULL DEFAULT ''")
+        addColumnIfMissing(db, "transactions", "customLabel", "ALTER TABLE `transactions` ADD COLUMN `customLabel` TEXT NOT NULL DEFAULT ''")
     }
 }
 
@@ -211,88 +224,64 @@ val MIGRATION_15_16 = object : Migration(15, 16) {
             "families"
         )
         for (table in obsoleteTables) {
-            try {
-                db.execSQL("DROP TABLE IF EXISTS `$table`")
-            } catch (_: Exception) {
-            }
+            db.execSQL("DROP TABLE IF EXISTS `$table`")
         }
-        try {
-            db.execSQL(
-                "DELETE FROM `categories` WHERE `id` NOT IN (SELECT MIN(`id`) FROM `categories` GROUP BY LOWER(TRIM(`name`)))"
-            )
-            db.execSQL(
-                "CREATE UNIQUE INDEX IF NOT EXISTS `index_categories_name` ON `categories` (`name`)"
-            )
-        } catch (_: Exception) {
-        }
+        db.execSQL(
+            "DELETE FROM `categories` WHERE `id` NOT IN (SELECT MIN(`id`) FROM `categories` GROUP BY LOWER(TRIM(`name`)))"
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_categories_name` ON `categories` (`name`)"
+        )
     }
 }
 
 val MIGRATION_14_15 = object : Migration(14, 15) {
     override fun migrate(db: SupportSQLiteDatabase) {
-        try {
-            db.execSQL("ALTER TABLE `ledger_transactions` ADD COLUMN `reactions` TEXT NOT NULL DEFAULT '{}'")
-        } catch (e: Exception) {
-            // Ignore if column already exists
+        if (hasColumn(db, "ledger_transactions", "id")) {
+            addColumnIfMissing(db, "ledger_transactions", "reactions", "ALTER TABLE `ledger_transactions` ADD COLUMN `reactions` TEXT NOT NULL DEFAULT '{}'")
+            addColumnIfMissing(db, "ledger_transactions", "receiptUrl", "ALTER TABLE `ledger_transactions` ADD COLUMN `receiptUrl` TEXT")
         }
-        try {
-            db.execSQL("ALTER TABLE `ledger_transactions` ADD COLUMN `receiptUrl` TEXT")
-        } catch (e: Exception) {
-            // Ignore if column already exists
+        if (hasColumn(db, "family_vaults", "id")) {
+            addColumnIfMissing(db, "family_vaults", "monthlyBudgetLimit", "ALTER TABLE `family_vaults` ADD COLUMN `monthlyBudgetLimit` REAL NOT NULL DEFAULT 50000.0")
         }
-        try {
-            db.execSQL("ALTER TABLE `family_vaults` ADD COLUMN `monthlyBudgetLimit` REAL NOT NULL DEFAULT 50000.0")
-        } catch (e: Exception) {
-            // Ignore if column already exists
-        }
-        try {
-            db.execSQL("ALTER TABLE `family_vault_members` ADD COLUMN `avatarColor` TEXT NOT NULL DEFAULT '#10B981'")
-        } catch (e: Exception) {
-            // Ignore if column already exists
-        }
-        try {
-            db.execSQL("ALTER TABLE `family_vault_members` ADD COLUMN `status` TEXT NOT NULL DEFAULT 'ACTIVE'")
-        } catch (e: Exception) {
-            // Ignore if column already exists
+        if (hasColumn(db, "family_vault_members", "id")) {
+            addColumnIfMissing(db, "family_vault_members", "avatarColor", "ALTER TABLE `family_vault_members` ADD COLUMN `avatarColor` TEXT NOT NULL DEFAULT '#10B981'")
+            addColumnIfMissing(db, "family_vault_members", "status", "ALTER TABLE `family_vault_members` ADD COLUMN `status` TEXT NOT NULL DEFAULT 'ACTIVE'")
         }
     }
 }
 
 val MIGRATION_13_14 = object : Migration(13, 14) {
     override fun migrate(db: SupportSQLiteDatabase) {
-        try {
-            db.execSQL(
-                """
-                CREATE TABLE IF NOT EXISTS `auto_pay_reminders` (
-                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                    `title` TEXT NOT NULL,
-                    `amount` REAL NOT NULL,
-                    `category` TEXT NOT NULL,
-                    `paymentMethod` TEXT NOT NULL,
-                    `frequency` TEXT NOT NULL,
-                    `dueDayOfMonth` INTEGER NOT NULL,
-                    `nextDueDateMillis` INTEGER NOT NULL,
-                    `isAutoDebit` INTEGER NOT NULL,
-                    `reminderDaysBefore` INTEGER NOT NULL,
-                    `financeScope` TEXT NOT NULL,
-                    `familyId` TEXT,
-                    `isPaused` INTEGER NOT NULL,
-                    `lastPaidDateMillis` INTEGER,
-                    `notes` TEXT NOT NULL,
-                    `serverId` TEXT,
-                    `syncStatus` TEXT NOT NULL,
-                    `updatedAt` INTEGER NOT NULL,
-                    `isDeleted` INTEGER NOT NULL
-                )
-                """.trimIndent()
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `auto_pay_reminders` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `title` TEXT NOT NULL,
+                `amount` REAL NOT NULL,
+                `category` TEXT NOT NULL,
+                `paymentMethod` TEXT NOT NULL,
+                `frequency` TEXT NOT NULL,
+                `dueDayOfMonth` INTEGER NOT NULL,
+                `nextDueDateMillis` INTEGER NOT NULL,
+                `isAutoDebit` INTEGER NOT NULL,
+                `reminderDaysBefore` INTEGER NOT NULL,
+                `financeScope` TEXT NOT NULL,
+                `familyId` TEXT,
+                `isPaused` INTEGER NOT NULL,
+                `lastPaidDateMillis` INTEGER,
+                `notes` TEXT NOT NULL,
+                `serverId` TEXT,
+                `syncStatus` TEXT NOT NULL,
+                `updatedAt` INTEGER NOT NULL,
+                `isDeleted` INTEGER NOT NULL
             )
-            db.execSQL("CREATE INDEX IF NOT EXISTS `index_auto_pay_reminders_nextDueDateMillis_isDeleted` ON `auto_pay_reminders` (`nextDueDateMillis`, `isDeleted`)")
-            db.execSQL("CREATE INDEX IF NOT EXISTS `index_auto_pay_reminders_financeScope_isDeleted` ON `auto_pay_reminders` (`financeScope`, `isDeleted`)")
-            db.execSQL("CREATE INDEX IF NOT EXISTS `index_auto_pay_reminders_familyId_isDeleted` ON `auto_pay_reminders` (`familyId`, `isDeleted`)")
-            db.execSQL("CREATE INDEX IF NOT EXISTS `index_auto_pay_reminders_syncStatus` ON `auto_pay_reminders` (`syncStatus`)")
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_auto_pay_reminders_nextDueDateMillis_isDeleted` ON `auto_pay_reminders` (`nextDueDateMillis`, `isDeleted`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_auto_pay_reminders_financeScope_isDeleted` ON `auto_pay_reminders` (`financeScope`, `isDeleted`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_auto_pay_reminders_familyId_isDeleted` ON `auto_pay_reminders` (`familyId`, `isDeleted`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_auto_pay_reminders_syncStatus` ON `auto_pay_reminders` (`syncStatus`)")
     }
 }
 

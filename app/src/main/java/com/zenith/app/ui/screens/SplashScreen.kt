@@ -12,16 +12,20 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.*
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -29,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenith.app.ui.components.GlassCard
+import com.zenith.app.ui.components.LiquidGlassIconBadge
 import com.zenith.app.ui.components.ZenithLogo
 import com.zenith.app.ui.theme.*
 
@@ -50,39 +55,39 @@ fun SplashScreen(
     val features = remember {
         listOf(
             SplashFeature(
-                icon = Icons.Default.AccountBalanceWallet,
+                icon = Icons.Rounded.AccountBalanceWallet,
                 title = "Next-Gen Wealth Ledger",
                 description = "Track income, expenses, and savings in real time across multiple currencies with comprehensive analytics.",
                 badge = "PERSONAL WEALTH",
-                accentColor = Color(0xFF6366F1) // Electric Indigo
+                accentColor = Color(0xFF7C3AED)
             ),
             SplashFeature(
-                icon = Icons.AutoMirrored.Filled.ReceiptLong,
+                icon = Icons.AutoMirrored.Rounded.ReceiptLong,
                 title = "Smart Receipt AI & OCR",
                 description = "Scan store, dining, or grocery bills with camera OCR to automatically extract full itemized lists, taxes, and discounts.",
                 badge = "ITEMIZED RECOGNITION",
-                accentColor = Color(0xFF06B6D4) // Cyan
+                accentColor = Color(0xFF06B6D4)
             ),
             SplashFeature(
-                icon = Icons.Default.QrCodeScanner,
+                icon = Icons.Rounded.QrCodeScanner,
                 title = "Auto-Track & Quick Budgets",
                 description = "Auto-capture UPI & bank payment alerts on-device, stay on top of bills, and manage spending limits.",
                 badge = "SMART AUTOMATION",
-                accentColor = Color(0xFF10B981) // Emerald
+                accentColor = Color(0xFF10B981)
             ),
             SplashFeature(
-                icon = Icons.Default.Mic,
+                icon = Icons.Rounded.Mic,
                 title = "Voice Expense Assistant",
-                description = "Speak your expenses naturally in English or regional languages. Zenith AI extracts the title, category, and amount.",
-                badge = "MULTILINGUAL AI",
-                accentColor = Color(0xFFF59E0B) // Amber
+                description = "Speak your expenses naturally in English or Tanglish. Zenith AI extracts the title, category, and amount.",
+                badge = "SMART VOICE AI",
+                accentColor = Color(0xFFF59E0B)
             ),
             SplashFeature(
-                icon = Icons.Default.Group,
+                icon = Icons.Rounded.Group,
                 title = "Shared Family Ledger & QR",
                 description = "Switch between Personal and Family ledgers, share expenses in live chat, and invite members with instant QR codes.",
                 badge = "FAMILY TRACKER",
-                accentColor = Color(0xFF9333EA) // RoshZen Violet
+                accentColor = Color(0xFFD946EF)
             )
         )
     }
@@ -120,48 +125,58 @@ fun SplashScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.padding(top = 10.dp)
             ) {
-                // Animated Glowing Logo
+                // Animated Glowing Logo (GPU graphicsLayer transform)
                 Box(
                     modifier = Modifier
-                        .size(80.dp)
-                        .scale(glowScale),
+                        .size(96.dp)
+                        .graphicsLayer {
+                            scaleX = glowScale
+                            scaleY = glowScale
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(76.dp)
+                            .size(94.dp)
                             .clip(CircleShape)
                             .background(
                                 Brush.radialGradient(
                                     colors = listOf(
-                                        Color(0xFF6366F1).copy(alpha = 0.35f),
-                                        Color(0xFF06B6D4).copy(alpha = 0.15f),
+                                        Color(0xFF7C3AED).copy(alpha = 0.40f),
+                                        Color(0xFFD946EF).copy(alpha = 0.18f),
                                         Color.Transparent
                                     )
                                 )
                             )
                     )
-                    ZenithLogo(size = 56.dp)
+                    ZenithLogo(size = 66.dp)
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
                     text = "ZENITH",
                     fontSize = 32.sp,
                     fontWeight = FontWeight.Black,
                     color = ZenithTheme.textPrimary,
-                    letterSpacing = 4.sp
+                    letterSpacing = 5.sp
                 )
 
-                Text(
-                    text = "Intelligent Personal Finance",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = ZenithTheme.textSecondary,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFF7C3AED).copy(alpha = 0.14f),
+                    border = BorderStroke(0.75.dp, Color(0xFFA78BFA).copy(alpha = 0.35f)),
+                    modifier = Modifier.padding(top = 6.dp)
+                ) {
+                    Text(
+                        text = "Intelligent Personal & Family Wealth",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ZenithTheme.textSecondary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    )
+                }
             }
 
             // --- CENTER FEATURES CAROUSEL ---
@@ -208,21 +223,12 @@ fun SplashScreen(
 
                             Spacer(modifier = Modifier.height(12.dp))
 
-                            Box(
-                                modifier = Modifier
-                                    .size(46.dp)
-                                    .clip(CircleShape)
-                                    .background(feature.accentColor.copy(alpha = 0.18f))
-                                    .border(1.dp, feature.accentColor.copy(alpha = 0.4f), CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = feature.icon,
-                                    contentDescription = null,
-                                    tint = feature.accentColor,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
+                            LiquidGlassIconBadge(
+                                icon = feature.icon,
+                                tint = feature.accentColor,
+                                size = 48.dp,
+                                iconSize = 24.dp
+                            )
 
                             Spacer(modifier = Modifier.height(10.dp))
 
@@ -297,7 +303,7 @@ fun SplashScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(18.dp)

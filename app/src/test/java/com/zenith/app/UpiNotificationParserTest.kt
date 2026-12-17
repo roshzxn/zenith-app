@@ -245,5 +245,14 @@ class UpiNotificationParserTest {
         assertNotNull(nonRefundableDebit)
         assertTrue(nonRefundableDebit!!.isDebit)
         assertEquals("MakeMyTrip", nonRefundableDebit.payeeName)
+
+        val debitWithReceivedDisclaimer = UpiNotificationParser.parse(
+            packageName = "com.snapwork.hdfc",
+            title = "HDFC Bank Alert",
+            text = "Rs.500.00 debited via UPI to Swiggy. Alert received on registered mobile."
+        )
+        assertNotNull(debitWithReceivedDisclaimer)
+        assertTrue(debitWithReceivedDisclaimer!!.isDebit)
+        assertEquals(500.0, debitWithReceivedDisclaimer.amount, 0.01)
     }
 }

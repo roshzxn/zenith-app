@@ -296,4 +296,23 @@ class VoiceAiParsingTest {
         // Average execution time should be under 2 milliseconds for instantaneous UI rendering
         assertTrue("Pre-parse took $avgPerParseMs ms on avg, expected < 2.0ms", avgPerParseMs < 2.0)
     }
+
+    @Test
+    fun testVoiceExpense_TaggedAmountWinsOverQuantityAndStripsTamilScript() {
+        val quantityFirst = GeminiAiService.fallbackParseVoiceCommand("Bought 2 pizzas for 500 rs")
+        assertEquals(500.0, quantityFirst.amount, 0.01)
+        assertEquals("Pizza", quantityFirst.title)
+        assertEquals("Food & Dining", quantityFirst.category)
+
+        // Ensure Tamil Unicode numerals (\u0BE8\u0BEB\u0BE6 = 250) normalize to ASCII digits and Tamil glyphs are stripped
+        val sampleWithTamil = "Coffee \u0B95\u0BBE\u0BAA\u0BBF \u0BE8\u0BEB\u0BE6 rs GPay"
+        val sanitized = GeminiAiService.sanitizeToEnglishText(sampleWithTamil, "Voice Entry")
+        assertEquals("Coffee 250 rs GPay", sanitized)
+        assertTrue(sanitized.none { it.code in 0x0B80..0x0BFF })
+
+        val parsedSanitized = GeminiAiService.fallbackParseVoiceCommand(sampleWithTamil)
+        assertEquals(250.0, parsedSanitized.amount, 0.01)
+        assertEquals("Coffee", parsedSanitized.title)
+        assertTrue(parsedSanitized.note.none { it.code in 0x0B80..0x0BFF })
+    }
 }

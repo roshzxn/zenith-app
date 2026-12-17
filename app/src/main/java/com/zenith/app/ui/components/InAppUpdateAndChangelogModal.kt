@@ -107,7 +107,11 @@ fun InAppUpdateAndChangelogModal(
                                 .height(48.dp)
                         ) {
                             Text(
-                                text = "Downloading ${(state.downloadProgress * 100).toInt()}%...",
+                                text = if (state.totalBytes > 0L) {
+                                    "Downloading ${(state.downloadProgress * 100).toInt()}%..."
+                                } else {
+                                    "Downloading update..."
+                                },
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -386,7 +390,7 @@ fun InAppUpdateAndChangelogModal(
             state.upgradeLog.forEach { entry ->
                 UpgradeLogVersionCard(
                     entry = entry,
-                    isInstalled = normalizeTag(entry.tagName) == normalizeTag(state.currentVersion),
+                    isInstalled = AppUpdateService.areSameVersion(entry.tagName, state.currentVersion),
                     isNewer = AppUpdateService.isNewerVersion(entry.tagName, state.currentVersion)
                 )
             }
@@ -484,8 +488,6 @@ private fun UpgradeLogVersionCard(
     }
 }
 
-private fun normalizeTag(raw: String): String =
-    raw.trim().removePrefix("v").removePrefix("V").substringBefore('-').lowercase(Locale.US)
 
 private fun formatMegabytes(bytes: Long): String {
     val mb = bytes / (1024.0 * 1024.0)

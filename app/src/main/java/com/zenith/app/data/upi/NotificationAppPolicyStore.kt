@@ -231,12 +231,11 @@ object NotificationAppPolicyStore {
         if (pkg in MESSENGER_PACKAGES) {
             if (messengerFilterMode == MessengerFilterMode.OFF) return false
             if (disabledPackages.contains(pkg)) return false
-            // Messenger requires explicit user enablement or non-OFF mode
             val curated = curatedByPackage[pkg]
             return if (prefs == null) {
                 curated?.defaultEnabled == true
             } else {
-                enabledCustomPackages.contains(pkg) || messengerFilterMode != MessengerFilterMode.OFF
+                (curated?.defaultEnabled == true) || enabledCustomPackages.contains(pkg)
             }
         }
 

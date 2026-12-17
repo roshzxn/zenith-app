@@ -30,7 +30,12 @@ class SyncEngine(
     private val autoPayReminderDao: AutoPayReminderDao? = null
 ) {
     private val tag = "SyncEngine"
-    private val syncMutex = kotlinx.coroutines.sync.Mutex()
+    private val syncMutex: kotlinx.coroutines.sync.Mutex
+        get() = processSyncMutex
+
+    companion object {
+        private val processSyncMutex = kotlinx.coroutines.sync.Mutex()
+    }
 
     fun isValidUuid(id: String?): Boolean {
         if (id.isNullOrBlank()) return false
@@ -224,6 +229,7 @@ class SyncEngine(
                 .select {
                     filter {
                         eq("user_id", userId)
+                        eq("finance_scope", "PERSONAL")
                     }
                 }
                 .decodeList<TransactionDto>()

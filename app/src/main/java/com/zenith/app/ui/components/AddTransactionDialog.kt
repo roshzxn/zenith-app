@@ -21,6 +21,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -95,7 +97,8 @@ fun AddTransactionDialog(
         paidByUserId: String?,
         customLabel: String
     ) -> Unit)? = null,
-    onAddCustomCategory: ((name: String, colorHex: String) -> Unit)? = null
+    onAddCustomCategory: ((name: String, colorHex: String) -> Unit)? = null,
+    defaultPaymentMethod: String = "UPI"
 ) {
     var title by remember { mutableStateOf("") }
     var amountText by remember { mutableStateOf("") }
@@ -106,12 +109,15 @@ fun AddTransactionDialog(
 
     var selectedType by remember { mutableStateOf(TransactionType.EXPENSE) }
     var selectedCategory by remember { mutableStateOf("Food & Dining") }
+    var selectedDateMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var hasManuallySelectedCategory by remember { mutableStateOf(false) }
     var autoDetectedSource by remember { mutableStateOf<CategoryPredictionSource?>(null) }
     var alternateSuggestion by remember { mutableStateOf<String?>(null) }
     var isAiRefiningCategory by remember { mutableStateOf(false) }
 
-    var selectedPaymentMethod by remember { mutableStateOf("UPI") }
+    var selectedPaymentMethod by remember(defaultPaymentMethod) {
+        mutableStateOf(defaultPaymentMethod.ifBlank { "UPI" })
+    }
     var selectedPaidByUserId by remember(currentUserId) {
         mutableStateOf(
             familyMembers.firstOrNull { it.userId == currentUserId }?.userId
@@ -128,7 +134,9 @@ fun AddTransactionDialog(
     var showCategoryPickerSheet by remember { mutableStateOf(false) }
     var isSubmitting by remember { mutableStateOf(false) }
 
-    val todayFormatted = remember { SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date()) }
+    val selectedDateFormatted = remember(selectedDateMillis) {
+        SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US).format(Date(selectedDateMillis))
+    }
     val haptic = LocalHapticFeedback.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -297,7 +305,7 @@ fun AddTransactionDialog(
                             color = ZenithTheme.textPrimary
                         )
                         Text(
-                            text = if (isFamilyMode) "$todayFormatted • Family Ledger" else todayFormatted,
+                            text = if (isFamilyMode) "$selectedDateFormatted • Family Ledger" else selectedDateFormatted,
                             fontSize = 11.5.sp,
                             color = if (isFamilyMode) ZenithTheme.accentCyan else ZenithTheme.textSecondary
                         )
@@ -346,7 +354,7 @@ fun AddTransactionDialog(
                                     parsedAmount,
                                     selectedType,
                                     selectedCategory,
-                                    System.currentTimeMillis(),
+                                    selectedDateMillis,
                                     note.trim(),
                                     selectedPaymentMethod,
                                     if (isFamilyMode) selectedPaidByUserId else null,
@@ -359,7 +367,7 @@ fun AddTransactionDialog(
                                     parsedAmount,
                                     selectedType,
                                     selectedCategory,
-                                    System.currentTimeMillis(),
+                                    selectedDateMillis,
                                     note.trim(),
                                     selectedPaymentMethod,
                                     if (isFamilyMode) selectedPaidByUserId else null
@@ -371,7 +379,7 @@ fun AddTransactionDialog(
                                     parsedAmount,
                                     selectedType,
                                     selectedCategory,
-                                    System.currentTimeMillis(),
+                                    selectedDateMillis,
                                     note.trim(),
                                     selectedPaymentMethod
                                 )
@@ -783,6 +791,14 @@ fun AddTransactionDialog(
 
         Spacer(modifier = Modifier.height(14.dp))
 
+        // 4b. Date & Time Selector
+        ZenithDateTimePickerRow(
+            dateMillis = selectedDateMillis,
+            onDateMillisChange = { selectedDateMillis = it }
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+
         // 5. Payment Method Dropdown
         PaymentMethodDropdown(
             selectedMethod = selectedPaymentMethod,
@@ -1098,5 +1114,183 @@ fun AddTransactionDialog(
                 Spacer(modifier = Modifier.height(24.dp))
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ZenithDateTimePickerRow(
+    dateMillis: Long,
+    onDateMillisChange: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
+
+    val dateLabel = remember(dateMillis) {
+        SimpleDateFormat("dd MMM yyyy", Locale.US).format(Date(dateMillis))
+    }
+    val timeLabel = remember(dateMillis) {
+        SimpleDateFormat("hh:mm a", Locale.US).format(Date(dateMillis))
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = "Date & Time",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = ZenithTheme.textSecondary,
+            modifier = Modifier.padding(bottom = 6.dp, start = 2.dp)
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = ZenithTheme.cardVariantSurface,
+                border = BorderStroke(1.dp, ZenithTheme.borderColor),
+                modifier = Modifier
+                    .weight(1.35f)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { showDatePicker = true }
+                    .testTag("btn_pick_tx_date")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CalendarMonth,
+                        contentDescription = null,
+                        tint = ZenithTheme.accentIndigo,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = dateLabel,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ZenithTheme.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = ZenithTheme.cardVariantSurface,
+                border = BorderStroke(1.dp, ZenithTheme.borderColor),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { showTimePicker = true }
+                    .testTag("btn_pick_tx_time")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Schedule,
+                        contentDescription = null,
+                        tint = ZenithTheme.accentCyan,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = timeLabel,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ZenithTheme.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+
+    if (showDatePicker) {
+        val currentCal = remember(dateMillis) { Calendar.getInstance().apply { timeInMillis = dateMillis } }
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = dateMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val pickedUtc = datePickerState.selectedDateMillis
+                        if (pickedUtc != null) {
+                            val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                                timeInMillis = pickedUtc
+                            }
+                            val merged = Calendar.getInstance().apply {
+                                set(Calendar.YEAR, utcCal.get(Calendar.YEAR))
+                                set(Calendar.MONTH, utcCal.get(Calendar.MONTH))
+                                set(Calendar.DAY_OF_MONTH, utcCal.get(Calendar.DAY_OF_MONTH))
+                                set(Calendar.HOUR_OF_DAY, currentCal.get(Calendar.HOUR_OF_DAY))
+                                set(Calendar.MINUTE, currentCal.get(Calendar.MINUTE))
+                                set(Calendar.SECOND, 0)
+                                set(Calendar.MILLISECOND, 0)
+                            }
+                            onDateMillisChange(merged.timeInMillis)
+                        }
+                        showDatePicker = false
+                    }
+                ) {
+                    Text("Set Date", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text("Cancel")
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
+    if (showTimePicker) {
+        val currentCal = remember(dateMillis) { Calendar.getInstance().apply { timeInMillis = dateMillis } }
+        val timePickerState = rememberTimePickerState(
+            initialHour = currentCal.get(Calendar.HOUR_OF_DAY),
+            initialMinute = currentCal.get(Calendar.MINUTE),
+            is24Hour = false
+        )
+        AlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            title = { Text("Select Time", fontWeight = FontWeight.Bold) },
+            text = {
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TimePicker(state = timePickerState)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val merged = Calendar.getInstance().apply {
+                            timeInMillis = dateMillis
+                            set(Calendar.HOUR_OF_DAY, timePickerState.hour)
+                            set(Calendar.MINUTE, timePickerState.minute)
+                            set(Calendar.SECOND, 0)
+                            set(Calendar.MILLISECOND, 0)
+                        }
+                        onDateMillisChange(merged.timeInMillis)
+                        showTimePicker = false
+                    }
+                ) {
+                    Text("Set Time", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimePicker = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
