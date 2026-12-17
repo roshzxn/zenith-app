@@ -33,12 +33,12 @@ import com.zenith.app.ui.theme.ZenithTheme
 import com.zenith.app.ui.viewmodel.CashFlowUiState
 import java.util.*
 
-enum class AnalyticsTimeRange(val label: String) {
-    THIS_MONTH("This Month"),
-    THIS_YEAR("This Year"),
-    LAST_7_DAYS("7 Days"),
-    LAST_30_DAYS("30 Days"),
-    ALL_TIME("All Time")
+enum class AnalyticsTimeRange(val label: String, val shortLabel: String) {
+    LAST_7_DAYS("7 Days", "7D"),
+    LAST_30_DAYS("30 Days", "30D"),
+    THIS_MONTH("This Month", "Month"),
+    THIS_YEAR("This Year", "Year"),
+    ALL_TIME("All Time", "All")
 }
 
 @Composable
@@ -189,10 +189,10 @@ fun AnalyticsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(ZenithTheme.cardVariantSurface)
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 AnalyticsTimeRange.entries.forEach { range ->
                     val isSelected = selectedTimeRange == range
@@ -200,17 +200,19 @@ fun AnalyticsScreen(
                         modifier = Modifier
                             .weight(1f)
                             .height(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(11.dp))
                             .background(if (isSelected) ZenithTheme.solidGreen else Color.Transparent)
-                            .clickable { selectedTimeRange = range },
+                            .clickable { selectedTimeRange = range }
+                            .padding(horizontal = 2.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = range.label,
-                            fontSize = 11.sp,
+                            fontSize = 10.5.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                             color = if (isSelected) Color.White else ZenithTheme.textSecondary,
                             maxLines = 1,
+                            softWrap = false,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -346,8 +348,20 @@ fun AnalyticsScreen(
                         backgroundColor = ZenithTheme.cardSurface,
                         contentPadding = PaddingValues(14.dp)
                     ) {
-                        Text("Net Cash Flow", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = ZenithTheme.textSecondary)
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(ZenithTheme.accentIndigo.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.AccountBalanceWallet, contentDescription = null, tint = ZenithTheme.accentIndigo, modifier = Modifier.size(14.dp))
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Net Cash Flow", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = ZenithTheme.textSecondary, maxLines = 1)
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = formatMoneyOrMask(kotlin.math.abs(netSavings), if (netSavings >= 0) "+" else "-"),
                             fontSize = 16.sp,
@@ -366,8 +380,20 @@ fun AnalyticsScreen(
                         backgroundColor = ZenithTheme.cardSurface,
                         contentPadding = PaddingValues(14.dp)
                     ) {
-                        Text("Savings Rate", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = ZenithTheme.textSecondary)
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(ZenithTheme.accentAmber.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Savings, contentDescription = null, tint = ZenithTheme.accentAmber, modifier = Modifier.size(14.dp))
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Savings Rate", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = ZenithTheme.textSecondary, maxLines = 1)
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "$savingsRate%",
                             fontSize = 16.sp,
@@ -425,13 +451,13 @@ fun AnalyticsScreen(
                     Spacer(modifier = Modifier.height(20.dp))
 
                     val maxVal = maxOf(rangeIncome, rangeExpense, 1.0)
-                    val incomeRatio = (rangeIncome / maxVal).toFloat().coerceIn(0.1f, 1.0f)
-                    val expenseRatio = (rangeExpense / maxVal).toFloat().coerceIn(0.1f, 1.0f)
+                    val incomeRatio = if (rangeIncome <= 0.0) 0f else (rangeIncome / maxVal).toFloat().coerceIn(0.08f, 1.0f)
+                    val expenseRatio = if (rangeExpense <= 0.0) 0f else (rangeExpense / maxVal).toFloat().coerceIn(0.08f, 1.0f)
 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(180.dp),
+                            .height(172.dp),
                         verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
@@ -458,17 +484,27 @@ fun AnalyticsScreen(
                                     .fillMaxWidth(),
                                 contentAlignment = Alignment.BottomCenter
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(52.dp)
-                                        .fillMaxHeight(incomeRatio)
-                                        .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
-                                        .background(
-                                            Brush.verticalGradient(
-                                                listOf(ZenithTheme.accentGreen, Color(0xFF059669))
+                                if (rangeIncome <= 0.0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(56.dp)
+                                            .height(3.dp)
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(ZenithTheme.accentGreen.copy(alpha = 0.35f))
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(56.dp)
+                                            .fillMaxHeight(incomeRatio)
+                                            .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 3.dp, bottomEnd = 3.dp))
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    listOf(ZenithTheme.accentGreen, Color(0xFF059669))
+                                                )
                                             )
-                                        )
-                                )
+                                    )
+                                }
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
@@ -503,17 +539,27 @@ fun AnalyticsScreen(
                                     .fillMaxWidth(),
                                 contentAlignment = Alignment.BottomCenter
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(52.dp)
-                                        .fillMaxHeight(expenseRatio)
-                                        .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
-                                        .background(
-                                            Brush.verticalGradient(
-                                                listOf(ZenithTheme.accentRed, Color(0xFFB91C1C))
+                                if (rangeExpense <= 0.0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(56.dp)
+                                            .height(3.dp)
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(ZenithTheme.accentRed.copy(alpha = 0.35f))
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(56.dp)
+                                            .fillMaxHeight(expenseRatio)
+                                            .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 3.dp, bottomEnd = 3.dp))
+                                            .background(
+                                                Brush.verticalGradient(
+                                                    listOf(ZenithTheme.accentRed, Color(0xFFB91C1C))
+                                                )
                                             )
-                                        )
-                                )
+                                    )
+                                }
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
@@ -595,15 +641,17 @@ fun AnalyticsScreen(
                             ) {
                                 Canvas(modifier = Modifier.size(130.dp)) {
                                     var startAngle = -90f
+                                    val gapDeg = if (chartEntries.size > 1) 3.5f else 0f
                                     chartEntries.forEachIndexed { idx, (_, value) ->
                                         val sweep = ((value / totalCatExpense) * 360f).toFloat().coerceIn(0f, 360f)
+                                        val drawSweep = (sweep - gapDeg).coerceAtLeast(1f)
                                         val color = palette[idx % palette.size]
 
                                         if (sweep > 0f) {
                                             drawArc(
                                                 color = color,
-                                                startAngle = startAngle,
-                                                sweepAngle = sweep,
+                                                startAngle = startAngle + (gapDeg / 2f),
+                                                sweepAngle = drawSweep,
                                                 useCenter = false,
                                                 style = Stroke(
                                                     width = 18.dp.toPx(),
@@ -615,13 +663,17 @@ fun AnalyticsScreen(
                                     }
                                 }
 
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.padding(horizontal = 20.dp)
+                                ) {
                                     Text(
                                         text = formatMoneyOrMask(rangeExpense),
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = ZenithTheme.textPrimary,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = "Spent",
@@ -769,7 +821,7 @@ fun AnalyticsScreen(
                             .testTag("member_spending_breakdown_card"),
                         backgroundColor = ZenithTheme.glassCardBg
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             Text(
                                 text = "Member Spending Breakdown",
                                 fontSize = 16.sp,
@@ -897,8 +949,9 @@ fun AnalyticsScreen(
 
                             IconButton(
                                 onClick = { onGenerateAiAdvice(rangeIncome, rangeExpense, topCategory) },
+                                enabled = !state.isAiCoachLoading,
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .size(40.dp)
                                     .testTag("refresh_ai_coach_btn")
                             ) {
                                 Icon(

@@ -394,7 +394,7 @@ fun UpiQrScanModal(
 
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Icon(
                         Icons.Default.Close,
@@ -404,7 +404,51 @@ fun UpiQrScanModal(
                     )
                 }
             }
-        }
+        },
+        footer = if (modalStep == UpiModalStep.ENTER_EXPENSE) {
+            {
+                Button(
+                    onClick = {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                        val amt = enteredAmount.replace(',', '.').toDoubleOrNull()
+                        if (amt == null || amt <= 0.0) {
+                            amountError = "Please enter a valid amount"
+                            return@Button
+                        }
+                        if (UpiPaymentBus.wasRecentlyRecorded(amt, detectedUtr)) {
+                            duplicateDetectedNotice = true
+                            Toast.makeText(context, "Already recorded recently — skipped duplicate.", Toast.LENGTH_SHORT).show()
+                            onDismiss()
+                            return@Button
+                        }
+                        val finalTitle = enteredTitle.trim().ifBlank { "UPI Payment" }
+                        onSaveTransaction(
+                            finalTitle,
+                            amt,
+                            selectedCategory,
+                            detectedVpa,
+                            detectedUtr
+                        )
+                        Toast.makeText(context, "Saved $currencySymbol$amt for $finalTitle", Toast.LENGTH_SHORT).show()
+                        onDismiss()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("btn_save_upi_expense"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ZenithTheme.solidGreen,
+                        contentColor = Color.White
+                    )
+                ) {
+                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Save Expense & Proceed", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
+            }
+        } else null
     ) {
         AnimatedContent(
             targetState = modalStep,
@@ -817,49 +861,6 @@ fun UpiQrScanModal(
                                 selectedCategory = it
                             }
                         )
-
-                        Spacer(modifier = Modifier.height(20.dp))
-
-                        Button(
-                            onClick = {
-                                focusManager.clearFocus()
-                                keyboardController?.hide()
-                                val amt = enteredAmount.replace(',', '.').toDoubleOrNull()
-                                if (amt == null || amt <= 0.0) {
-                                    amountError = "Please enter a valid amount"
-                                    return@Button
-                                }
-                                if (UpiPaymentBus.wasRecentlyRecorded(amt, detectedUtr)) {
-                                    duplicateDetectedNotice = true
-                                    Toast.makeText(context, "Already recorded recently — skipped duplicate.", Toast.LENGTH_SHORT).show()
-                                    onDismiss()
-                                    return@Button
-                                }
-                                val finalTitle = enteredTitle.trim().ifBlank { "UPI Payment" }
-                                onSaveTransaction(
-                                    finalTitle,
-                                    amt,
-                                    selectedCategory,
-                                    detectedVpa,
-                                    detectedUtr
-                                )
-                                Toast.makeText(context, "Saved $currencySymbol$amt for $finalTitle", Toast.LENGTH_SHORT).show()
-                                onDismiss()
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .testTag("btn_save_upi_expense"),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ZenithTheme.solidGreen,
-                                contentColor = Color.White
-                            )
-                        ) {
-                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Save Expense & Proceed", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        }
                     }
                 }
             }

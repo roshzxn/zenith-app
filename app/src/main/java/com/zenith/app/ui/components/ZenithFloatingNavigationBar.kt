@@ -1,14 +1,10 @@
 package com.zenith.app.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,6 +35,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -74,40 +72,40 @@ fun ZenithFloatingNavigationBar(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 14.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp),
         horizontalAlignment = Alignment.End
     ) {
         if (onVoiceClick != null) {
             val voiceInteraction = remember { MutableInteractionSource() }
-            val accentPrimary = ZenithTheme.accentPreset.swatchColor
-            val accentGlow = ZenithTheme.accentCyan
+            val voiceStart = if (isDark) ZenithTheme.accentPreset.swatchColor else ZenithTheme.accentPreset.solidFill
+            val voiceEnd = if (isDark) ZenithTheme.accentCyan else Color(0xFF0E7490)
             Box(
                 modifier = Modifier
-                    .padding(end = 2.dp, bottom = 10.dp)
-                    .size(50.dp)
+                    .padding(end = 2.dp, bottom = 8.dp)
+                    .size(48.dp)
                     .shadow(
-                        elevation = if (isOled) 4.dp else 14.dp,
+                        elevation = if (isOled) 4.dp else 12.dp,
                         shape = CircleShape,
-                        spotColor = accentPrimary.copy(alpha = 0.55f),
-                        ambientColor = Color.Black.copy(alpha = 0.35f)
+                        spotColor = voiceStart.copy(alpha = 0.50f),
+                        ambientColor = Color.Black.copy(alpha = 0.30f)
                     )
                     .clip(CircleShape)
                     .background(
                         brush = Brush.linearGradient(
                             colors = listOf(
-                                accentPrimary.copy(alpha = if (isDark) 0.92f else 0.96f),
-                                accentGlow.copy(alpha = if (isDark) 0.85f else 0.90f)
+                                voiceStart.copy(alpha = if (isDark) 0.95f else 0.98f),
+                                voiceEnd.copy(alpha = if (isDark) 0.88f else 0.96f)
                             )
                         )
                     )
                     .border(
-                        width = 1.dp,
-                        color = Color.White.copy(alpha = if (isDark) 0.32f else 0.45f),
+                        width = 0.75.dp,
+                        color = Color.White.copy(alpha = if (isDark) 0.28f else 0.45f),
                         shape = CircleShape
                     )
                     .clickable(
                         interactionSource = voiceInteraction,
-                        indication = ripple(bounded = true, radius = 26.dp)
+                        indication = ripple(bounded = true, radius = 24.dp)
                     ) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onVoiceClick()
@@ -119,7 +117,7 @@ fun ZenithFloatingNavigationBar(
                     imageVector = Icons.Default.Mic,
                     contentDescription = "Voice Assistant",
                     tint = Color.White,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(21.dp)
                 )
             }
         }
@@ -128,27 +126,27 @@ fun ZenithFloatingNavigationBar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(62.dp)
+                .height(60.dp)
                 .shadow(
-                    elevation = if (isOled) 6.dp else if (isDark) 18.dp else 12.dp,
-                    shape = RoundedCornerShape(31.dp),
-                    spotColor = if (isDark) Color(0xAA000000) else Color(0x240F172A),
-                    ambientColor = if (isDark) Color(0x55000000) else Color(0x140F172A)
+                    elevation = if (isOled) 10.dp else if (isDark) 22.dp else 16.dp,
+                    shape = RoundedCornerShape(30.dp),
+                    spotColor = if (isOled) ZenithTheme.accentPreset.swatchColor.copy(alpha = 0.20f) else if (isDark) Color(0xCC000000) else Color(0x2E0F172A),
+                    ambientColor = if (isDark) Color(0x77000000) else Color(0x180F172A)
                 )
-                .clip(RoundedCornerShape(31.dp))
+                .clip(RoundedCornerShape(30.dp))
                 .background(brush = ZenithTheme.navBarBrush)
                 .border(
                     BorderStroke(
                         width = 1.dp,
                         brush = ZenithTheme.navBarBorderBrush
                     ),
-                    shape = RoundedCornerShape(31.dp)
+                    shape = RoundedCornerShape(30.dp)
                 )
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                    .padding(horizontal = 5.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -170,7 +168,8 @@ fun ZenithFloatingNavigationBar(
                         label = "tab_icon_scale"
                     )
 
-                    val selectedTextColor = if (isDark) Color(0xFFF8FAFC) else ZenithTheme.accentIndigo
+                    val lightSafeAccent = ZenithTheme.accentPreset.solidFill
+                    val selectedTextColor = if (isDark) Color(0xFFF8FAFC) else lightSafeAccent
                     val unselectedTextColor = ZenithTheme.textSecondary
 
                     val activeContentColor by animateColorAsState(
@@ -178,17 +177,10 @@ fun ZenithFloatingNavigationBar(
                         animationSpec = tween(ZenithTheme.motionSpec.durationMs(180)),
                         label = "tab_content_color"
                     )
-                    val indicatorWidth by animateDpAsState(
-                        targetValue = if (isSelected) 16.dp else 0.dp,
-                        animationSpec = if (reducedMotion) tween(1) else spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMedium
-                        ),
-                        label = "tab_indicator_width"
-                    )
                     val activePillTop by animateColorAsState(
                         targetValue = if (isSelected) {
-                            ZenithTheme.accentPreset.swatchColor.copy(alpha = if (isDark) 0.26f else 0.14f)
+                            if (isDark) ZenithTheme.accentPreset.swatchColor.copy(alpha = 0.28f)
+                            else lightSafeAccent.copy(alpha = 0.13f)
                         } else {
                             Color.Transparent
                         },
@@ -197,7 +189,8 @@ fun ZenithFloatingNavigationBar(
                     )
                     val activePillBottom by animateColorAsState(
                         targetValue = if (isSelected) {
-                            ZenithTheme.accentIndigo.copy(alpha = if (isDark) 0.12f else 0.06f)
+                            if (isDark) ZenithTheme.accentIndigo.copy(alpha = 0.14f)
+                            else lightSafeAccent.copy(alpha = 0.06f)
                         } else {
                             Color.Transparent
                         },
@@ -206,7 +199,8 @@ fun ZenithFloatingNavigationBar(
                     )
                     val activeBorderColor by animateColorAsState(
                         targetValue = if (isSelected) {
-                            ZenithTheme.accentIndigo.copy(alpha = if (isDark) 0.36f else 0.26f)
+                            if (isDark) ZenithTheme.accentPreset.swatchColor.copy(alpha = 0.40f)
+                            else lightSafeAccent.copy(alpha = 0.26f)
                         } else {
                             Color.Transparent
                         },
@@ -227,6 +221,7 @@ fun ZenithFloatingNavigationBar(
                                 color = activeBorderColor,
                                 shape = RoundedCornerShape(25.dp)
                             )
+                            .semantics { selected = isSelected }
                             .clickable(
                                 interactionSource = interactionSource,
                                 indication = ripple(bounded = true, radius = 32.dp)
@@ -238,7 +233,7 @@ fun ZenithFloatingNavigationBar(
                         contentAlignment = Alignment.Center
                     ) {
                         Column(
-                            modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = 1.dp, vertical = 2.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
@@ -247,41 +242,20 @@ fun ZenithFloatingNavigationBar(
                                 contentDescription = tab.title,
                                 tint = activeContentColor,
                                 modifier = Modifier
-                                    .size(19.dp)
+                                    .size(if (isSelected) 20.dp else 19.dp)
                                     .scale(iconScale)
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = tab.title,
-                                fontSize = 9.5.sp,
+                                fontSize = 10.sp,
+                                letterSpacing = (-0.2).sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 color = activeContentColor,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            AnimatedVisibility(
-                                visible = isSelected,
-                                enter = fadeIn(tween(ZenithTheme.motionSpec.durationMs(150))),
-                                exit = fadeOut(tween(ZenithTheme.motionSpec.durationMs(120)))
-                            ) {
-                                Column {
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .size(width = indicatorWidth, height = 2.dp)
-                                            .clip(RoundedCornerShape(1.dp))
-                                            .background(
-                                                brush = Brush.horizontalGradient(
-                                                    listOf(
-                                                        ZenithTheme.accentIndigo,
-                                                        ZenithTheme.accentCyan
-                                                    )
-                                                )
-                                            )
-                                    )
-                                }
-                            }
                         }
                     }
                 }

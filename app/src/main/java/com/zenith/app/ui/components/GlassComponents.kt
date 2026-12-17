@@ -180,7 +180,7 @@ fun SectionHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
                 fontSize = 12.sp,
@@ -198,6 +198,7 @@ fun SectionHeader(
         }
 
         if (!actionText.isNullOrBlank() && onActionClick != null) {
+            Spacer(modifier = Modifier.width(8.dp))
             TextButton(
                 onClick = onActionClick,
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)

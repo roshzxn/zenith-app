@@ -139,7 +139,7 @@ fun FamilySetupModal(
 
     Dialog(
         onDismissRequest = { if (!isSubmitting) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true)
     ) {
         ConfigureDialogImeWindow()
         Surface(
@@ -847,7 +847,7 @@ fun FamilyManageSheet(
 
     Dialog(
         onDismissRequest = { if (!isBusy) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true)
     ) {
         ConfigureDialogImeWindow()
         Surface(

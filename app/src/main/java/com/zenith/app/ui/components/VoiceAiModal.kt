@@ -446,162 +446,194 @@ fun VoiceAiModal(
         listOf("UPI", "Cash", "Credit Card", "Debit Card", "Bank Transfer")
     }
 
-    Dialog(
+    val requestKey = parsedExpense?.requestId ?: -1L
+    var editTitle by remember(requestKey) { mutableStateOf(parsedExpense?.title ?: "") }
+    var editAmount by remember(requestKey) {
+        val amt = parsedExpense?.amount ?: 0.0
+        mutableStateOf(
+            when {
+                amt <= 0.0 -> ""
+                amt % 1.0 == 0.0 -> "${amt.toInt()}"
+                else -> "$amt"
+            }
+        )
+    }
+    var editType by remember(requestKey) { mutableStateOf(parsedExpense?.type ?: TransactionType.EXPENSE) }
+    var editCategory by remember(requestKey) { mutableStateOf(parsedExpense?.category ?: "Food & Dining") }
+    var editPaymentMethod by remember(requestKey) { mutableStateOf(parsedExpense?.paymentMethod ?: "UPI") }
+
+    // Auto-Save Countdown State (3-second timer with tap-to-pause and instant Save Now)
+    var isAutoSavePaused by remember(requestKey) { mutableStateOf((parsedExpense?.amount ?: 0.0) <= 0.0) }
+    var autoSaveProgress by remember(requestKey) { mutableFloatStateOf(1f) }
+    var remainingSeconds by remember(requestKey) { mutableIntStateOf(3) }
+
+    val pauseAndNotifyEditing: () -> Unit = {
+        isAutoSavePaused = true
+        onUserStartedEditing()
+    }
+
+    val executeSave: () -> Unit = {
+        val parsed = parsedExpense
+        if (parsed != null) {
+            val amt = editAmount.replace(',', '.').toDoubleOrNull() ?: parsed.amount
+            if (amt <= 0.0) {
+                Toast.makeText(context, "Please enter a valid amount greater than 0", Toast.LENGTH_SHORT).show()
+            } else {
+                val finalTitle = editTitle.ifBlank { parsed.title }
+                val finalCat = editCategory.ifBlank { parsed.category }
+                val finalMethod = editPaymentMethod.ifBlank { parsed.paymentMethod }
+
+                try {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+
+                if (onConfirmSaveWithType != null) {
+                    onConfirmSaveWithType(finalTitle, amt, editType, finalCat, finalMethod)
+                } else {
+                    onConfirmSave(finalTitle, amt, finalCat, finalMethod)
+                }
+                Toast.makeText(context, "Saved $currencySymbol$amt for $finalTitle", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    // 3-second Auto-Save Countdown Effect (keyed on requestId + pause state)
+    LaunchedEffect(requestKey, isAutoSavePaused) {
+        val parsed = parsedExpense ?: return@LaunchedEffect
+        if (parsed.amount > 0.0 && !isAutoSavePaused) {
+            val totalDurationMs = 3000L
+            val startEpoch = System.currentTimeMillis()
+            while (!isAutoSavePaused) {
+                val elapsed = System.currentTimeMillis() - startEpoch
+                val remaining = (totalDurationMs - elapsed).coerceAtLeast(0L)
+                autoSaveProgress = (remaining.toFloat() / totalDurationMs.toFloat()).coerceIn(0f, 1f)
+                remainingSeconds = ((remaining + 999L) / 1000L).toInt()
+                if (remaining <= 0L) {
+                    executeSave()
+                    break
+                }
+                kotlinx.coroutines.delay(40L)
+            }
+        }
+    }
+
+    ZenithFormDialogScaffold(
         onDismissRequest = {
             stopListeningSafely()
             onDismiss()
         },
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-    ) {
-        ConfigureDialogImeWindow()
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = ZenithTheme.cardSurface,
-            border = BorderStroke(1.dp, ZenithTheme.borderColor),
-            modifier = Modifier
-                .fillMaxWidth(0.95f)
-                .wrapContentHeight()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(vertical = 14.dp)
-                .dismissKeyboardOnTap()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp)
-                    .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally
+        anchorBottom = true,
+        header = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // Header Row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, ZenithTheme.accentCyan))
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Default.AutoAwesome,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = "Voice Transaction Entry",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = ZenithTheme.textPrimary
-                            )
-                            Text(
-                                text = "English • Expense & Income Logging",
-                                fontSize = 11.sp,
-                                color = ZenithTheme.accentIndigo
-                            )
-                        }
-                    }
-
-                    IconButton(
-                        onClick = {
-                            stopListeningSafely()
-                            onDismiss()
-                        },
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
                         modifier = Modifier
-                            .size(32.dp)
-                            .testTag("close_voice_modal")
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, ZenithTheme.accentCyan))
+                            ),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            Icons.Default.Close,
-                            contentDescription = "Close",
-                            tint = ZenithTheme.textSecondary
+                            Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = "Voice Transaction Entry",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = ZenithTheme.textPrimary
+                        )
+                        Text(
+                            text = "English • Expense & Income Logging",
+                            fontSize = 11.sp,
+                            color = ZenithTheme.accentIndigo
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Card View: Parsed Transaction (if available) OR Listening View
-                if (parsedExpense != null) {
-                    // --- PARSED TRANSACTION CONFIRMATION CARD ---
-                    val requestKey = parsedExpense.requestId
-                    var editTitle by remember(requestKey) { mutableStateOf(parsedExpense.title) }
-                    var editAmount by remember(requestKey) {
-                        mutableStateOf(
-                            when {
-                                parsedExpense.amount <= 0.0 -> ""
-                                parsedExpense.amount % 1.0 == 0.0 -> "${parsedExpense.amount.toInt()}"
-                                else -> "${parsedExpense.amount}"
-                            }
-                        )
-                    }
-                    var editType by remember(requestKey) { mutableStateOf(parsedExpense.type) }
-                    var editCategory by remember(requestKey) { mutableStateOf(parsedExpense.category) }
-                    var editPaymentMethod by remember(requestKey) { mutableStateOf(parsedExpense.paymentMethod) }
-
-                    // Auto-Save Countdown State (3-second timer with tap-to-pause and instant Save Now)
-                    var isAutoSavePaused by remember(requestKey) { mutableStateOf(parsedExpense.amount <= 0.0) }
-                    var autoSaveProgress by remember(requestKey) { mutableFloatStateOf(1f) }
-                    var remainingSeconds by remember(requestKey) { mutableIntStateOf(3) }
-
-                    val pauseAndNotifyEditing: () -> Unit = {
-                        isAutoSavePaused = true
-                        onUserStartedEditing()
-                    }
-
-                    val executeSave: () -> Unit = {
-                        val amt = editAmount.toDoubleOrNull() ?: parsedExpense.amount
-                        if (amt <= 0.0) {
-                            Toast.makeText(context, "Please enter a valid amount greater than 0", Toast.LENGTH_SHORT).show()
-                        } else {
-                            val finalTitle = editTitle.ifBlank { parsedExpense.title }
-                            val finalCat = editCategory.ifBlank { parsedExpense.category }
-                            val finalMethod = editPaymentMethod.ifBlank { parsedExpense.paymentMethod }
-
-                            try {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            } catch (e: Exception) {
-                                e.printStackTrace()
-                            }
-
-                            if (onConfirmSaveWithType != null) {
-                                onConfirmSaveWithType(finalTitle, amt, editType, finalCat, finalMethod)
-                            } else {
-                                onConfirmSave(finalTitle, amt, finalCat, finalMethod)
-                            }
-                            Toast.makeText(context, "Saved $currencySymbol$amt for $finalTitle", Toast.LENGTH_SHORT).show()
-                        }
+                IconButton(
+                    onClick = {
+                        stopListeningSafely()
+                        onDismiss()
+                    },
+                    modifier = Modifier
+                        .size(40.dp)
+                        .testTag("close_voice_modal")
+                ) {
+                    Icon(
+                        Icons.Default.Close,
+                        contentDescription = "Close",
+                        tint = ZenithTheme.textSecondary
+                    )
+                }
+            }
+        },
+        footer = if (parsedExpense != null) {
+            {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            isAutoSavePaused = true
+                            startListening()
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, ZenithTheme.borderColor),
+                        modifier = Modifier
+                            .weight(0.38f)
+                            .height(48.dp)
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp), tint = ZenithTheme.textSecondary)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Re-speak", fontSize = 11.sp, color = ZenithTheme.textSecondary, maxLines = 1)
                     }
 
-                    // 3-second Auto-Save Countdown Effect (keyed on requestId + pause state)
-                    LaunchedEffect(requestKey, isAutoSavePaused) {
-                        if (parsedExpense.amount > 0.0 && !isAutoSavePaused) {
-                            val totalDurationMs = 3000L
-                            val startEpoch = System.currentTimeMillis()
-                            while (!isAutoSavePaused) {
-                                val elapsed = System.currentTimeMillis() - startEpoch
-                                val remaining = (totalDurationMs - elapsed).coerceAtLeast(0L)
-                                autoSaveProgress = (remaining.toFloat() / totalDurationMs.toFloat()).coerceIn(0f, 1f)
-                                remainingSeconds = ((remaining + 999L) / 1000L).toInt()
-                                if (remaining <= 0L) {
-                                    executeSave()
-                                    break
-                                }
-                                kotlinx.coroutines.delay(40L)
-                            }
-                        }
+                    Button(
+                        onClick = {
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
+                            isAutoSavePaused = true
+                            executeSave()
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (editType == TransactionType.INCOME) LightIncomeGreen else MaterialTheme.colorScheme.primary,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .weight(0.62f)
+                            .height(48.dp)
+                            .testTag("btn_confirm_voice_save")
+                    ) {
+                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Save Transaction", fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
                     }
+                }
+            }
+        } else null
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Card View: Parsed Transaction (if available) OR Listening View
+            if (parsedExpense != null) {
 
                     Surface(
                         shape = RoundedCornerShape(18.dp),
@@ -834,7 +866,7 @@ fun VoiceAiModal(
                                             selectedLabelColor = ZenithTheme.textPrimary,
                                             labelColor = ZenithTheme.textSecondary
                                         ),
-                                        modifier = Modifier.height(28.dp)
+                                        modifier = Modifier.height(34.dp)
                                     )
                                 }
                             }
@@ -862,52 +894,8 @@ fun VoiceAiModal(
                                             selectedLabelColor = ZenithTheme.textPrimary,
                                             labelColor = ZenithTheme.textSecondary
                                         ),
-                                        modifier = Modifier.height(28.dp)
+                                        modifier = Modifier.height(34.dp)
                                     )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(14.dp))
-
-                            // Action Buttons: Save & Redo
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                OutlinedButton(
-                                    onClick = {
-                                        isAutoSavePaused = true
-                                        startListening()
-                                    },
-                                    shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, ZenithTheme.borderColor),
-                                    modifier = Modifier
-                                        .weight(0.38f)
-                                        .height(42.dp)
-                                ) {
-                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp), tint = ZenithTheme.textSecondary)
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Re-speak", fontSize = 11.sp, color = ZenithTheme.textSecondary)
-                                }
-
-                                Button(
-                                    onClick = {
-                                        isAutoSavePaused = true
-                                        executeSave()
-                                    },
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (editType == TransactionType.INCOME) LightIncomeGreen else MaterialTheme.colorScheme.primary,
-                                        contentColor = Color.White
-                                    ),
-                                    modifier = Modifier
-                                        .weight(0.62f)
-                                        .height(42.dp)
-                                        .testTag("btn_confirm_voice_save")
-                                ) {
-                                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Save Transaction", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                 }
                             }
                         }
@@ -1300,4 +1288,3 @@ fun VoiceAiModal(
             }
         }
     }
-}

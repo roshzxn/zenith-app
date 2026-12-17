@@ -131,7 +131,7 @@ fun AddAutoPayReminderDialog(
                         onDismiss()
                     },
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(40.dp)
                         .testTag("close_autopay_dialog")
                 ) {
                     Icon(Icons.Default.Close, contentDescription = "Close", tint = ZenithTheme.textSecondary)

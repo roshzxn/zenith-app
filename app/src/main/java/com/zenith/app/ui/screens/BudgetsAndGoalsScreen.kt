@@ -249,6 +249,7 @@ fun BudgetsAndGoalsScreen(
     var autoPayToDelete by remember { mutableStateOf<AutoPayReminderEntity?>(null) }
 
     var selectedPeriodFilter by remember { mutableStateOf("ALL") }
+    var selectedSection by remember { mutableStateOf("ALL") }
     val isFamilyMode = state.activeMode == FinancialMode.FAMILY
     val canEditBudgets = !isFamilyMode || (state.activeFamilyRole?.canAdmin() == true)
 
@@ -336,7 +337,7 @@ fun BudgetsAndGoalsScreen(
             Column(modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
                 Text(
                     text = "Budgets & Goals",
-                    fontSize = 23.sp,
+                    fontSize = 24.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = ZenithTheme.textPrimary
                 )
@@ -349,6 +350,46 @@ fun BudgetsAndGoalsScreen(
                     fontSize = 12.sp,
                     color = if (isFamilyMode) ZenithTheme.accentCyan else ZenithTheme.textSecondary
                 )
+            }
+        }
+
+        if (!isFamilyMode) {
+            item(key = "budgets_section_tabs") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 14.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(ZenithTheme.cardVariantSurface)
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    listOf(
+                        "ALL" to "All",
+                        "BUDGETS" to "Budgets",
+                        "GOALS" to "Goals",
+                        "AUTOPAY" to "Auto-Pay"
+                    ).forEach { (key, label) ->
+                        val isSelected = selectedSection == key
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(if (isSelected) ZenithTheme.solidIndigo else Color.Transparent)
+                                .clickable { selectedSection = key },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) Color.White else ZenithTheme.textSecondary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -540,6 +581,7 @@ fun BudgetsAndGoalsScreen(
         }
 
         // --- 2. CATEGORY BUDGETS HEADER ---
+        if (isFamilyMode || selectedSection == "ALL" || selectedSection == "BUDGETS") {
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -572,7 +614,7 @@ fun BudgetsAndGoalsScreen(
                             showAddBudgetModal = true
                         },
                         modifier = Modifier
-                            .height(42.dp)
+                            .height(40.dp)
                             .testTag("add_budget_btn"),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidGreen),
@@ -592,35 +634,42 @@ fun BudgetsAndGoalsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                item {
-                    FilterChip(
-                        selected = selectedPeriodFilter == "ALL",
-                        onClick = { selectedPeriodFilter = "ALL" },
-                        label = { Text("All (${state.budgets.size})", fontSize = 12.sp) }
-                    )
-                }
-                item {
-                    FilterChip(
-                        selected = selectedPeriodFilter == "MONTHLY",
-                        onClick = { selectedPeriodFilter = "MONTHLY" },
-                        label = { Text("Monthly", fontSize = 12.sp) }
-                    )
-                }
-                item {
-                    FilterChip(
-                        selected = selectedPeriodFilter == "WEEKLY",
-                        onClick = { selectedPeriodFilter = "WEEKLY" },
-                        label = { Text("Weekly", fontSize = 12.sp) }
-                    )
-                }
-                item {
-                    val lastFilterKey = if (isFamilyMode) "YEARLY" else "CUSTOM"
-                    val lastFilterLabel = if (isFamilyMode) "Yearly" else "Custom"
-                    FilterChip(
-                        selected = selectedPeriodFilter == lastFilterKey,
-                        onClick = { selectedPeriodFilter = lastFilterKey },
-                        label = { Text(lastFilterLabel, fontSize = 12.sp) }
-                    )
+                val lastFilterKey = if (isFamilyMode) "YEARLY" else "CUSTOM"
+                val lastFilterLabel = if (isFamilyMode) "Yearly" else "Custom"
+                listOf(
+                    "ALL" to "All (${state.budgets.size})",
+                    "MONTHLY" to "Monthly",
+                    "WEEKLY" to "Weekly",
+                    lastFilterKey to lastFilterLabel
+                ).forEach { (key, label) ->
+                    item(key = "period_$key") {
+                        val isSelected = selectedPeriodFilter == key
+                        Surface(
+                            shape = RoundedCornerShape(11.dp),
+                            color = if (isSelected) ZenithTheme.accentIndigo.copy(alpha = 0.18f) else ZenithTheme.cardSurface,
+                            border = BorderStroke(
+                                0.75.dp,
+                                if (isSelected) ZenithTheme.accentIndigo.copy(alpha = 0.45f) else ZenithTheme.borderColor
+                            ),
+                            modifier = Modifier
+                                .height(32.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .clickable { selectedPeriodFilter = key }
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) ZenithTheme.accentIndigo else ZenithTheme.textSecondary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -633,57 +682,67 @@ fun BudgetsAndGoalsScreen(
                 GlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 6.dp),
+                        .padding(vertical = 4.dp),
                     backgroundColor = ZenithTheme.glassCardBg
                 ) {
-                    Column(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = if (isFamilyMode && !canEditBudgets) Icons.Default.Groups else Icons.Default.PieChart,
-                            contentDescription = null,
-                            tint = if (isFamilyMode) ZenithTheme.accentCyan else ZenithTheme.textMuted,
-                            modifier = Modifier.size(36.dp)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = if (isFamilyMode) "No shared budgets yet" else "No budgets yet",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            color = ZenithTheme.textPrimary
-                        )
-                        Text(
-                            text = when {
-                                isFamilyMode && !canEditBudgets ->
-                                    "Your Family Admin hasn't added category spending limits yet. You can ask them in Family Chat."
-                                isFamilyMode ->
-                                    "Create an Overall or category limit so all family members can track shared burn rates."
-                                else ->
-                                    "Set your first spending limit to start controlling expenses."
-                            },
-                            fontSize = 12.sp,
-                            color = ZenithTheme.textSecondary,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                        if (isFamilyMode && !canEditBudgets && onOpenFamilyChat != null) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            OutlinedButton(
-                                onClick = onOpenFamilyChat,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.testTag("family_budget_chat_cta")
-                            ) {
-                                Icon(
-                                    Icons.Default.ChatBubbleOutline,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Ask in Family Chat", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            }
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    (if (isFamilyMode) ZenithTheme.accentCyan else ZenithTheme.accentIndigo).copy(alpha = 0.14f)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isFamilyMode && !canEditBudgets) Icons.Default.Groups else Icons.Default.PieChart,
+                                contentDescription = null,
+                                tint = if (isFamilyMode) ZenithTheme.accentCyan else ZenithTheme.accentIndigo,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isFamilyMode) "No shared budgets yet" else "No budgets yet",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                color = ZenithTheme.textPrimary
+                            )
+                            Text(
+                                text = when {
+                                    isFamilyMode && !canEditBudgets ->
+                                        "Your Family Admin hasn't added limits yet."
+                                    isFamilyMode ->
+                                        "Create an Overall or category limit for your family."
+                                    else ->
+                                        "Set a spending cap to track % used automatically."
+                                },
+                                fontSize = 11.5.sp,
+                                color = ZenithTheme.textSecondary
+                            )
+                        }
+                    }
+                    if (isFamilyMode && !canEditBudgets && onOpenFamilyChat != null) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = onOpenFamilyChat,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.testTag("family_budget_chat_cta")
+                        ) {
+                            Icon(
+                                Icons.Default.ChatBubbleOutline,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Ask in Family Chat", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -819,25 +878,25 @@ fun BudgetsAndGoalsScreen(
                                         editingBudget = budget
                                         showAddBudgetModal = true
                                     },
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(40.dp)
                                 ) {
                                     Icon(
                                         Icons.Default.Edit,
                                         contentDescription = "Edit",
                                         tint = ZenithTheme.accentGreen,
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
 
                                 IconButton(
                                     onClick = { budgetToDelete = budget },
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(40.dp)
                                 ) {
                                     Icon(
                                         Icons.Default.Delete,
                                         contentDescription = "Delete",
                                         tint = ZenithTheme.accentRed.copy(alpha = 0.8f),
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
@@ -917,7 +976,8 @@ fun BudgetsAndGoalsScreen(
         }
 
         item {
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(20.dp))
+        }
         }
 
         if (isFamilyMode) {
@@ -932,8 +992,7 @@ fun BudgetsAndGoalsScreen(
                     Text(
                         text = "Personal Savings Goals & Auto-Pay reminders remain isolated inside Personal Mode.",
                         fontSize = 12.sp,
-                        color = ZenithTheme.textSecondary,
-                        modifier = Modifier.padding(14.dp)
+                        color = ZenithTheme.textSecondary
                     )
                 }
             }
@@ -941,6 +1000,7 @@ fun BudgetsAndGoalsScreen(
 
         // --- 4. SAVINGS GOALS SECTION (Personal Mode Only) ---
         if (!isFamilyMode) {
+        if (selectedSection == "ALL" || selectedSection == "GOALS") {
         item {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -966,7 +1026,7 @@ fun BudgetsAndGoalsScreen(
                             showAddGoalModal = true
                         },
                         modifier = Modifier
-                            .height(38.dp)
+                            .height(40.dp)
                             .testTag("add_goal_btn"),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidGreen),
@@ -994,15 +1054,35 @@ fun BudgetsAndGoalsScreen(
                 GlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 6.dp),
+                        .padding(vertical = 4.dp),
                     backgroundColor = ZenithTheme.glassCardBg
                 ) {
-                    Text(
-                        text = "No savings goals added yet. Click 'New Goal' to set target savings milestones!",
-                        fontSize = 13.sp,
-                        color = ZenithTheme.textSecondary,
-                        modifier = Modifier.padding(14.dp)
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(ZenithTheme.accentGreen.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Savings,
+                                contentDescription = null,
+                                tint = ZenithTheme.accentGreen,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = "No savings goals added yet. Tap '+ New Goal' to set target milestones.",
+                            fontSize = 12.sp,
+                            color = ZenithTheme.textSecondary,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         } else {
@@ -1067,8 +1147,8 @@ fun BudgetsAndGoalsScreen(
                             OutlinedButton(
                                 onClick = { selectedGoalForDeposit = goal },
                                 shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.height(34.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                modifier = Modifier.height(36.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                             ) {
                                 Text("+ Deposit", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             }
@@ -1078,16 +1158,16 @@ fun BudgetsAndGoalsScreen(
                                     editingGoal = goal
                                     showAddGoalModal = true
                                 },
-                                modifier = Modifier.size(30.dp)
+                                modifier = Modifier.size(40.dp)
                             ) {
-                                Icon(Icons.Default.Edit, contentDescription = "Edit", tint = ZenithTheme.accentGreen, modifier = Modifier.size(15.dp))
+                                Icon(Icons.Default.Edit, contentDescription = "Edit", tint = ZenithTheme.accentGreen, modifier = Modifier.size(18.dp))
                             }
 
                             IconButton(
                                 onClick = { goalToDelete = goal },
-                                modifier = Modifier.size(30.dp)
+                                modifier = Modifier.size(40.dp)
                             ) {
-                                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = ZenithTheme.accentRed.copy(alpha = 0.8f), modifier = Modifier.size(15.dp))
+                                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = ZenithTheme.accentRed.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -1133,10 +1213,14 @@ fun BudgetsAndGoalsScreen(
                 }
             }
         }
+        }
 
         // --- 5. AUTO-PAY & RECURRING BILLS SECTION ---
+        if (selectedSection == "ALL" || selectedSection == "AUTOPAY") {
         item {
-            Spacer(modifier = Modifier.height(22.dp))
+            if (selectedSection == "ALL") {
+                Spacer(modifier = Modifier.height(22.dp))
+            }
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1181,7 +1265,7 @@ fun BudgetsAndGoalsScreen(
                             showAddAutoPayModal = true
                         },
                         modifier = Modifier
-                            .height(38.dp)
+                            .height(40.dp)
                             .testTag("add_autopay_btn"),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidGreen),
@@ -1267,13 +1351,13 @@ fun BudgetsAndGoalsScreen(
                             }
                             IconButton(
                                 onClick = { onDismissRecurringSuggestion?.invoke(suggestion) },
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(40.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
                                     contentDescription = "Dismiss suggestion",
                                     tint = ZenithTheme.textSecondary,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -1287,15 +1371,35 @@ fun BudgetsAndGoalsScreen(
                 GlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 6.dp),
+                        .padding(vertical = 4.dp),
                     backgroundColor = ZenithTheme.glassCardBg
                 ) {
-                    Text(
-                        text = "No recurring bills or subscriptions added yet. Tap '+ New Reminder' to track Wi-Fi, Netflix, rent, or electricity deadlines!",
-                        fontSize = 13.sp,
-                        color = ZenithTheme.textSecondary,
-                        modifier = Modifier.padding(14.dp)
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(ZenithTheme.accentPurple.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Schedule,
+                                contentDescription = null,
+                                tint = ZenithTheme.accentPurple,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = "No recurring bills yet. Tap '+ New Reminder' for Wi-Fi, rent, or subscriptions.",
+                            fontSize = 12.sp,
+                            color = ZenithTheme.textSecondary,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         } else {
@@ -1406,34 +1510,34 @@ fun BudgetsAndGoalsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                             IconButton(
                                 onClick = {
                                     editingAutoPay = reminder
                                     showAddAutoPayModal = true
                                 },
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.size(40.dp)
                             ) {
-                                Icon(Icons.Default.Edit, contentDescription = "Edit", tint = ZenithTheme.textSecondary, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Edit, contentDescription = "Edit", tint = ZenithTheme.textSecondary, modifier = Modifier.size(18.dp))
                             }
 
                             IconButton(
                                 onClick = { onTogglePauseAutoPayReminder?.invoke(reminder) },
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.size(40.dp)
                             ) {
                                 Icon(
                                     imageVector = if (reminder.isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
                                     contentDescription = if (reminder.isPaused) "Resume" else "Pause",
                                     tint = ZenithTheme.textSecondary,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
 
                             IconButton(
                                 onClick = { autoPayToDelete = reminder },
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.size(40.dp)
                             ) {
-                                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = ZenithTheme.accentRed.copy(alpha = 0.8f), modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = ZenithTheme.accentRed.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
                             }
                         }
 
@@ -1445,7 +1549,7 @@ fun BudgetsAndGoalsScreen(
                                 contentColor = ZenithTheme.accentGreen
                             ),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                            modifier = Modifier.height(34.dp)
+                            modifier = Modifier.height(36.dp)
                         ) {
                             Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
@@ -1454,6 +1558,7 @@ fun BudgetsAndGoalsScreen(
                     }
                 }
             }
+        }
         }
         }
 
@@ -1663,6 +1768,9 @@ fun AddOrEditBudgetModal(
         else listOf("MONTHLY" to "Monthly", "WEEKLY" to "Weekly", "CUSTOM" to "Custom")
     }
 
+    val parsedLimit = limitText.replace(',', '.').toDoubleOrNull() ?: 0.0
+    val isLimitValid = parsedLimit > 0.0
+
     ZenithFormDialogScaffold(
         onDismissRequest = onDismiss,
         anchorBottom = true,
@@ -1691,11 +1799,11 @@ fun AddOrEditBudgetModal(
                     onClick = {
                         focusManager.clearFocus()
                         keyboardController?.hide()
-                        val limit = limitText.replace(',', '.').toDoubleOrNull() ?: 0.0
-                        if (limit > 0) {
-                            onSave(selectedCat, limit, selectedPeriodType, if (isFamilyMode) "" else customPeriodTitle)
+                        if (isLimitValid) {
+                            onSave(selectedCat, parsedLimit, selectedPeriodType, if (isFamilyMode) "" else customPeriodTitle)
                         }
                     },
+                    enabled = isLimitValid,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -1713,6 +1821,10 @@ fun AddOrEditBudgetModal(
                 value = limitText,
                 onValueChange = { limitText = it },
                 label = { Text("Budget Limit ($currencySymbol)") },
+                isError = limitText.isNotBlank() && !isLimitValid,
+                supportingText = if (limitText.isNotBlank() && !isLimitValid) {
+                    { Text("Enter a valid limit greater than 0", fontSize = 11.sp) }
+                } else null,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Decimal,
@@ -1735,15 +1847,17 @@ fun AddOrEditBudgetModal(
 
             Text("Budgeting Period", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = ZenithTheme.textPrimary)
             Spacer(modifier = Modifier.height(4.dp))
-            Row(
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 periodOptions.forEach { (typeKey, label) ->
                     FilterChip(
                         selected = selectedPeriodType == typeKey,
                         onClick = { selectedPeriodType = typeKey },
-                        label = { Text(label, fontSize = 12.sp) }
+                        label = { Text(label, fontSize = 12.sp, maxLines = 1, softWrap = false) }
                     )
                 }
             }
@@ -1825,6 +1939,10 @@ fun AddOrEditGoalModal(
     var targetText by remember { mutableStateOf(existingGoal?.targetAmount?.toString() ?: "") }
     var currentText by remember { mutableStateOf(existingGoal?.currentAmount?.toString() ?: "0") }
 
+    val parsedTarget = targetText.replace(',', '.').toDoubleOrNull() ?: 0.0
+    val parsedCurrent = currentText.replace(',', '.').toDoubleOrNull() ?: 0.0
+    val isGoalValid = title.isNotBlank() && parsedTarget > 0.0
+
     ZenithFormDialogScaffold(
         onDismissRequest = onDismiss,
         anchorBottom = true,
@@ -1844,10 +1962,9 @@ fun AddOrEditGoalModal(
                     onClick = {
                         focusManager.clearFocus()
                         keyboardController?.hide()
-                        val target = targetText.replace(',', '.').toDoubleOrNull() ?: 0.0
-                        val current = currentText.replace(',', '.').toDoubleOrNull() ?: 0.0
-                        if (title.isNotBlank() && target > 0) onSave(title.trim(), target, current)
+                        if (isGoalValid) onSave(title.trim(), parsedTarget, parsedCurrent)
                     },
+                    enabled = isGoalValid,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -1883,6 +2000,10 @@ fun AddOrEditGoalModal(
                 value = targetText,
                 onValueChange = { targetText = it },
                 label = { Text("Target Amount ($currencySymbol)") },
+                isError = targetText.isNotBlank() && parsedTarget <= 0.0,
+                supportingText = if (targetText.isNotBlank() && parsedTarget <= 0.0) {
+                    { Text("Enter a target amount greater than 0", fontSize = 11.sp) }
+                } else null,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Decimal,
@@ -1935,6 +2056,9 @@ fun DepositGoalModal(
     val depositBringIntoView = remember { BringIntoViewRequester() }
     var depositText by remember { mutableStateOf("") }
 
+    val parsedDeposit = depositText.replace(',', '.').toDoubleOrNull() ?: 0.0
+    val isDepositValid = parsedDeposit > 0.0
+
     ZenithFormDialogScaffold(
         onDismissRequest = onDismiss,
         anchorBottom = true,
@@ -1956,9 +2080,9 @@ fun DepositGoalModal(
                     onClick = {
                         focusManager.clearFocus()
                         keyboardController?.hide()
-                        val amount = depositText.replace(',', '.').toDoubleOrNull() ?: 0.0
-                        if (amount > 0) onDeposit(amount)
+                        if (isDepositValid) onDeposit(parsedDeposit)
                     },
+                    enabled = isDepositValid,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -1976,6 +2100,10 @@ fun DepositGoalModal(
                 value = depositText,
                 onValueChange = { depositText = it },
                 label = { Text("Deposit Amount ($currencySymbol)") },
+                isError = depositText.isNotBlank() && !isDepositValid,
+                supportingText = if (depositText.isNotBlank() && !isDepositValid) {
+                    { Text("Enter a deposit amount greater than 0", fontSize = 11.sp) }
+                } else null,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Decimal,

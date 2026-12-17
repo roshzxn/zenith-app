@@ -574,44 +574,39 @@ fun CashFlowMainApp(
     val totalExpense = remember(uiState.allTransactions) { viewModel.getTotalExpense(uiState.allTransactions) }
     val netBalance = remember(uiState.allTransactions) { viewModel.getNetBalance(uiState.allTransactions) }
 
+    val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottomBarClearance = navBottomInset + 142.dp
+
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier
                 .fillMaxSize()
                 .background(brush = ZenithTheme.backgroundBrush),
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        bottomBar = {
-            if (!showFamilyChatSheet) {
-                ZenithFloatingNavigationBar(
-                    selectedTab = uiState.selectedTab,
-                    onTabSelected = { index -> viewModel.setTab(index) },
-                    onVoiceClick = { viewModel.openVoiceDialog() }
-                )
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = {
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .padding(start = 16.dp, end = 76.dp, bottom = 88.dp)
+                ) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        containerColor = ZenithTheme.cardVariantSurface,
+                        contentColor = ZenithTheme.textPrimary,
+                        actionColor = ZenithTheme.accentCyan,
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                }
             }
-        },
-        snackbarHost = {
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-            ) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    containerColor = ZenithTheme.cardVariantSurface,
-                    contentColor = ZenithTheme.textPrimary,
-                    actionColor = ZenithTheme.accentCyan,
-                    shape = RoundedCornerShape(14.dp)
-                )
-            }
-        }
-    ) { innerPadding ->
-        val bottomBarClearance = innerPadding.calculateBottomPadding() + 20.dp
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(brush = ZenithTheme.backgroundBrush)
-                .statusBarsPadding()
-        ) {
+        ) { _ ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(brush = ZenithTheme.backgroundBrush)
+                    .statusBarsPadding()
+            ) {
             val tabStateHolder = rememberSaveableStateHolder()
             val motionSpec = ZenithTheme.motionSpec
             AnimatedContent(
@@ -809,10 +804,19 @@ fun CashFlowMainApp(
                         },
                         bottomContentPadding = bottomBarClearance
                     )
-                }
+                    }
                 }
             }
         }
+        }
+
+        if (!showFamilyChatSheet) {
+            ZenithFloatingNavigationBar(
+                selectedTab = uiState.selectedTab,
+                onTabSelected = { index -> viewModel.setTab(index) },
+                onVoiceClick = { viewModel.openVoiceDialog() },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
         }
 
         activeFamilySetupTab?.let { startTab ->

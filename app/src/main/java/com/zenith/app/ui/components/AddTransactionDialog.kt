@@ -307,7 +307,7 @@ fun AddTransactionDialog(
                 IconButton(
                     onClick = onDismiss,
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
                         .background(ZenithTheme.cardVariantSurface)
                         .testTag("close_add_dialog")
@@ -397,7 +397,9 @@ fun AddTransactionDialog(
                 Text(
                     text = (if (isExpense) "Save Expense" else "Save Income") + formattedBtnAmt,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -1052,7 +1054,9 @@ fun AddTransactionDialog(
                     columns = GridCells.Fixed(2),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.heightIn(max = 360.dp)
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .heightIn(max = 320.dp)
                 ) {
                     items(filteredCategories) { (catName, icon) ->
                         val isSelected = selectedCategory == catName

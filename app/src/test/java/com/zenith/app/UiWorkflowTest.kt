@@ -117,7 +117,7 @@ class UiWorkflowTest {
 
     @Test
     fun testHomeScreenInteractions() {
-        var voiceOpened = false
+        var addOpened = false
         var profileOpened = false
         var activityOpened = false
         var syncTriggered = false
@@ -129,8 +129,8 @@ class UiWorkflowTest {
                     totalIncome = 10000.0,
                     totalExpense = 2500.0,
                     netBalance = 7500.0,
-                    onOpenAddTransaction = {},
-                    onOpenVoiceAssistant = { voiceOpened = true },
+                    onOpenAddTransaction = { addOpened = true },
+                    onOpenVoiceAssistant = {},
                     onOpenReceiptScanner = {},
                     onDeleteTransaction = {},
                     onNavigateToActivity = { activityOpened = true },
@@ -140,8 +140,8 @@ class UiWorkflowTest {
             }
         }
 
-        composeTestRule.onNodeWithTag("btn_voice_entry_header").performClick()
-        assertTrue(voiceOpened)
+        composeTestRule.onNodeWithTag("btn_add_entry_header").performClick()
+        assertTrue(addOpened)
 
         composeTestRule.onNodeWithTag("header_user_profile").performClick()
         assertTrue(profileOpened)

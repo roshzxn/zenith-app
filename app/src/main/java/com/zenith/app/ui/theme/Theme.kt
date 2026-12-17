@@ -329,13 +329,13 @@ object ZenithTheme {
         @Composable
         get() = when (LocalThemeMode.current) {
             ZenithThemeMode.LIGHT -> Brush.verticalGradient(
-                listOf(Color(0xEBFFFFFF), Color(0xE6F8FAFC))
+                listOf(Color(0xEBFFFFFF), Color(0xE0F8FAFC))
             )
             ZenithThemeMode.OBSIDIAN_NAVY -> Brush.verticalGradient(
-                listOf(Color(0xD8131C30), Color(0xE00A0F1C))
+                listOf(Color(0xD817223B), Color(0xE20C1324))
             )
             ZenithThemeMode.OLED_BLACK -> Brush.verticalGradient(
-                listOf(Color(0xDB111116), Color(0xE2050507))
+                listOf(Color(0xE016161F), Color(0xE80A0A10))
             )
         }
 
@@ -343,16 +343,16 @@ object ZenithTheme {
         @Composable
         get() = when (LocalThemeMode.current) {
             ZenithThemeMode.LIGHT -> Brush.verticalGradient(
-                listOf(Color(0xFFD5DFEC), Color(0xFFE2E8F0))
+                listOf(Color(0xFFCBD5E1), Color(0xFFD8E2EF))
             )
             ZenithThemeMode.OLED_BLACK -> Brush.verticalGradient(
-                listOf(Color.White.copy(alpha = 0.16f), Color(0xFF1E1E24))
+                listOf(Color.White.copy(alpha = 0.24f), Color(0xFF282834))
             )
             ZenithThemeMode.OBSIDIAN_NAVY -> Brush.verticalGradient(
                 listOf(
-                    Color.White.copy(alpha = 0.22f),
-                    Color(0x28818CF8),
-                    Color.White.copy(alpha = 0.06f)
+                    Color.White.copy(alpha = 0.28f),
+                    Color(0x36818CF8),
+                    Color.White.copy(alpha = 0.10f)
                 )
             )
         }

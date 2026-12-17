@@ -365,7 +365,7 @@ fun MonthlyIncomeExpenseWidgetCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Monthly Cash Flow",
                     fontSize = 14.sp,
@@ -375,9 +375,12 @@ fun MonthlyIncomeExpenseWidgetCard(
                 Text(
                     text = "${summary.monthLabel} • ${summary.transactionCount} entries",
                     fontSize = 11.sp,
-                    color = ZenithTheme.textSecondary
+                    color = ZenithTheme.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
+            Spacer(modifier = Modifier.width(8.dp))
             Surface(
                 shape = RoundedCornerShape(10.dp),
                 color = if (summary.net >= 0) ZenithTheme.accentGreen.copy(alpha = 0.14f) else ZenithTheme.accentRed.copy(alpha = 0.14f),
@@ -532,17 +535,27 @@ fun WeeklySpendingOverviewWidgetCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(86.dp),
+                .height(92.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.Bottom
         ) {
             summary.days.forEachIndexed { index, day ->
                 val isSelected = index == selectedDayIndex
-                val heightFraction = if (day.amount <= 0.0) 0.08f else (day.amount / maxDay).toFloat().coerceIn(0.14f, 1f)
+                val targetHeightFraction = if (day.amount <= 0.0) 0.06f else (day.amount / maxDay).toFloat().coerceIn(0.16f, 1f)
+                val heightFraction by animateFloatAsState(
+                    targetValue = targetHeightFraction,
+                    animationSpec = tween(ZenithTheme.motionSpec.durationMs(360)),
+                    label = "weekly_bar_height_$index"
+                )
+                val barShape = if (day.amount <= 0.0) {
+                    RoundedCornerShape(4.dp)
+                } else {
+                    RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp, bottomStart = 3.dp, bottomEnd = 3.dp)
+                }
                 val barColor = when {
                     isSelected -> ZenithTheme.accentCyan
                     day.isToday -> ZenithTheme.accentIndigo
-                    day.amount <= 0.0 -> ZenithTheme.borderColor
+                    day.amount <= 0.0 -> ZenithTheme.borderColor.copy(alpha = 0.65f)
                     else -> ZenithTheme.accentIndigo.copy(alpha = 0.45f)
                 }
                 Column(
@@ -562,13 +575,13 @@ fun WeeklySpendingOverviewWidgetCard(
                     ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(0.56f)
+                                .fillMaxWidth(0.54f)
                                 .fillMaxHeight(heightFraction)
-                                .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 3.dp, bottomEnd = 3.dp))
+                                .clip(barShape)
                                 .background(barColor)
                         )
                     }
-                    Spacer(modifier = Modifier.height(5.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = day.dayLabel,
                         fontSize = 10.sp,
@@ -593,8 +606,12 @@ fun WeeklySpendingOverviewWidgetCard(
                 Text(
                     text = if (focusedDay.isToday) "Today (${focusedDay.dayLabel})" else "${focusedDay.dayLabel} • ${focusedDay.dateKey}",
                     fontSize = 11.sp,
-                    color = ZenithTheme.textSecondary
+                    color = ZenithTheme.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = if (isBalanceHidden) "$currencySymbol••••" else "$currencySymbol${AmountFormatter.formatNumber(focusedDay.amount, 0, numStyle)}",
                     fontSize = 12.sp,
@@ -704,15 +721,28 @@ fun BudgetProgressWidgetCard(
                             )
                         }
                         Spacer(modifier = Modifier.height(5.dp))
-                        LinearProgressIndicator(
-                            progress = { item.ratio.coerceIn(0f, 1f) },
+                        val animatedRatio by animateFloatAsState(
+                            targetValue = item.ratio.coerceIn(0f, 1f),
+                            animationSpec = tween(ZenithTheme.motionSpec.durationMs(420)),
+                            label = "budget_widget_bar_${item.categoryName}"
+                        )
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(6.dp)
-                                .clip(RoundedCornerShape(4.dp)),
-                            color = statusColor,
-                            trackColor = ZenithTheme.borderColor
-                        )
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(ZenithTheme.borderColor)
+                        ) {
+                            if (animatedRatio > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .fillMaxWidth(animatedRatio)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(statusColor)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -785,7 +815,7 @@ fun CustomizeHomeWidgetsSheet(
                 IconButton(
                     onClick = onDismiss,
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(40.dp)
                         .testTag("btn_close_widget_customizer")
                 ) {
                     Icon(Icons.Default.Close, contentDescription = "Close", tint = ZenithTheme.textSecondary)
@@ -881,7 +911,7 @@ fun CustomizeHomeWidgetsSheet(
                                 onClick = { onMoveWidget(item.type, -1) },
                                 enabled = index > 0,
                                 modifier = Modifier
-                                    .size(30.dp)
+                                    .size(36.dp)
                                     .testTag("widget_up_${item.type.name}")
                             ) {
                                 Icon(
@@ -895,7 +925,7 @@ fun CustomizeHomeWidgetsSheet(
                                 onClick = { onMoveWidget(item.type, 1) },
                                 enabled = index < configs.lastIndex,
                                 modifier = Modifier
-                                    .size(30.dp)
+                                    .size(36.dp)
                                     .testTag("widget_down_${item.type.name}")
                             ) {
                                 Icon(

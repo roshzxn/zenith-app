@@ -12,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -193,7 +195,7 @@ fun ProfileScreen(
             Column(modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
                 Text(
                     text = "Profile & Settings",
-                    fontSize = 23.sp,
+                    fontSize = 24.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = ZenithTheme.textPrimary
                 )
@@ -263,28 +265,31 @@ fun ProfileScreen(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(ZenithTheme.cardVariantSurface)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     currencies.forEach { curr ->
                         val isSelected = state.currencySymbol == curr
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = { onCurrencySelect(curr) },
-                            label = {
-                                Box(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = curr,
-                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
-                                        fontSize = 14.sp
-                                    )
-                                }
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (isSelected) ZenithTheme.solidIndigo else Color.Transparent)
+                                .clickable { onCurrencySelect(curr) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = curr,
+                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                fontSize = 14.sp,
+                                color = if (isSelected) Color.White else ZenithTheme.textSecondary
+                            )
+                        }
                     }
                 }
 
@@ -420,28 +425,31 @@ fun ProfileScreen(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(ZenithTheme.cardVariantSurface)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     listOf(75, 80, 85, 90).forEach { pct ->
                         val isSelected = budgetAlertThresholdPct == pct
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = { viewModel.setBudgetAlertThresholdPct(pct) },
-                            label = {
-                                Box(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "$pct%",
-                                        fontSize = 12.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                    )
-                                }
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (isSelected) ZenithTheme.solidIndigo else Color.Transparent)
+                                .clickable { viewModel.setBudgetAlertThresholdPct(pct) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "$pct%",
+                                fontSize = 12.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) Color.White else ZenithTheme.textSecondary
+                            )
+                        }
                     }
                 }
 
@@ -1487,123 +1495,114 @@ fun ProfileScreen(
                 Toast.makeText(context, "Unable to open link on this device.", Toast.LENGTH_SHORT).show()
             }
         }
-        Dialog(onDismissRequest = { showAboutDialog = false }) {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = ZenithTheme.cardSurface,
-                border = BorderStroke(1.dp, ZenithTheme.borderColor),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp)
-            ) {
-                Column(
+        ZenithFormDialogScaffold(
+            onDismissRequest = { showAboutDialog = false },
+            footer = {
+                Button(
+                    onClick = { showAboutDialog = false },
                     modifier = Modifier
-                        .verticalScroll(rememberScrollState())
-                        .padding(22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .fillMaxWidth()
+                        .height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidGreen)
                 ) {
-                    ZenithLogo(size = 50.dp)
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        "ZENITH",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 2.sp,
-                        color = ZenithTheme.textPrimary
-                    )
-                    Text(
-                        "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) • Your money. Your clarity.",
-                        fontSize = 11.5.sp,
-                        color = ZenithTheme.accentAmber,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Text(
-                        text = "Zenith is an offline-first personal & family finance manager with on-device OCR receipt scanning, Gemini voice capture, auto UPI tracking, and encrypted Supabase sync.",
-                        fontSize = 12.5.sp,
-                        color = ZenithTheme.textSecondary,
-                        lineHeight = 18.sp,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Text("Close", fontWeight = FontWeight.Bold, color = Color.White)
+                }
+            }
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                ZenithLogo(size = 50.dp)
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    "ZENITH",
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 2.sp,
+                    color = ZenithTheme.textPrimary
+                )
+                Text(
+                    "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) • Your money. Your clarity.",
+                    fontSize = 11.5.sp,
+                    color = ZenithTheme.accentAmber,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = "Zenith is an offline-first personal & family finance manager with on-device OCR receipt scanning, Gemini voice capture, auto UPI tracking, and encrypted Supabase sync.",
+                    fontSize = 12.5.sp,
+                    color = ZenithTheme.textSecondary,
+                    lineHeight = 18.sp,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(14.dp))
 
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = ZenithTheme.cardVariantSurface,
-                        border = BorderStroke(1.dp, ZenithTheme.borderColor),
-                        modifier = Modifier.fillMaxWidth()
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = ZenithTheme.cardVariantSurface,
+                    border = BorderStroke(1.dp, ZenithTheme.borderColor),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                        Text(
+                            text = "CRAFTED BY ROSHZEN",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.1.sp,
+                            color = ZenithTheme.accentIndigo
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Arun Roshan",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = ZenithTheme.textPrimary
+                        )
+                        Text(
+                            text = "Software Engineer & UI/UX Developer",
+                            fontSize = 11.5.sp,
+                            color = ZenithTheme.textSecondary
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = "CRAFTED BY ROSHZEN",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.1.sp,
-                                color = ZenithTheme.accentIndigo
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "Arun Roshan",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = ZenithTheme.textPrimary
-                            )
-                            Text(
-                                text = "Software Engineer & UI/UX Developer",
-                                fontSize = 11.5.sp,
-                                color = ZenithTheme.textSecondary
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                listOf(
-                                    "roshzen.in" to "https://roshzen.in",
-                                    "GitHub" to "https://github.com/roshzxn",
-                                    "LinkedIn" to "https://linkedin.com/in/arun-roshan",
-                                    "Instagram" to "https://instagram.com/roshzxn",
-                                    "Email" to "mailto:arunroshan1003@gmail.com"
-                                ).forEach { (label, url) ->
-                                    AssistChip(
-                                        onClick = { openExternalLink(url) },
-                                        label = {
-                                            Text(
-                                                text = label,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = ZenithTheme.textPrimary
-                                            )
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = if (label == "Email") Icons.Default.Email else Icons.AutoMirrored.Filled.OpenInNew,
-                                                contentDescription = label,
-                                                tint = ZenithTheme.accentIndigo,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                        }
-                                    )
-                                }
+                            listOf(
+                                "roshzen.in" to "https://roshzen.in",
+                                "GitHub" to "https://github.com/roshzxn",
+                                "LinkedIn" to "https://linkedin.com/in/arun-roshan",
+                                "Instagram" to "https://instagram.com/roshzxn",
+                                "Email" to "mailto:arunroshan1003@gmail.com"
+                            ).forEach { (label, url) ->
+                                AssistChip(
+                                    onClick = { openExternalLink(url) },
+                                    label = {
+                                        Text(
+                                            text = label,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = ZenithTheme.textPrimary
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = if (label == "Email") Icons.Default.Email else Icons.AutoMirrored.Filled.OpenInNew,
+                                            contentDescription = label,
+                                            tint = ZenithTheme.accentIndigo,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                )
                             }
                         }
-                    }
-
-                    Spacer(modifier = Modifier.height(18.dp))
-                    Button(
-                        onClick = { showAboutDialog = false },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidGreen)
-                    ) {
-                        Text("Close", fontWeight = FontWeight.Bold, color = Color.White)
                     }
                 }
             }
@@ -1611,52 +1610,42 @@ fun ProfileScreen(
     }
 
     if (showPrivacyDialog) {
-        Dialog(onDismissRequest = { showPrivacyDialog = false }) {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = ZenithTheme.cardSurface,
-                border = BorderStroke(1.dp, ZenithTheme.borderColor),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .verticalScroll(rememberScrollState())
-                        .padding(22.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.PrivacyTip, contentDescription = null, tint = ZenithTheme.accentGreen)
-                        Text(
-                            "Privacy & Data Safety",
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = ZenithTheme.textPrimary
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    listOf(
-                        "On-Device Financial Storage" to "Your ledger records live in a local Room SQLite database on your device so Zenith works 100% offline.",
-                        "Notification Listener Disclosure" to "When enabled, Zenith inspects incoming UPI & bank payment notifications on-device to extract merchant, amount, and account mode. Personal chats, OTPs, and unrelated alerts are ignored and never uploaded or sold.",
-                        "Receipt OCR & Voice Parsing" to "Receipt text extraction uses ML Kit on-device. Voice text or image hints sent to Gemini API (when triggered) are used strictly to structure your transaction.",
-                        "Cloud Sync & Account Deletion" to "When signed in, ledgers sync via HTTPS/TLS to Supabase with Row-Level Security. You can export your data anytime or permanently erase your account from Account Actions."
-                    ).forEach { (heading, body) ->
-                        Text(heading, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.textPrimary)
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Text(body, fontSize = 11.5.sp, color = ZenithTheme.textSecondary, lineHeight = 16.sp)
-                        Spacer(modifier = Modifier.height(10.dp))
-                    }
-                    Button(
-                        onClick = { showPrivacyDialog = false },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(42.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidIndigo)
-                    ) {
-                        Text("Understood", fontWeight = FontWeight.Bold, color = Color.White)
-                    }
+        ZenithFormDialogScaffold(
+            onDismissRequest = { showPrivacyDialog = false },
+            header = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.PrivacyTip, contentDescription = null, tint = ZenithTheme.accentGreen)
+                    Text(
+                        "Privacy & Data Safety",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = ZenithTheme.textPrimary
+                    )
                 }
+            },
+            footer = {
+                Button(
+                    onClick = { showPrivacyDialog = false },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidIndigo)
+                ) {
+                    Text("Understood", fontWeight = FontWeight.Bold, color = Color.White)
+                }
+            }
+        ) {
+            listOf(
+                "On-Device Financial Storage" to "Your ledger records live in a local Room SQLite database on your device so Zenith works 100% offline.",
+                "Notification Listener Disclosure" to "When enabled, Zenith inspects incoming UPI & bank payment notifications on-device to extract merchant, amount, and account mode. Personal chats, OTPs, and unrelated alerts are ignored and never uploaded or sold.",
+                "Receipt OCR & Voice Parsing" to "Receipt text extraction uses ML Kit on-device. Voice text or image hints sent to Gemini API (when triggered) are used strictly to structure your transaction.",
+                "Cloud Sync & Account Deletion" to "When signed in, ledgers sync via HTTPS/TLS to Supabase with Row-Level Security. You can export your data anytime or permanently erase your account from Account Actions."
+            ).forEach { (heading, body) ->
+                Text(heading, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.textPrimary)
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(body, fontSize = 11.5.sp, color = ZenithTheme.textSecondary, lineHeight = 16.sp)
+                Spacer(modifier = Modifier.height(10.dp))
             }
         }
     }
@@ -1714,42 +1703,35 @@ fun ProfileScreen(
     }
 
     if (showHelpDialog) {
-        Dialog(onDismissRequest = { showHelpDialog = false }) {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = ZenithTheme.cardSurface,
-                border = BorderStroke(1.dp, ZenithTheme.borderColor),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp)
-            ) {
-                Column(modifier = Modifier.padding(24.dp)) {
+        ZenithFormDialogScaffold(
+            onDismissRequest = { showHelpDialog = false },
+            header = {
+                Column {
                     Text("Voice Entry Guide", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.textPrimary)
                     Text("Speak your expense or income naturally", fontSize = 12.sp, color = ZenithTheme.textSecondary)
-                    Spacer(modifier = Modifier.height(14.dp))
-
-                    listOf(
-                        "• \"Spent 150 on lunch\"" to "Records ₹150 in Food & Dining",
-                        "• \"Paid 500 for petrol via UPI\"" to "Records ₹500 in Transportation",
-                        "• \"Received salary 50000 in bank\"" to "Records ₹50,000 Income",
-                        "• \"Got 200 cashback on Google Pay\"" to "Records ₹200 Income"
-                    ).forEach { (cmd, desc) ->
-                        Text(cmd, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.accentAmber)
-                        Text(desc, fontSize = 11.sp, color = ZenithTheme.textSecondary, modifier = Modifier.padding(bottom = 8.dp))
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Button(
-                        onClick = { showHelpDialog = false },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidGreen)
-                    ) {
-                        Text("Got it", fontWeight = FontWeight.Bold, color = Color.White)
-                    }
                 }
+            },
+            footer = {
+                Button(
+                    onClick = { showHelpDialog = false },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidGreen)
+                ) {
+                    Text("Got it", fontWeight = FontWeight.Bold, color = Color.White)
+                }
+            }
+        ) {
+            listOf(
+                "• \"Spent 150 on lunch\"" to "Records ₹150 in Food & Dining",
+                "• \"Paid 500 for petrol via UPI\"" to "Records ₹500 in Transportation",
+                "• \"Received salary 50000 in bank\"" to "Records ₹50,000 Income",
+                "• \"Got 200 cashback on Google Pay\"" to "Records ₹200 Income"
+            ).forEach { (cmd, desc) ->
+                Text(cmd, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.accentAmber)
+                Text(desc, fontSize = 11.sp, color = ZenithTheme.textSecondary, modifier = Modifier.padding(bottom = 8.dp))
             }
         }
     }
@@ -2113,12 +2095,22 @@ fun PreferenceSwitchRow(
     onCheckedChange: (Boolean) -> Unit
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange
+            )
+            .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -2145,7 +2137,7 @@ fun PreferenceSwitchRow(
 
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = ZenithTheme.solidGreen,
@@ -2169,7 +2161,9 @@ fun PreferenceActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() },
+            .clip(RoundedCornerShape(10.dp))
+            .clickable { onClick() }
+            .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -2453,7 +2447,7 @@ fun UpiNotificationSettingsDialog(
                     }
                 }
 
-                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Default.Close, contentDescription = "Close", tint = ZenithTheme.textSecondary)
                 }
             }
@@ -2469,11 +2463,11 @@ fun UpiNotificationSettingsDialog(
                         .weight(1f)
                         .height(44.dp),
                     shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp)
+                    contentPadding = PaddingValues(horizontal = 6.dp)
                 ) {
                     Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(3.dp))
-                    Text("Test Modal", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text("Test Modal", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 OutlinedButton(
@@ -2482,11 +2476,11 @@ fun UpiNotificationSettingsDialog(
                         .weight(1f)
                         .height(44.dp),
                     shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp)
+                    contentPadding = PaddingValues(horizontal = 6.dp)
                 ) {
                     Icon(Icons.Default.Notifications, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(3.dp))
-                    Text("Test Shade", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text("Test Shade", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 Button(
@@ -2495,9 +2489,10 @@ fun UpiNotificationSettingsDialog(
                         .weight(0.9f)
                         .height(44.dp),
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidGreen)
+                    colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidGreen),
+                    contentPadding = PaddingValues(horizontal = 6.dp)
                 ) {
-                    Text("Done", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color.White)
+                    Text("Done", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

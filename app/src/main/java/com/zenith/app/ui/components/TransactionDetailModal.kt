@@ -56,6 +56,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -210,7 +211,7 @@ fun TransactionDetailModal(
                         onDismiss()
                     },
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(40.dp)
                         .testTag("close_detail_modal")
                 ) {
                     Icon(Icons.Default.Close, contentDescription = "Close", tint = ZenithTheme.textSecondary)
@@ -582,7 +583,7 @@ fun TransactionDetailModal(
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                                     Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(15.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Edit", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1)
+                                    Text("Edit", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -604,7 +605,7 @@ fun TransactionDetailModal(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                                 Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Share", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1)
+                                Text("Share", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                             }
                         }
 
@@ -625,7 +626,7 @@ fun TransactionDetailModal(
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                                     Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(15.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Delete", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                                    Text("Delete", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }

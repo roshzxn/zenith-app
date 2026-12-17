@@ -1,6 +1,7 @@
 package com.zenith.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -135,12 +136,12 @@ fun TransactionsScreen(
             ) {
                 if (onOpenVoiceAssistant != null) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(13.dp),
                         color = ZenithTheme.accentIndigo.copy(alpha = 0.14f),
-                        border = BorderStroke(1.dp, ZenithTheme.accentIndigo.copy(alpha = 0.35f)),
+                        border = BorderStroke(0.75.dp, ZenithTheme.accentIndigo.copy(alpha = 0.35f)),
                         modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(13.dp))
                             .clickable { onOpenVoiceAssistant.invoke() }
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -148,35 +149,35 @@ fun TransactionsScreen(
                                 Icons.Default.Mic,
                                 contentDescription = "Voice Entry",
                                 tint = ZenithTheme.accentIndigo,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(13.dp),
                     color = ZenithTheme.solidGreen,
                     modifier = Modifier
-                        .height(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .height(42.dp)
+                        .clip(RoundedCornerShape(13.dp))
                         .clickable { onOpenAddTransaction() }
                         .testTag("fab_add_transaction")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             Icons.Default.Add,
                             contentDescription = "Add Transaction",
                             tint = Color.White,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(17.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
                         Text(
                             text = "Add",
-                            fontSize = 12.sp,
+                            fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White
                         )
@@ -235,30 +236,97 @@ fun TransactionsScreen(
             }
 
             item(key = "activity_type_chips") {
+                val hasActiveFilters = state.searchQuery.isNotBlank() ||
+                    state.selectedFilterType != null ||
+                    selectedDateRange != "ALL" ||
+                    state.selectedFilterCategory != null ||
+                    state.selectedFilterMemberId != null ||
+                    state.selectedFilterLabel != null
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FilterChip(
-                        selected = state.selectedFilterType == null,
-                        onClick = { onFilterTypeChange(null) },
-                        label = { Text("All", fontWeight = FontWeight.SemiBold, fontSize = 12.sp) },
-                        modifier = Modifier.testTag("filter_all_chip")
-                    )
-                    FilterChip(
-                        selected = state.selectedFilterType == TransactionType.EXPENSE,
-                        onClick = { onFilterTypeChange(TransactionType.EXPENSE) },
-                        label = { Text("Expenses", fontWeight = FontWeight.SemiBold, fontSize = 12.sp) },
-                        modifier = Modifier.testTag("filter_expense_chip")
-                    )
-                    FilterChip(
-                        selected = state.selectedFilterType == TransactionType.INCOME,
-                        onClick = { onFilterTypeChange(TransactionType.INCOME) },
-                        label = { Text("Income", fontWeight = FontWeight.SemiBold, fontSize = 12.sp) },
-                        modifier = Modifier.testTag("filter_income_chip")
-                    )
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(ZenithTheme.cardVariantSurface)
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        listOf(
+                            Triple(null, "All", "filter_all_chip"),
+                            Triple(TransactionType.EXPENSE, "Expenses", "filter_expense_chip"),
+                            Triple(TransactionType.INCOME, "Income", "filter_income_chip")
+                        ).forEach { (type, label, tag) ->
+                            val isSelected = state.selectedFilterType == type
+                            val activeBg = when (type) {
+                                TransactionType.EXPENSE -> ZenithTheme.solidRed
+                                TransactionType.INCOME -> ZenithTheme.solidGreen
+                                null -> ZenithTheme.solidIndigo
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(34.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(if (isSelected) activeBg else Color.Transparent)
+                                    .clickable { onFilterTypeChange(type) }
+                                    .testTag(tag),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) Color.White else ZenithTheme.textSecondary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+
+                    if (hasActiveFilters) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = ZenithTheme.cardSurface,
+                            border = BorderStroke(0.75.dp, ZenithTheme.borderColor),
+                            modifier = Modifier
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    onSearchQueryChange("")
+                                    onFilterTypeChange(null)
+                                    selectedDateRange = "ALL"
+                                    onFilterCategoryChange(null)
+                                    onSelectMemberFilter?.invoke(null)
+                                    onSelectLabelFilter?.invoke(null)
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Default.Clear,
+                                    contentDescription = "Reset Filters",
+                                    tint = ZenithTheme.accentAmber,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "Reset",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = ZenithTheme.textPrimary
+                                )
+                            }
+                        }
+                    }
                 }
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(8.dp))
             }
 
             item(key = "activity_date_chips") {
@@ -273,16 +341,11 @@ fun TransactionsScreen(
                         "TODAY" to "Today"
                     )
                     items(dateRanges, key = { it.first }) { (key, label) ->
-                        FilterChip(
-                            selected = selectedDateRange == key,
-                            onClick = { selectedDateRange = key },
-                            label = {
-                                Text(
-                                    label,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (selectedDateRange == key) FontWeight.Bold else FontWeight.Normal
-                                )
-                            }
+                        val isSelected = selectedDateRange == key
+                        ActivityCompactPill(
+                            label = label,
+                            selected = isSelected,
+                            onClick = { selectedDateRange = key }
                         )
                     }
                 }
@@ -295,20 +358,21 @@ fun TransactionsScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     item {
-                        FilterChip(
+                        ActivityCompactPill(
+                            label = "All Categories",
                             selected = state.selectedFilterCategory == null,
-                            onClick = { onFilterCategoryChange(null) },
-                            label = { Text("All Categories", fontSize = 11.sp) }
+                            onClick = { onFilterCategoryChange(null) }
                         )
                     }
                     items(distinctCategories, key = { "cat_${it.name}" }) { cat ->
-                        FilterChip(
-                            selected = state.selectedFilterCategory == cat.name,
+                        val isSelected = state.selectedFilterCategory == cat.name
+                        ActivityCompactPill(
+                            label = cat.name,
+                            selected = isSelected,
                             onClick = {
-                                if (state.selectedFilterCategory == cat.name) onFilterCategoryChange(null)
+                                if (isSelected) onFilterCategoryChange(null)
                                 else onFilterCategoryChange(cat.name)
-                            },
-                            label = { Text(cat.name, fontSize = 11.sp, maxLines = 1, softWrap = false) }
+                            }
                         )
                     }
                 }
@@ -322,31 +386,24 @@ fun TransactionsScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         item {
-                            FilterChip(
+                            ActivityCompactPill(
+                                label = "All Members",
                                 selected = state.selectedFilterMemberId == null,
-                                onClick = { onSelectMemberFilter(null) },
-                                label = { Text("All Members", fontSize = 11.sp) }
+                                onClick = { onSelectMemberFilter(null) }
                             )
                         }
                         items(state.activeFamilyMembers, key = { "mem_${it.userId}" }) { member ->
                             val selected = state.selectedFilterMemberId == member.userId
-                            FilterChip(
+                            val labelTxt = if (member.memberLabel.isNotBlank()) {
+                                "${member.avatarEmoji} ${member.displayName} (${member.memberLabel})"
+                            } else {
+                                "${member.avatarEmoji} ${member.displayName}"
+                            }
+                            ActivityCompactPill(
+                                label = labelTxt,
                                 selected = selected,
                                 onClick = {
                                     onSelectMemberFilter(if (selected) null else member.userId)
-                                },
-                                label = {
-                                    val labelTxt = if (member.memberLabel.isNotBlank()) {
-                                        "${member.avatarEmoji} ${member.displayName} (${member.memberLabel})"
-                                    } else {
-                                        "${member.avatarEmoji} ${member.displayName}"
-                                    }
-                                    Text(
-                                        labelTxt,
-                                        fontSize = 11.sp,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
                                 }
                             )
                         }
@@ -362,18 +419,18 @@ fun TransactionsScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         item {
-                            FilterChip(
+                            ActivityCompactPill(
+                                label = "All Labels",
                                 selected = state.selectedFilterLabel == null,
-                                onClick = { onSelectLabelFilter(null) },
-                                label = { Text("All Labels", fontSize = 11.sp) }
+                                onClick = { onSelectLabelFilter(null) }
                             )
                         }
                         items(distinctCustomLabels, key = { "lbl_$it" }) { lbl ->
                             val selected = state.selectedFilterLabel.equals(lbl, ignoreCase = true)
-                            FilterChip(
+                            ActivityCompactPill(
+                                label = "#$lbl",
                                 selected = selected,
-                                onClick = { onSelectLabelFilter(if (selected) null else lbl) },
-                                label = { Text("#$lbl", fontSize = 11.sp, maxLines = 1) }
+                                onClick = { onSelectLabelFilter(if (selected) null else lbl) }
                             )
                         }
                     }
@@ -429,6 +486,47 @@ fun TransactionsScreen(
                     }
                 }
             } else {
+                item(key = "activity_filtered_summary") {
+                    val filteredIn = filteredTransactions.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
+                    val filteredOut = filteredTransactions.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+                    val numFmt = ZenithTheme.numberFormat
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = ZenithTheme.cardSurface,
+                        border = BorderStroke(0.75.dp, ZenithTheme.borderColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (state.isBalanceHidden) "In: ${state.currencySymbol}••••"
+                                else "In: +${state.currencySymbol}${com.zenith.app.data.util.AmountFormatter.formatNumber(filteredIn, 0, numFmt)}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = ZenithTheme.accentGreen
+                            )
+                            Text(
+                                text = "${filteredTransactions.size} entries",
+                                fontSize = 11.sp,
+                                color = ZenithTheme.textMuted
+                            )
+                            Text(
+                                text = if (state.isBalanceHidden) "Out: ${state.currencySymbol}••••"
+                                else "Out: -${state.currencySymbol}${com.zenith.app.data.util.AmountFormatter.formatNumber(filteredOut, 0, numFmt)}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = ZenithTheme.accentRed
+                            )
+                        }
+                    }
+                }
                 groupedTransactions.forEach { (dateHeader, txList) ->
                     item(key = "header_$dateHeader") {
                         val dayExpense = txList.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
@@ -537,5 +635,39 @@ fun TransactionsScreen(
             containerColor = ZenithTheme.cardSurface,
             shape = RoundedCornerShape(20.dp)
         )
+    }
+}
+
+@Composable
+private fun ActivityCompactPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(11.dp),
+        color = if (selected) ZenithTheme.accentIndigo.copy(alpha = 0.18f) else ZenithTheme.cardSurface,
+        border = BorderStroke(
+            width = 0.75.dp,
+            color = if (selected) ZenithTheme.accentIndigo.copy(alpha = 0.45f) else ZenithTheme.borderColor
+        ),
+        modifier = Modifier
+            .height(35.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                fontSize = 11.5.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) ZenithTheme.accentIndigo else ZenithTheme.textSecondary,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
     }
 }

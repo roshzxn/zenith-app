@@ -43,7 +43,7 @@ import com.zenith.app.data.upi.UpiPaymentInfo
 import com.zenith.app.data.upi.UpiService
 import com.zenith.app.ui.theme.ZenithTheme
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun UPIPaySheet(
     currencySymbol: String,
@@ -176,9 +176,10 @@ fun UPIPaySheet(
         )
 
         // Quick Amount Chips
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             listOf(50, 100, 200, 500, 1000).forEach { chipAmount ->
                 SuggestionChip(

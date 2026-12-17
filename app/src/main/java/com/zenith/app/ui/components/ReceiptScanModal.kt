@@ -427,73 +427,93 @@ fun ReceiptScanModal(
         }
     )
 
-    Dialog(
+    ZenithFormDialogScaffold(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-    ) {
-        ConfigureDialogImeWindow()
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = ZenithTheme.cardSurface,
-            border = BorderStroke(1.dp, ZenithTheme.borderColor),
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 14.dp, vertical = 12.dp)
-                .dismissKeyboardOnTap()
-                .testTag("receipt_scan_modal")
-        ) {
-            Column(
-                modifier = Modifier
-                    .padding(20.dp)
-                    .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally
+        anchorBottom = true,
+        modifier = Modifier.testTag("receipt_scan_modal"),
+        header = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(ZenithTheme.accentPurple.copy(alpha = 0.2f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
-                                contentDescription = null,
-                                tint = ZenithTheme.accentPurple,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = "Receipt Scanner",
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = ZenithTheme.textPrimary
-                            )
-                            Text(
-                                text = "Itemized expense & tax extraction",
-                                fontSize = 11.sp,
-                                color = ZenithTheme.textSecondary
-                            )
-                        }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(ZenithTheme.accentPurple.copy(alpha = 0.2f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
+                            contentDescription = null,
+                            tint = ZenithTheme.accentPurple,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
-
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp).testTag("close_receipt_modal")) {
-                        Icon(Icons.Default.Close, contentDescription = "Close", tint = ZenithTheme.textSecondary)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = "Receipt Scanner",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = ZenithTheme.textPrimary
+                        )
+                        Text(
+                            text = "Itemized expense & tax extraction",
+                            fontSize = 11.sp,
+                            color = ZenithTheme.textSecondary
+                        )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp).testTag("close_receipt_modal")) {
+                    Icon(Icons.Default.Close, contentDescription = "Close", tint = ZenithTheme.textSecondary)
+                }
+            }
+        },
+        footer = if (!isOcrRunning && !isProcessing && !ocrFailed && parsedReceipt != null) {
+            {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = {
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
+                            handleSaveExecution(force = false)
+                        },
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("confirm_receipt_save_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Save Scanned Expense", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    }
+
+                    TextButton(
+                        onClick = {
+                            selectedBitmap = null
+                            selectedImageUri = null
+                            tempCameraUri = null
+                            extractedRawText = null
+                            receiptItems = emptyList()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Scan Another Receipt", color = ZenithTheme.textSecondary, fontSize = 12.sp)
+                    }
+                }
+            }
+        } else null
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
 
                 // Camera Permission Warning Banner if Denied
                 if (isCameraPermissionDenied) {
@@ -778,7 +798,7 @@ fun ReceiptScanModal(
                                             onClick = {
                                                 receiptItems = receiptItems.toMutableList().also { it.removeAt(index) }
                                             },
-                                            modifier = Modifier.size(24.dp)
+                                            modifier = Modifier.size(36.dp)
                                         ) {
                                             Icon(Icons.Default.Close, contentDescription = "Remove", tint = ZenithTheme.accentRed.copy(alpha = 0.75f), modifier = Modifier.size(14.dp))
                                         }
@@ -896,38 +916,6 @@ fun ReceiptScanModal(
                             }
                         }
                     }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Actions: [Save Expense], [Scan Again]
-                    Button(
-                        onClick = { handleSaveExecution(force = false) },
-                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("confirm_receipt_save_button"),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = Color.White
-                        )
-                    ) {
-                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Save Scanned Expense", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    TextButton(
-                        onClick = {
-                            selectedBitmap = null
-                            selectedImageUri = null
-                            tempCameraUri = null
-                            extractedRawText = null
-                            receiptItems = emptyList()
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Scan Another Receipt", color = ZenithTheme.textSecondary, fontSize = 12.sp)
-                    }
                 } else {
                     // Empty Initial State
                     Surface(
@@ -1019,7 +1007,6 @@ fun ReceiptScanModal(
                 }
             }
         }
-    }
 
     // --- ADD ITEM MANUALLY DIALOG ---
     if (showAddItemDialog) {

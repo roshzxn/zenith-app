@@ -1,6 +1,8 @@
 package com.zenith.app.ui.components
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -32,7 +34,7 @@ import com.zenith.app.ui.theme.*
 import java.text.SimpleDateFormat
 import java.util.*
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun TransactionItemCard(
     transaction: TransactionEntity,
@@ -53,13 +55,13 @@ fun TransactionItemCard(
     val isCompact = ZenithTheme.cardDensity == ZenithCardDensity.COMPACT
 
     Surface(
-        shape = RoundedCornerShape(if (isCompact) 16.dp else 20.dp),
+        shape = RoundedCornerShape(if (isCompact) 16.dp else 18.dp),
         color = ZenithTheme.cardGlassBackground,
-        border = androidx.compose.foundation.BorderStroke(1.dp, ZenithTheme.borderColor),
+        border = androidx.compose.foundation.BorderStroke(0.75.dp, ZenithTheme.borderColor),
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = if (isCompact) 3.dp else 4.dp)
-            .clip(RoundedCornerShape(if (isCompact) 16.dp else 20.dp))
+            .clip(RoundedCornerShape(if (isCompact) 16.dp else 18.dp))
             .combinedClickable(
                 onClick = { onClick?.invoke(transaction) },
                 onLongClick = { onLongClick?.invoke(transaction) }
@@ -79,8 +81,8 @@ fun TransactionItemCard(
                     .clip(RoundedCornerShape(14.dp))
                     .background(typeColor.copy(alpha = containerAlpha))
                     .border(
-                        1.dp,
-                        typeColor.copy(alpha = 0.35f),
+                        0.75.dp,
+                        typeColor.copy(alpha = 0.25f),
                         RoundedCornerShape(14.dp)
                     ),
                 contentAlignment = Alignment.Center
@@ -131,15 +133,16 @@ fun TransactionItemCard(
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                FlowRow(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     // Category Badge Pill
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = ZenithTheme.cardVariantSurface,
-                        modifier = Modifier.padding(end = 6.dp)
+                        modifier = Modifier.align(Alignment.CenterVertically)
                     ) {
                         Text(
                             text = transaction.category,
@@ -157,15 +160,16 @@ fun TransactionItemCard(
                         fontSize = 11.sp,
                         color = ZenithTheme.textSecondary,
                         maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.align(Alignment.CenterVertically)
                     )
 
                     if (transaction.customLabel.isNotBlank()) {
-                        Spacer(modifier = Modifier.width(6.dp))
                         Surface(
                             shape = RoundedCornerShape(6.dp),
                             color = ZenithTheme.accentIndigo.copy(alpha = containerAlpha),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, ZenithTheme.accentIndigo.copy(alpha = 0.3f))
+                            border = androidx.compose.foundation.BorderStroke(1.dp, ZenithTheme.accentIndigo.copy(alpha = 0.3f)),
+                            modifier = Modifier.align(Alignment.CenterVertically)
                         ) {
                             Text(
                                 text = transaction.customLabel,
@@ -173,7 +177,8 @@ fun TransactionItemCard(
                                 fontWeight = FontWeight.SemiBold,
                                 color = ZenithTheme.accentIndigo,
                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                             )
                         }
                     }

@@ -245,7 +245,7 @@ fun HomeScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.width(11.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -276,12 +276,12 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(13.dp),
                         color = ZenithTheme.cardSurface,
                         border = BorderStroke(0.75.dp, ZenithTheme.borderColor),
                         modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(13.dp))
                             .clickable { onNavigateToActivity() }
                             .testTag("btn_header_search")
                     ) {
@@ -290,27 +290,27 @@ fun HomeScreen(
                                 imageVector = Icons.Default.Search,
                                 contentDescription = "Search Transactions",
                                 tint = ZenithTheme.textSecondary,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
 
                     val isCurrentlySyncing = syncUiState is SyncUiState.Syncing
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(13.dp),
                         color = ZenithTheme.cardSurface,
                         border = BorderStroke(
                             0.75.dp,
                             if (isCurrentlySyncing) ZenithTheme.accentCyan.copy(alpha = 0.5f) else ZenithTheme.borderColor
                         ),
                         modifier = Modifier
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(13.dp))
                             .clickable { onSyncNow?.invoke() }
                             .testTag("btn_header_sync")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 8.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (isCurrentlySyncing) {
@@ -328,7 +328,7 @@ fun HomeScreen(
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
                                     text = if (syncUiState is SyncUiState.Error) "Offline" else "Sync",
-                                    fontSize = 11.sp,
+                                    fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = ZenithTheme.textPrimary,
                                     maxLines = 1
@@ -338,21 +338,32 @@ fun HomeScreen(
                     }
 
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = ZenithTheme.accentIndigo.copy(alpha = 0.14f),
-                        border = BorderStroke(0.75.dp, ZenithTheme.accentIndigo.copy(alpha = 0.35f)),
+                        shape = RoundedCornerShape(13.dp),
+                        color = ZenithTheme.solidGreen,
                         modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onOpenVoiceAssistant() }
-                            .testTag("btn_voice_entry_header")
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .clickable { onOpenAddTransaction() }
+                            .testTag("btn_add_entry_header")
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Icon(
-                                imageVector = Icons.Default.Mic,
-                                contentDescription = "Voice Assistant",
-                                tint = ZenithTheme.accentIndigo,
+                                imageVector = Icons.Default.Add,
+                                contentDescription = "Add Expense or Income",
+                                tint = Color.White,
                                 modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Add",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -772,8 +783,8 @@ fun HomeScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(64.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .height(72.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 QuickActionCard(
                     icon = Icons.Default.QrCodeScanner,
@@ -817,10 +828,8 @@ fun HomeScreen(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
-        }
 
-        // --- 2B. DASHBOARD WIDGETS HEADER ---
-        item(key = "home_widgets_toolbar") {
+            // Dashboard Widgets Toolbar (co-composed with quick actions so scroll-to-customize always resolves)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -848,12 +857,13 @@ fun HomeScreen(
                     color = ZenithTheme.cardVariantSurface,
                     border = BorderStroke(0.75.dp, ZenithTheme.borderColor),
                     modifier = Modifier
+                        .heightIn(min = 34.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { showCustomizeWidgetsSheet = true }
                         .testTag("btn_customize_widgets")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -1010,12 +1020,13 @@ fun HomeScreen(
                                     shape = RoundedCornerShape(10.dp),
                                     color = ZenithTheme.solidGreen,
                                     modifier = Modifier
+                                        .heightIn(min = 34.dp)
                                         .clip(RoundedCornerShape(10.dp))
                                         .clickable { onOpenAddTransaction() }
                                         .testTag("fab_add_transaction")
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(Icons.Default.Add, contentDescription = "Add Transaction", tint = Color.White, modifier = Modifier.size(14.dp))
@@ -1026,7 +1037,8 @@ fun HomeScreen(
 
                                 TextButton(
                                     onClick = onNavigateToActivity,
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier.heightIn(min = 36.dp)
                                 ) {
                                     Text(
                                         text = "See all →",
@@ -1199,7 +1211,8 @@ fun HomeScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             TextButton(
                                 onClick = { onQuickLogPendingDetection?.invoke(latest) },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.heightIn(min = 36.dp)
                             ) {
                                 Text(
                                     text = "Log",
@@ -1211,7 +1224,8 @@ fun HomeScreen(
                             if (pendingDetections.size > 1 && onDismissAllPendingDetections != null) {
                                 TextButton(
                                     onClick = { onDismissAllPendingDetections.invoke() },
-                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                                    modifier = Modifier.heightIn(min = 36.dp)
                                 ) {
                                     Text(
                                         text = "Clear",
@@ -1222,7 +1236,7 @@ fun HomeScreen(
                             }
                             IconButton(
                                 onClick = { onDismissPendingDetection?.invoke(latest) },
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(36.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
@@ -1283,13 +1297,16 @@ fun HomeScreen(
 
                             Spacer(modifier = Modifier.width(12.dp))
 
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
                                         text = "Upcoming Auto-Pay & Bills",
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = ZenithTheme.textPrimary
+                                        color = ZenithTheme.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     val dueBadgeColor = if (diffDays <= 1) ZenithTheme.accentRed else ZenithTheme.accentAmber
@@ -1302,6 +1319,7 @@ fun HomeScreen(
                                             fontSize = 9.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = dueBadgeColor,
+                                            maxLines = 1,
                                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                                         )
                                     }
@@ -1312,10 +1330,14 @@ fun HomeScreen(
                                 Text(
                                     text = "${earliestBill.title}${if (upcomingBills.size > 1) " + ${upcomingBills.size - 1} more" else ""} • Tap to view",
                                     fontSize = 11.sp,
-                                    color = ZenithTheme.textSecondary
+                                    color = ZenithTheme.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
+
+                        Spacer(modifier = Modifier.width(8.dp))
 
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
@@ -1377,11 +1399,11 @@ fun HomeScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(4.dp))
         }
 
         item(key = "home_bottom_spacer") {
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(4.dp))
         }
     }
 
@@ -1528,10 +1550,10 @@ private fun HeroNetBalanceCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         IconButton(
                             onClick = onToggleHideBalance,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(36.dp)
                         ) {
                             Icon(
                                 imageVector = if (state.isBalanceHidden) Icons.Default.VisibilityOff else Icons.Default.Visibility,
@@ -1581,10 +1603,10 @@ private fun HeroNetBalanceCard(
                     currencySymbol = state.currencySymbol,
                     isMasked = state.isBalanceHidden,
                     decimalPlaces = 2,
-                    fontSize = 34.sp,
+                    fontSize = 36.sp,
                     fontWeight = FontWeight.Black,
                     color = ZenithTheme.textPrimary,
-                    letterSpacing = (-0.5).sp,
+                    letterSpacing = (-0.8).sp,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -1691,6 +1713,29 @@ private fun HeroNetBalanceCard(
                     }
                 }
 
+                if (totalIncome > 0.0 || totalExpense > 0.0) {
+                    val flowVolume = (totalIncome + totalExpense).coerceAtLeast(1.0)
+                    val inflowRatio = (totalIncome / flowVolume).toFloat().coerceIn(0.04f, 0.96f)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(CircleShape)
+                            .background(ZenithTheme.accentRed.copy(alpha = 0.38f))
+                    ) {
+                        if (totalIncome > 0.0) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(if (totalExpense <= 0.0) 1f else inflowRatio)
+                                    .clip(CircleShape)
+                                    .background(ZenithTheme.accentGreen)
+                            )
+                        }
+                    }
+                }
+
                 if (financialContext.isFamilyModeActive) {
                     val sharedLimit = state.budgets.firstOrNull {
                         it.categoryName.equals("Overall", ignoreCase = true)
@@ -1744,15 +1789,23 @@ private fun HeroNetBalanceCard(
                                     animationSpec = tween(ZenithTheme.motionSpec.durationMs(450)),
                                     label = "home_family_budget_progress"
                                 )
-                                LinearProgressIndicator(
-                                    progress = { animatedBudgetProgress },
+                                Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(5.dp)
-                                        .clip(RoundedCornerShape(3.dp)),
-                                    color = if (remaining >= 0) ZenithTheme.accentCyan else ZenithTheme.accentRed,
-                                    trackColor = ZenithTheme.borderColor
-                                )
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(ZenithTheme.borderColor)
+                                ) {
+                                    if (animatedBudgetProgress > 0f) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxHeight()
+                                                .fillMaxWidth(animatedBudgetProgress)
+                                                .clip(RoundedCornerShape(3.dp))
+                                                .background(if (remaining >= 0) ZenithTheme.accentCyan else ZenithTheme.accentRed)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1776,7 +1829,7 @@ fun QuickActionCard(
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = ZenithTheme.cardSurface,
-        border = BorderStroke(0.75.dp, ZenithTheme.borderColor),
+        border = BorderStroke(0.75.dp, accentColor.copy(alpha = if (ZenithTheme.isDark) 0.22f else 0.28f)),
         modifier = modifier
             .fillMaxHeight()
             .clip(RoundedCornerShape(18.dp))
@@ -1789,14 +1842,14 @@ fun QuickActionCard(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(vertical = 6.dp),
+                .padding(horizontal = 4.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
             Box(
                 modifier = Modifier
-                    .size(28.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(11.dp))
                     .background(containerColor),
                 contentAlignment = Alignment.Center
             ) {
@@ -1804,16 +1857,17 @@ fun QuickActionCard(
                     imageVector = icon,
                     contentDescription = label,
                     tint = accentColor,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(17.dp)
                 )
             }
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(5.dp))
             Text(
                 text = label,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = ZenithTheme.textPrimary,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
