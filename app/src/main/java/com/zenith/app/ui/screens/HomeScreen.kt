@@ -721,7 +721,11 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        items(financialContext.activeMembers, key = { it.userId }) { member ->
+                        items(
+                            items = financialContext.activeMembers,
+                            key = { it.userId },
+                            contentType = { "family_member_chip" }
+                        ) { member ->
                             val isSelf = member.userId == financialContext.currentUserId
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
@@ -893,7 +897,7 @@ fun HomeScreen(
         }
 
         if (enabledWidgets.isEmpty()) {
-            item(key = "home_widgets_empty") {
+            item(key = "home_widgets_empty", contentType = "widgets_empty") {
                 CleanCard(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1054,7 +1058,7 @@ fun HomeScreen(
                     }
 
                     if (displayedTransactions.isEmpty()) {
-                        item(key = "widget_recent_transactions_empty") {
+                        item(key = "widget_recent_transactions_empty", contentType = "recent_empty") {
                             Surface(
                                 shape = RoundedCornerShape(20.dp),
                                 color = ZenithTheme.cardGlassBackground,

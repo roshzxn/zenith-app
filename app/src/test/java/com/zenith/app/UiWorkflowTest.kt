@@ -601,4 +601,89 @@ class UiWorkflowTest {
         composeTestRule.onNodeWithTag("btn_pick_tx_time").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Cash").performScrollTo().assertIsDisplayed()
     }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w411dp-h915dp-xxhdpi")
+    fun testRedesignedSplashScreenActions() {
+        var registerClicks = 0
+        var loginClicks = 0
+        var guestClicks = 0
+        var googleClicks = 0
+
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.setContent {
+            CashFlowTheme(motionSpec = com.zenith.app.ui.theme.ZenithMotionSpec.REDUCED) {
+                SplashScreen(
+                    onNavigateToLogin = { loginClicks++ },
+                    onNavigateToRegister = { registerClicks++ },
+                    onContinueAsGuest = { guestClicks++ },
+                    onGoogleSignIn = { googleClicks++ },
+                    initialShowGetStarted = false
+                )
+            }
+        }
+        composeTestRule.mainClock.advanceTimeBy(500)
+        composeTestRule.waitForIdle()
+
+        // Step 1: 4-slide illustrated tour
+        composeTestRule.onNodeWithTag("zenith_splash_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Track Every Rupee Clearly").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("splash_btn_next").assertIsDisplayed().performClick()
+        composeTestRule.mainClock.advanceTimeBy(400)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Scan Bills & UPI Automatically").assertIsDisplayed()
+
+        // Skip straight to Step 2: Dedicated Get Started screen
+        composeTestRule.onNodeWithTag("splash_btn_skip").assertIsDisplayed().performClick()
+        composeTestRule.mainClock.advanceTimeBy(400)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Welcome to Zenith").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("splash_btn_get_started").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("splash_btn_google").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("splash_btn_sign_in").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("splash_btn_guest").assertIsDisplayed().performClick()
+        composeTestRule.mainClock.advanceTimeBy(200)
+        composeTestRule.waitForIdle()
+
+        assertEquals(1, registerClicks)
+        assertEquals(1, googleClicks)
+        assertEquals(1, loginClicks)
+        assertEquals(1, guestClicks)
+
+        // Replay tour via View Tour button
+        composeTestRule.onNodeWithTag("splash_btn_view_tour").assertIsDisplayed().performClick()
+        composeTestRule.mainClock.advanceTimeBy(400)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("splash_btn_skip").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w411dp-h915dp-xxhdpi")
+    fun testRedesignedSplashScreenLightMode() {
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.setContent {
+            CashFlowTheme(
+                isDarkMode = false,
+                motionSpec = com.zenith.app.ui.theme.ZenithMotionSpec.REDUCED
+            ) {
+                SplashScreen(
+                    onNavigateToLogin = {},
+                    onNavigateToRegister = {},
+                    onContinueAsGuest = {},
+                    onGoogleSignIn = {},
+                    initialShowGetStarted = true
+                )
+            }
+        }
+        composeTestRule.mainClock.advanceTimeBy(500)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("zenith_splash_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Welcome to Zenith").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("splash_btn_get_started").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("splash_btn_google").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("splash_btn_sign_in").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("splash_btn_guest").assertIsDisplayed()
+    }
 }

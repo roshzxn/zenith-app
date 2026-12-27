@@ -3,12 +3,8 @@ package com.zenith.app.ui.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -20,15 +16,15 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.zenith.app.data.util.AmountFormatter
 import com.zenith.app.ui.theme.ZenithTheme
+import kotlin.math.abs
 
 private val TabularNumStyle = TextStyle(fontFeatureSettings = "tnum")
 
 /**
- * Lightweight high-FPS Rolling Number Ticker for Jetpack Compose.
+ * Lightweight single-node numeric ticker for Jetpack Compose.
  *
- * Avoids BoxWithConstraints subcomposition and per-digit AnimatedContent state machines
- * during scroll/initial render, animating smoothly via a single shared GPU-layer Animatable
- * only when the formatted value actually changes.
+ * Uses tabular figures ("tnum"), avoids BoxWithConstraints subcomposition and per-digit
+ * AnimatedContent allocations, and runs a single GPU-layer slide/fade only when the value changes.
  */
 @Composable
 fun RollingCounterText(
@@ -61,7 +57,7 @@ fun RollingCounterText(
     val motionSpec = ZenithTheme.motionSpec
     val fullText = remember(amount, currencySymbol, prefix, decimalPlaces, formatStyle) {
         val isNegative = amount < 0
-        val absAmount = kotlin.math.abs(amount)
+        val absAmount = abs(amount)
         val formattedNumber = AmountFormatter.formatNumber(
             amount = absAmount,
             decimalPlaces = decimalPlaces,
@@ -97,68 +93,42 @@ fun RollingCounterText(
     }
 
     var previousAmount by remember { mutableDoubleStateOf(amount) }
-    var previousText by remember { mutableStateOf(fullText) }
     val transitionProgress = remember { Animatable(1f) }
     val slideDirection = remember(amount, previousAmount) {
         if (amount >= previousAmount) 1f else -1f
     }
 
     LaunchedEffect(fullText) {
-        if (fullText != previousText) {
+        if (amount != previousAmount) {
             transitionProgress.snapTo(0f)
             transitionProgress.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(
-                    durationMillis = motionSpec.durationMs(180),
+                    durationMillis = motionSpec.durationMs(160),
                     easing = FastOutSlowInEasing
                 )
             )
-            previousText = fullText
             previousAmount = amount
         }
     }
 
-    val isAnimating = transitionProgress.value < 0.999f
-    if (!isAnimating) {
-        Text(
-            text = fullText,
-            fontSize = effectiveFontSize,
-            fontWeight = fontWeight,
-            color = color,
-            letterSpacing = letterSpacing,
-            style = TabularNumStyle,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = modifier
-        )
-        return
-    }
+    val slideOffsetPx = with(LocalDensity.current) { 6.sp.toPx() }
 
-    val slideOffsetPx = with(LocalDensity.current) { 8.sp.toPx() }
-
-    Box(modifier = modifier, contentAlignment = Alignment.CenterStart) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            fullText.forEachIndexed { idx, char ->
-                val charChanged = previousText.getOrNull(idx) != char
-                Text(
-                    text = char.toString(),
-                    fontSize = effectiveFontSize,
-                    fontWeight = fontWeight,
-                    color = color,
-                    letterSpacing = letterSpacing,
-                    style = if (char.isDigit()) TabularNumStyle else LocalTextStyle.current,
-                    maxLines = 1,
-                    modifier = if (charChanged) {
-                        Modifier.graphicsLayer {
-                            val p = transitionProgress.value
-                            alpha = p
-                            translationY = (1f - p) * slideOffsetPx * slideDirection
-                        }
-                    } else {
-                        Modifier
-                    }
-                )
+    Text(
+        text = fullText,
+        fontSize = effectiveFontSize,
+        fontWeight = fontWeight,
+        color = color,
+        letterSpacing = letterSpacing,
+        style = TabularNumStyle,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier.graphicsLayer {
+            val p = transitionProgress.value
+            if (p < 0.999f) {
+                alpha = 0.35f + (0.65f * p)
+                translationY = (1f - p) * slideOffsetPx * slideDirection
             }
         }
-    }
+    )
 }

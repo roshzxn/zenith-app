@@ -73,8 +73,8 @@ data class VoiceAssistantResponse(
 object GeminiAiService {
 
     /**
-     * Parses a spoken or typed financial transaction command in English.
-     * Extracts Title, Amount, Type (EXPENSE vs INCOME), Category, and Payment Method.
+     * Parses a spoken or typed financial transaction command in English, Tanglish, or Tamil script.
+     * Always outputs Title, Category, Payment Method, and Note strictly in clean English.
      */
     suspend fun parseVoiceCommand(prompt: String): ParsedVoiceExpense = withContext(Dispatchers.IO) {
         val apiKey = try { BuildConfig.GEMINI_API_KEY } catch (e: Exception) { "" }
@@ -84,24 +84,25 @@ object GeminiAiService {
         try {
             val systemInstruction = """
                 You are a domain-expert financial transaction parser for Zenith CashFlow, an intelligent personal finance app.
-                The user will provide a transaction command in natural English, spoken voice transcription, or Romanized Tanglish (Tamil phrases written strictly in English/Latin alphabet).
+                The user will provide a transaction command in English, Tamil script, or Romanized Tanglish (Tamil phrases written in English/Latin alphabet).
                 
                 PARSING RULES:
-                1. Language: Always output ALL JSON values (title, note, category, payment method) strictly in clean, professional English. Never use Tamil script characters.
+                1. Language: ALWAYS translate and output ALL JSON values (title, note, category, paymentMethod) strictly in clean, natural English. NEVER include any Tamil script characters (U+0B80-U+0BFF) in any output field.
                 2. Transaction Type:
-                   - "INCOME": salary, sambalam, freelance, varavu, stipend, bonus, cashback, dividend, received money, credited, refund, interest, allowance, profit, earned.
-                   - "EXPENSE": spent, paid, bought, purchase, ordered, bill, recharge, fee, rent, selavu, kuduthen, vanginen, kattinen, subscription, lent, gave.
+                   - "INCOME": salary, sambalam, freelance, varavu, stipend, bonus, cashback, dividend, received money, credited, refund, interest, allowance, profit, earned, or Tamil equivalents for salary/income/received/bonus/cashback/interest/profit.
+                   - "EXPENSE": spent, paid, bought, purchase, ordered, bill, recharge, fee, rent, selavu, kuduthen, vanginen, kattinen, subscription, lent, gave, or Tamil equivalents for spent/paid/bought.
                 3. Scope: Always output "PERSONAL".
                 4. Title: Concise, clear standard English title (e.g., "Lunch", "Movie Tickets", "Monthly Salary", "House Rent", "Medicines", "Swiggy Order", "Rapido Ride", "Electricity Bill", "Groceries", "Tea & Snacks", "Petrol / Fuel", "Provisions & Groceries").
-                5. Amount: Numeric value (e.g., 250.0). If no numeric amount is mentioned, output 0.0. Accurately convert numeric abbreviations, colloquial units, and spoken number words:
+                5. Amount: Numeric value (e.g., 250.0). If no numeric amount is mentioned, output 0.0. Accurately convert numeric abbreviations, colloquial units, and spoken English/Tanglish/Tamil number words:
                    - "50k" -> 50000.0, "2.5k" -> 2500.0, "10k" -> 10000.0
                    - "1.5 lakh" / "1.5 lac" -> 150000.0, "1 crore" -> 10000000.0
                    - "500 rs" / "500 rupees" / "500 bucks" / "₹500" -> 500.0
                    - Spoken English: "hundred" -> 100.0, "two hundred" -> 200.0, "five hundred" -> 500.0, "one thousand" -> 1000.0, "two thousand" -> 2000.0, "ten thousand" -> 10000.0
-                   - Romanized number words: "nooru" -> 100.0, "irunooru" -> 200.0, "munnooru" -> 300.0, "naanooru" -> 400.0, "ainooru" -> 500.0, "arunooru" -> 600.0, "elanooru" -> 700.0, "ennooru" -> 800.0, "thollaayiram" -> 900.0, "aayiram" -> 1000.0, "rendaayiram" -> 2000.0, "moonaayiram" -> 3000.0, "naalaayiram" -> 4000.0, "anjaayiram" -> 5000.0, "pathaayiram" -> 10000.0, "iruvathaayiram" -> 20000.0, "ambathaayiram" -> 50000.0.
+                   - Romanized Tanglish numbers: "nooru" -> 100.0, "irunooru" -> 200.0, "munnooru" -> 300.0, "naanooru" -> 400.0, "ainooru" -> 500.0, "anju nooru" -> 500.0, "arunooru" -> 600.0, "elanooru" -> 700.0, "ennooru" -> 800.0, "thollaayiram" -> 900.0, "aayiram" -> 1000.0, "rendaayiram" / "rendu aayiram" -> 2000.0, "moonaayiram" -> 3000.0, "naalaayiram" -> 4000.0, "anjaayiram" / "anju aayiram" -> 5000.0, "pathaayiram" -> 10000.0, "iruvathaayiram" -> 20000.0, "ambathaayiram" -> 50000.0, "latcham" -> 100000.0.
+                   - Also translate Tamil script number words accurately (hundreds, thousands, tens of thousands, lakhs, crores, and compound amounts).
                 6. Category: Choose best from:
-                   - "Food & Dining" (restaurants, delivery, cafes, groceries/dining, tea, snacks, swiggy, zomato, chai, coffee, biryani, meals)
-                   - "Transportation" (fuel, petrol, diesel, cab, auto, metro, train, flight, rapido, uber, ola, toll, parking, vehicle service)
+                   - "Food & Dining" (restaurants, delivery, cafes, tea, snacks, swiggy, zomato, chai, coffee, biryani, meals, breakfast, lunch, dinner)
+                   - "Transportation" (fuel, petrol, diesel, cab, auto, bus, metro, train, flight, rapido, uber, ola, toll, parking, vehicle service)
                    - "Shopping" (groceries, clothing, electronics, ecommerce, blinkit, zepto, instamart, amazon, flipkart, dmart, provisions, maligai, vegetables, fruits)
                    - "Entertainment" (movies, cinema, streaming, ott, netflix, spotify, games, outings, hotstar, youtube)
                    - "Bills & Utilities" (electricity, water, gas, cylinder, wifi, internet, mobile recharge, dth, tneb, broadband)
@@ -111,34 +112,26 @@ object GeminiAiService {
                    - "Salary & Income" (salary, wages, freelance, bonus, consulting, stipend, allowance, sambalam)
                    - "Investments" (stocks, mutual funds, sip, crypto, gold, dividends, cashback, interest)
                    - "Other" (miscellaneous, gifts, donations, transfers)
-                7. Payment Method: Choose best from ("UPI", "Cash", "Credit Card", "Debit Card", "Bank Transfer"). Default to "UPI". If cash mentioned -> "Cash". If credit card -> "Credit Card". If bank / netbanking / salary -> "Bank Transfer".
+                7. Payment Method: Choose best from ("UPI", "Cash", "Credit Card", "Debit Card", "Bank Transfer"). Default to "UPI".
                 
-                EXAMPLES:
-                1. "Spent 350 for lunch via UPI" -> {"title": "Lunch", "amount": 350.0, "type": "EXPENSE", "category": "Food & Dining", "paymentMethod": "UPI", "scope": "PERSONAL", "note": "Spent 350 for lunch via UPI"}
-                2. "Innaiku movie ki 250 selavu" -> {"title": "Movie Tickets", "amount": 250.0, "type": "EXPENSE", "category": "Entertainment", "paymentMethod": "UPI", "scope": "PERSONAL", "note": "Innaiku movie ki 250 selavu"}
-                3. "Paid 1200 for electricity bill cash" -> {"title": "Electricity Bill", "amount": 1200.0, "type": "EXPENSE", "category": "Bills & Utilities", "paymentMethod": "Cash", "scope": "PERSONAL", "note": "Paid 1200 for electricity bill cash"}
-                4. "Received 50k salary from office in bank" -> {"title": "Monthly Salary", "amount": 50000.0, "type": "INCOME", "category": "Salary & Income", "paymentMethod": "Bank Transfer", "scope": "PERSONAL", "note": "Received 50k salary from office in bank"}
-                5. "Kadaila provision samantham 1200 selavu cash" -> {"title": "Provisions & Groceries", "amount": 1200.0, "type": "EXPENSE", "category": "Shopping", "paymentMethod": "Cash", "scope": "PERSONAL", "note": "Kadaila provision samantham 1200 selavu cash"}
-                6. "House rent 15000 bank transfer" -> {"title": "House Rent", "amount": 15000.0, "type": "EXPENSE", "category": "Housing & Rent", "paymentMethod": "Bank Transfer", "scope": "PERSONAL", "note": "House rent 15000 bank transfer"}
-                7. "Appavukku marundhu vanginen 450 PhonePe" -> {"title": "Medicines", "amount": 450.0, "type": "EXPENSE", "category": "Healthcare", "paymentMethod": "UPI", "scope": "PERSONAL", "note": "Appavukku marundhu vanginen 450 PhonePe"}
-                8. "Vandi petrol 500 Google Pay" -> {"title": "Petrol / Fuel", "amount": 500.0, "type": "EXPENSE", "category": "Transportation", "paymentMethod": "UPI", "scope": "PERSONAL", "note": "Vandi petrol 500 Google Pay"}
-                9. "Tea and snacks ainooru selavu cash" -> {"title": "Tea & Snacks", "amount": 500.0, "type": "EXPENSE", "category": "Food & Dining", "paymentMethod": "Cash", "scope": "PERSONAL", "note": "Tea and snacks ainooru selavu cash"}
-                10. "Swiggy dinner 450 UPI" -> {"title": "Swiggy Food Order", "amount": 450.0, "type": "EXPENSE", "category": "Food & Dining", "paymentMethod": "UPI", "scope": "PERSONAL", "note": "Swiggy dinner 450 UPI"}
-                11. "Got 200 cashback on Google Pay" -> {"title": "Cashback", "amount": 200.0, "type": "INCOME", "category": "Investments", "paymentMethod": "UPI", "scope": "PERSONAL", "note": "Got 200 cashback on Google Pay"}
-                
-                Return plain JSON only without markdown formatting.
+                Return plain JSON only with keys: title, amount, type, category, paymentMethod, scope, note (ALL values strictly in English, zero Tamil script).
             """.trimIndent()
             val responseText = callGeminiApi(apiKey, systemInstruction, prompt)
             val jsonClean = responseText.replace("```json", "").replace("```", "").trim()
             val jsonObj = JSONObject(jsonClean)
-            val title = jsonObj.optString("title", "Voice Entry")
+            val fallback = fallbackParseVoiceCommand(prompt)
+            val title = sanitizeToEnglishText(jsonObj.optString("title", "Voice Entry"), fallback.title)
             val amount = jsonObj.optDouble("amount", 0.0)
             val typeStr = jsonObj.optString("type", "EXPENSE")
             val type = if (typeStr.uppercase() == "INCOME") TransactionType.INCOME else TransactionType.EXPENSE
-            val category = jsonObj.optString("category", if (type == TransactionType.INCOME) "Salary & Income" else "Food & Dining")
-            val paymentMethod = jsonObj.optString("paymentMethod", "UPI")
+            val category = sanitizeToEnglishText(
+                jsonObj.optString("category", if (type == TransactionType.INCOME) "Salary & Income" else "Food & Dining"),
+                fallback.category
+            )
+            val paymentMethod = sanitizeToEnglishText(jsonObj.optString("paymentMethod", "UPI"), fallback.paymentMethod)
             val scope = FinanceScope.PERSONAL
-            val note = jsonObj.optString("note", prompt)
+            val defaultNote = if (containsTamilScript(prompt)) "Voice entry (Tamil to English): $title" else prompt
+            val note = sanitizeToEnglishText(jsonObj.optString("note", defaultNote), "Voice entry (Tamil to English): $title")
 
             if (amount > 0) {
                 ParsedVoiceExpense(
@@ -151,11 +144,52 @@ object GeminiAiService {
                     scope = scope
                 )
             } else {
-                fallbackParseVoiceCommand(prompt)
+                fallback
             }
         } catch (e: Exception) {
             fallbackParseVoiceCommand(prompt)
         }
+    }
+
+    private val TAMIL_SCRIPT_REGEX = Regex("""[\u0B80-\u0BFF]+""")
+    private val WHITESPACE_REGEX = Regex("""\s+""")
+    private val NUMBER_TOKEN_REGEX = Regex("""\b\d+(?:\.\d{1,2})?\b""")
+    private val COMMA_IN_NUMBER_REGEX = Regex("""(?<=\d),(?=\d{2,3}\b)""")
+    private val MULTIPLIER_REGEX = Regex("""(?:(?:[$₹€£]|rs\.?|rupees|rupee|rooba|roobai|rubai|rupay|inr|paid|spent|cost|of)\s*)?(\d+(?:\.\d+)?)\s*(k|thousand|lakh|lakhs|lac|lacs|crore|crores|cr)\b""", RegexOption.IGNORE_CASE)
+    private val CURRENCY_AMOUNT_REGEX = Regex(
+        """(?:[$₹€£]|rs\.?|rupees|rupee|inr)\s*(\d+(?:\.\d{1,2})?)|(\d+(?:\.\d{1,2})?)\s*(?:rs\.?|rupees|rupee|rooba|roobai|rubai|rupay|rupaa|inr|bucks)\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val TAGGED_AMOUNT_REGEX = Regex(
+        """(?:paid|spent|cost|amount|total|price|bill|gave|received|got|earned|credited)\s+(\d+(?:\.\d{1,2})?)\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val CLEAN_STOPWORDS_REGEX = Regex("""\b(spent|paid|bought|purchase|ordered|for|in|via|on|got|received|earned|credited|rs|rupees|rupee|rooba|roobai|rubai|rupay|rupaa|inr|bucks|upi|gpay|phonepe|paytm|cash|card|credit|debit|bank|transfer|online|selavu|varavu|panam|kaasu|rokkam|poten|potten|potachu|pannen|panninen|panniten|panren|adichen|aachu|aagiduchu|aayiduchu|kuduthen|kuduthan|kudutha|kuduthanga|vanginen|vaanginen|vangiten|kattinen|kattiten|eduthen|vanthuchu|vandhuchu|vanthathu|vandhadhu|kidaichathu|kedachathu|potanga|anupinanga|innaiku|inniki|netthu|naalaiku|today|yesterday|veetu|office|amma|appa|anna|akka|thambi|friend|frnd|bro|mama|ku|kku|ukku|ki|la|le|ah|nu|with|using|from|to|at|by|and|of|a|an|the|my|this|that)\b""")
+    private val CLEAN_AMOUNT_REGEX = Regex("""\b\d+(?:\.\d+)?\s*(k|thousand|lakh|lakhs|lac|lacs|crore|crores|cr|bucks|rs|rupees|rupee|rooba|roobai|rubai|rupay|rupaa|inr)?\b""")
+    private val CURRENCY_SYMBOL_REGEX = Regex("""[$₹€£]""")
+    private val TANGLISH_SUFFIX_REGEX = Regex("""\b([a-z]{3,})(kku|ukku|ku|ki|la|le)\b""")
+    private val COMPOUND_TANGLISH_AMOUNT_REGEX = Regex(
+        """\b((?:rendu|moonu|naalu|anju|aaru|elu|ettu|oru)\s+)?(?:aayirathi|aayiram)\s+(ainooru|irunooru|munnooru|naanooru|arunooru|elanooru|ennooru|thollaayiram|nooru|ambadhu|iruvadhu|muppadhu|naappadhu|aruvadhu|eluvadhu|enbadhu|thonnooru)\b"""
+    )
+    private val COMPOUND_HUNDRED_TENS_REGEX = Regex(
+        """\b(noothi|irunoothi|munnoothi|naanoothi|ainoothi|arunoothi|elunoothi|ennoothi|thollaayirathi)\s+(pathu|iruvadhu|muppadhu|naappadhu|ambadhu|aruvadhu|eluvadhu|enbadhu|thonnooru|pathinainju|anjhu|anju|pannerendu|iruvathi\s+anju|iruvathu\s+anju)\b"""
+    )
+    private val COMPOUND_EN_HUNDRED_REGEX = Regex(
+        """\b(one|two|three|four|five|six|seven|eight|nine)?\s*hundred(?:\s+and)?\s+(ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:\s+(five))?\b"""
+    )
+
+    fun containsTamilScript(text: String): Boolean = TAMIL_SCRIPT_REGEX.containsMatchIn(text)
+
+    private fun normalizeTamilDigits(raw: String): String {
+        val sb = StringBuilder(raw.length)
+        for (ch in raw) {
+            if (ch.code in 0x0BE6..0x0BEF) {
+                sb.append(('0'.code + (ch.code - 0x0BE6)).toChar())
+            } else {
+                sb.append(ch)
+            }
+        }
+        return sb.toString()
     }
 
     /**
@@ -171,7 +205,7 @@ object GeminiAiService {
                 else -> sb.append(ch)
             }
         }
-        return sb.toString().replace(Regex("""\s+"""), " ").trim().ifBlank { fallback }
+        return sb.toString().replace(WHITESPACE_REGEX, " ").trim().ifBlank { fallback }
     }
 
     suspend fun parseAudioCommand(audioBase64: String): ParsedVoiceExpense = withContext(Dispatchers.IO) {
@@ -189,13 +223,14 @@ object GeminiAiService {
             var conn: HttpURLConnection? = null
             try {
                 val systemInstruction = """
-                    You are a financial transaction voice parser. Transcribe the spoken audio in English and extract the transaction into ONLY a JSON object:
-                    - "title": concise English title (e.g. "Lunch", "Groceries", "Salary")
+                    You are a financial transaction voice parser. The spoken audio may be in English, Tamil, or Tanglish.
+                    Always transcribe/translate and output ALL fields strictly in clean English (zero Tamil script characters) into ONLY a JSON object:
+                    - "title": concise English title (e.g. "Lunch", "Groceries", "Monthly Salary", "Petrol / Fuel")
                     - "amount": total amount as number (e.g. 250.0)
                     - "type": "EXPENSE" or "INCOME"
                     - "category": ("Food & Dining", "Transportation", "Shopping", "Entertainment", "Bills & Utilities", "Housing & Rent", "Healthcare", "Education", "Salary & Income", "Investments", "Other")
                     - "paymentMethod": ("UPI", "Cash", "Credit Card", "Debit Card", "Bank Transfer")
-                    - "note": transcription in English
+                    - "note": clean English summary of the spoken entry
                     Return plain JSON only without markdown formatting.
                 """.trimIndent()
 
@@ -205,8 +240,8 @@ object GeminiAiService {
                 conn.setRequestProperty("Content-Type", "application/json")
                 conn.setRequestProperty("x-goog-api-key", apiKey)
                 conn.doOutput = true
-                conn.connectTimeout = 8000
-                conn.readTimeout = 15000
+                conn.connectTimeout = 5000
+                conn.readTimeout = 9000
 
                 val requestPayload = JSONObject().apply {
                     put("systemInstruction", JSONObject().apply {
@@ -258,13 +293,14 @@ object GeminiAiService {
                     }
                     val jsonClean = text.replace("```json", "").replace("```", "").trim()
                     val jsonObj = JSONObject(jsonClean)
-                    val title = jsonObj.optString("title", "Voice Entry").ifBlank { "Voice Entry" }
+                    val title = sanitizeToEnglishText(jsonObj.optString("title", "Voice Entry").ifBlank { "Voice Entry" }, "Voice Entry")
                     val amount = jsonObj.optDouble("amount", 0.0)
                     val typeStr = jsonObj.optString("type", "EXPENSE")
                     val type = if (typeStr.uppercase() == "INCOME") TransactionType.INCOME else TransactionType.EXPENSE
-                    val category = jsonObj.optString("category", if (type == TransactionType.INCOME) "Salary & Income" else "Food & Dining")
-                    val paymentMethod = jsonObj.optString("paymentMethod", "UPI")
-                    val note = jsonObj.optString("note", "")
+                    val defaultCat = if (type == TransactionType.INCOME) "Salary & Income" else "Food & Dining"
+                    val category = sanitizeToEnglishText(jsonObj.optString("category", defaultCat), defaultCat)
+                    val paymentMethod = sanitizeToEnglishText(jsonObj.optString("paymentMethod", "UPI"), "UPI")
+                    val note = sanitizeToEnglishText(jsonObj.optString("note", ""), "Voice Entry: $title")
 
                     return@withContext ParsedVoiceExpense(
                         title = title,
@@ -276,6 +312,9 @@ object GeminiAiService {
                     )
                 } else if (lastCode == 404) {
                     continue
+                } else if (lastCode == 400 || lastCode == 401 || lastCode == 403) {
+                    android.util.Log.w("GeminiAiService", "Gemini audio auth/request error HTTP $lastCode on $model — failing fast")
+                    break
                 } else {
                     break
                 }
@@ -589,8 +628,8 @@ object GeminiAiService {
                 conn.setRequestProperty("Content-Type", "application/json")
                 conn.setRequestProperty("x-goog-api-key", apiKey)
                 conn.doOutput = true
-                conn.connectTimeout = 8000
-                conn.readTimeout = 15000
+                conn.connectTimeout = 5000
+                conn.readTimeout = 9000
 
                 val requestPayload = JSONObject().apply {
                     put("systemInstruction", JSONObject().apply {
@@ -636,6 +675,9 @@ object GeminiAiService {
                     return textResult
                 } else if (conn.responseCode == 404) {
                     continue
+                } else if (conn.responseCode == 400 || conn.responseCode == 401 || conn.responseCode == 403) {
+                    android.util.Log.w("GeminiAiService", "Gemini API auth/request error HTTP ${conn.responseCode} on $model — failing fast to offline parser")
+                    throw RuntimeException("Gemini API error code: ${conn.responseCode}")
                 } else {
                     lastError = RuntimeException("Gemini API error code: ${conn.responseCode}")
                 }
@@ -743,6 +785,9 @@ object GeminiAiService {
         "toll" to ItemMeta("Highway Toll", "Transportation", 120.0),
 
         // Entertainment
+        "movie ticket" to ItemMeta("Movie Tickets", "Entertainment", 350.0),
+        "movie tickets" to ItemMeta("Movie Tickets", "Entertainment", 350.0),
+        "cinema ticket" to ItemMeta("Movie Tickets", "Entertainment", 350.0),
         "movie" to ItemMeta("Movie Tickets", "Entertainment", 350.0),
         "cinema" to ItemMeta("Cinema", "Entertainment", 350.0),
         "bookmyshow" to ItemMeta("BookMyShow Movie Tickets", "Entertainment", 450.0),
@@ -795,117 +840,609 @@ object GeminiAiService {
         "college" to ItemMeta("College Fees", "Education", 25000.0),
 
         // Everyday & Tanglish Extensions
-        "tea" to ItemMeta("Tea & Snacks", "Food & Dining", 30.0),
-        "chai" to ItemMeta("Tea & Snacks", "Food & Dining", 30.0),
+        "chaya" to ItemMeta("Tea & Snacks", "Food & Dining", 30.0),
+        "kaapi" to ItemMeta("Coffee", "Food & Dining", 40.0),
+        "kapi" to ItemMeta("Coffee", "Food & Dining", 40.0),
+        "filter coffee" to ItemMeta("Coffee", "Food & Dining", 45.0),
         "vadai" to ItemMeta("Tea & Snacks", "Food & Dining", 40.0),
+        "vada" to ItemMeta("Tea & Snacks", "Food & Dining", 40.0),
+        "bonda" to ItemMeta("Tea & Snacks", "Food & Dining", 40.0),
+        "bhaji" to ItemMeta("Tea & Snacks", "Food & Dining", 40.0),
+        "puff" to ItemMeta("Bakery Snacks", "Food & Dining", 40.0),
+        "puffs" to ItemMeta("Bakery Snacks", "Food & Dining", 40.0),
         "samosa" to ItemMeta("Tea & Snacks", "Food & Dining", 40.0),
         "dosa" to ItemMeta("Breakfast / Dosa", "Food & Dining", 90.0),
+        "dosai" to ItemMeta("Breakfast / Dosa", "Food & Dining", 90.0),
         "idli" to ItemMeta("Breakfast / Idli", "Food & Dining", 60.0),
+        "idly" to ItemMeta("Breakfast / Idli", "Food & Dining", 60.0),
+        "tiffin" to ItemMeta("Breakfast / Tiffin", "Food & Dining", 80.0),
+        "tiffen" to ItemMeta("Breakfast / Tiffin", "Food & Dining", 80.0),
+        "pongal" to ItemMeta("Breakfast / Pongal", "Food & Dining", 80.0),
+        "poori" to ItemMeta("Breakfast / Poori", "Food & Dining", 80.0),
+        "puri" to ItemMeta("Breakfast / Poori", "Food & Dining", 80.0),
+        "chapathi" to ItemMeta("Dinner / Chapathi", "Food & Dining", 100.0),
+        "chappathi" to ItemMeta("Dinner / Chapathi", "Food & Dining", 100.0),
         "meals" to ItemMeta("Lunch Meals", "Food & Dining", 140.0),
+        "sapadu" to ItemMeta("Food & Dining", "Food & Dining", 150.0),
+        "saapten" to ItemMeta("Food & Dining", "Food & Dining", 150.0),
+        "sapten" to ItemMeta("Food & Dining", "Food & Dining", 150.0),
         "parotta" to ItemMeta("Dinner / Parotta", "Food & Dining", 120.0),
+        "porotta" to ItemMeta("Dinner / Parotta", "Food & Dining", 120.0),
+        "parota" to ItemMeta("Dinner / Parotta", "Food & Dining", 120.0),
+        "kothu" to ItemMeta("Dinner / Kothu Parotta", "Food & Dining", 160.0),
+        "biriyani" to ItemMeta("Biryani", "Food & Dining", 250.0),
+        "briyani" to ItemMeta("Biryani", "Food & Dining", 250.0),
+        "brinyani" to ItemMeta("Biryani", "Food & Dining", 250.0),
+        "shawarma" to ItemMeta("Shawarma", "Food & Dining", 150.0),
+        "fried rice" to ItemMeta("Fried Rice", "Food & Dining", 180.0),
+        "noodles" to ItemMeta("Noodles", "Food & Dining", 160.0),
+        "pani puri" to ItemMeta("Snacks / Pani Puri", "Food & Dining", 60.0),
+        "panipuri" to ItemMeta("Snacks / Pani Puri", "Food & Dining", 60.0),
+        "ice cream" to ItemMeta("Ice Cream", "Food & Dining", 100.0),
+        "cake" to ItemMeta("Bakery / Cake", "Food & Dining", 350.0),
+        "paal" to ItemMeta("Milk", "Food & Dining", 35.0),
+        "muttai" to ItemMeta("Eggs", "Food & Dining", 70.0),
+        "kozhi" to ItemMeta("Chicken", "Food & Dining", 220.0),
+        "thayir" to ItemMeta("Curd / Dairy", "Food & Dining", 35.0),
+        "curd" to ItemMeta("Curd / Dairy", "Food & Dining", 35.0),
+        "arisi" to ItemMeta("Rice / Groceries", "Shopping", 600.0),
+        "rice" to ItemMeta("Rice / Groceries", "Shopping", 600.0),
+        "maligai saman" to ItemMeta("Provisions & Groceries", "Shopping", 1200.0),
+        "saman" to ItemMeta("Provisions & Groceries", "Shopping", 800.0),
+        "saaman" to ItemMeta("Provisions & Groceries", "Shopping", 800.0),
+        "kaikari" to ItemMeta("Vegetables", "Shopping", 150.0),
+        "kaaykari" to ItemMeta("Vegetables", "Shopping", 150.0),
+        "thakkali" to ItemMeta("Tomatoes", "Shopping", 40.0),
+        "vengayam" to ItemMeta("Onions", "Shopping", 60.0),
+        "pazham" to ItemMeta("Fruits", "Shopping", 200.0),
+        "dress" to ItemMeta("Clothing", "Shopping", 1200.0),
+        "shirt" to ItemMeta("Clothing", "Shopping", 900.0),
+        "pant" to ItemMeta("Clothing", "Shopping", 1200.0),
+        "saree" to ItemMeta("Clothing", "Shopping", 2500.0),
+        "chudi" to ItemMeta("Clothing", "Shopping", 1200.0),
+        "slipper" to ItemMeta("Footwear", "Shopping", 500.0),
+        "chappal" to ItemMeta("Footwear", "Shopping", 500.0),
+        "padam" to ItemMeta("Movie Tickets", "Entertainment", 350.0),
+        "padam ticket" to ItemMeta("Movie Tickets", "Entertainment", 350.0),
+        "bus ticket" to ItemMeta("Bus Ticket", "Transportation", 50.0),
+        "flight ticket" to ItemMeta("Flight Ticket", "Transportation", 4500.0),
+        "ticket" to ItemMeta("Tickets", "Transportation", 250.0),
+        "auto charge" to ItemMeta("Auto Fare", "Transportation", 100.0),
+        "share auto" to ItemMeta("Share Auto Fare", "Transportation", 30.0),
+        "bus charge" to ItemMeta("Bus Ticket", "Transportation", 50.0),
+        "train ticket" to ItemMeta("Train Ticket", "Transportation", 300.0),
+        "redbus" to ItemMeta("Bus Ticket", "Transportation", 650.0),
+        "fastag" to ItemMeta("FASTag Toll", "Transportation", 500.0),
+        "oil change" to ItemMeta("Vehicle Service", "Transportation", 650.0),
+        "scooty" to ItemMeta("Scooter Fuel / Service", "Transportation", 350.0),
+        "bike" to ItemMeta("Bike Fuel / Service", "Transportation", 400.0),
         "juice" to ItemMeta("Beverages / Juice", "Food & Dining", 60.0),
         "broadband" to ItemMeta("Broadband Bill", "Bills & Utilities", 799.0),
+        "eb bill" to ItemMeta("Electricity Bill", "Bills & Utilities", 1200.0),
+        "eb" to ItemMeta("Electricity Bill", "Bills & Utilities", 1200.0),
+        "tangedco" to ItemMeta("TNEB Power Bill", "Bills & Utilities", 1400.0),
+        "dth" to ItemMeta("DTH Recharge", "Bills & Utilities", 350.0),
+        "tata play" to ItemMeta("Tata Play Recharge", "Bills & Utilities", 350.0),
+        "sun direct" to ItemMeta("Sun Direct Recharge", "Bills & Utilities", 300.0),
         "water can" to ItemMeta("Drinking Water", "Bills & Utilities", 80.0),
+        "can water" to ItemMeta("Drinking Water", "Bills & Utilities", 80.0),
+        "vadagai" to ItemMeta("House Rent", "Housing & Rent", 12000.0),
+        "room rent" to ItemMeta("Room Rent", "Housing & Rent", 7000.0),
+        "pg rent" to ItemMeta("PG Rent", "Housing & Rent", 8000.0),
+        "marunthu" to ItemMeta("Medicines / Pharmacy", "Healthcare", 350.0),
+        "maathirai" to ItemMeta("Medicines / Pharmacy", "Healthcare", 250.0),
+        "tablet" to ItemMeta("Medicines / Pharmacy", "Healthcare", 200.0),
+        "tablets" to ItemMeta("Medicines / Pharmacy", "Healthcare", 200.0),
+        "medical" to ItemMeta("Medical / Pharmacy", "Healthcare", 400.0),
+        "medicals" to ItemMeta("Medical / Pharmacy", "Healthcare", 400.0),
+        "clinic" to ItemMeta("Doctor Consultation", "Healthcare", 500.0),
+        "blood test" to ItemMeta("Medical Lab Test", "Healthcare", 800.0),
+        "checkup" to ItemMeta("Medical Checkup", "Healthcare", 1000.0),
+        "dental" to ItemMeta("Dental Care", "Healthcare", 800.0),
+        "dentist" to ItemMeta("Dental Care", "Healthcare", 800.0),
         "stationery" to ItemMeta("Stationery", "Education", 200.0),
         "haircut" to ItemMeta("Haircut & Grooming", "Healthcare", 200.0),
         "salon" to ItemMeta("Salon & Grooming", "Healthcare", 350.0),
         "service" to ItemMeta("Vehicle Service", "Transportation", 2500.0),
         "tyre" to ItemMeta("Vehicle Maintenance", "Transportation", 400.0),
         "puncture" to ItemMeta("Puncture Repair", "Transportation", 100.0),
+        "pocket money" to ItemMeta("Allowance", "Salary & Income", 2000.0),
+        "reimbursement" to ItemMeta("Reimbursement", "Salary & Income", 1500.0),
+        "freelancing" to ItemMeta("Freelance Payment", "Salary & Income", 10000.0),
         "gift" to ItemMeta("Gift", "Other", 1000.0),
         "donation" to ItemMeta("Donation", "Other", 500.0),
         "courier" to ItemMeta("Courier Service", "Bills & Utilities", 150.0),
         "post" to ItemMeta("Postal Service", "Bills & Utilities", 100.0)
     )
 
+    // Tamil script dictionaries (Unicode-escaped to keep source cleanly ASCII per language guideline)
+    private val TAMIL_UNICODE_ITEM_DICTIONARY: List<Pair<String, ItemMeta>> = listOf(
+        "\u0BAE\u0BBF\u0BAF\u0BC2\u0B9A\u0BCD\u0B9A\u0BC1\u0BB5\u0BB2\u0BCD \u0B83\u0BAA\u0BA3\u0BCD\u0B9F\u0BCD" to ItemMeta("Mutual Fund SIP", "Investments", 2500.0),
+        "\u0B9A\u0BAE\u0BCD\u0BAA\u0BB3\u0BAE\u0BCD" to ItemMeta("Monthly Salary", "Salary & Income", 35000.0),
+        "\u0B8A\u0BA4\u0BBF\u0BAF\u0BAE\u0BCD" to ItemMeta("Monthly Salary", "Salary & Income", 35000.0),
+        "\u0BAA\u0BCB\u0BA9\u0BB8\u0BCD" to ItemMeta("Bonus", "Salary & Income", 5000.0),
+        "\u0B95\u0BC7\u0BB7\u0BCD\u0BAA\u0BC7\u0B95\u0BCD" to ItemMeta("Cashback", "Investments", 200.0),
+        "\u0B83\u0BAA\u0BCD\u0BB0\u0BC0\u0BB2\u0BBE\u0BA9\u0BCD\u0BB8\u0BCD" to ItemMeta("Freelance Payment", "Salary & Income", 10000.0),
+        "\u0BB5\u0B9F\u0BCD\u0B9F\u0BBF" to ItemMeta("Interest Income", "Investments", 500.0),
+        "\u0BAE\u0BA4\u0BBF\u0BAF \u0B89\u0BA3\u0BB5\u0BC1" to ItemMeta("Lunch", "Food & Dining", 200.0),
+        "\u0B95\u0BBE\u0BB2\u0BC8 \u0B89\u0BA3\u0BB5\u0BC1" to ItemMeta("Breakfast", "Food & Dining", 100.0),
+        "\u0B87\u0BB0\u0BB5\u0BC1 \u0B89\u0BA3\u0BB5\u0BC1" to ItemMeta("Dinner", "Food & Dining", 350.0),
+        "\u0B9A\u0BBE\u0BAA\u0BCD\u0BAA\u0BBE\u0B9F\u0BC1" to ItemMeta("Food & Dining", "Food & Dining", 150.0),
+        "\u0B89\u0BA3\u0BB5\u0BC1" to ItemMeta("Food & Dining", "Food & Dining", 150.0),
+        "\u0B9F\u0BBF\u0BAA\u0BA9\u0BCD" to ItemMeta("Breakfast", "Food & Dining", 100.0),
+        "\u0BB2\u0B9E\u0BCD\u0B9A\u0BCD" to ItemMeta("Lunch", "Food & Dining", 200.0),
+        "\u0B9F\u0BBF\u0BA9\u0BCD\u0BA9\u0BB0\u0BCD" to ItemMeta("Dinner", "Food & Dining", 300.0),
+        "\u0BAA\u0BBF\u0BB0\u0BBF\u0BAF\u0BBE\u0BA3\u0BBF" to ItemMeta("Biryani", "Food & Dining", 250.0),
+        "\u0BA4\u0BCB\u0B9A\u0BC8" to ItemMeta("Breakfast / Dosa", "Food & Dining", 90.0),
+        "\u0B87\u0B9F\u0BCD\u0BB2\u0BBF" to ItemMeta("Breakfast / Idli", "Food & Dining", 60.0),
+        "\u0BAA\u0BB0\u0BCB\u0B9F\u0BCD\u0B9F\u0BBE" to ItemMeta("Dinner / Parotta", "Food & Dining", 120.0),
+        "\u0B95\u0BBE\u0BAA\u0BBF" to ItemMeta("Coffee", "Food & Dining", 80.0),
+        "\u0BA4\u0BC7\u0BA8\u0BC0\u0BB0\u0BCD" to ItemMeta("Tea & Snacks", "Food & Dining", 30.0),
+        "\u0B9F\u0BC0" to ItemMeta("Tea & Snacks", "Food & Dining", 30.0),
+        "\u0BB8\u0BCD\u0BA9\u0BBE\u0B95\u0BCD\u0BB8\u0BCD" to ItemMeta("Snacks", "Food & Dining", 100.0),
+        "\u0BB5\u0B9F\u0BC8" to ItemMeta("Tea & Snacks", "Food & Dining", 40.0),
+        "\u0BAA\u0BBE\u0BB2\u0BCD" to ItemMeta("Milk", "Food & Dining", 35.0),
+        "\u0BAE\u0BC1\u0B9F\u0BCD\u0B9F\u0BC8" to ItemMeta("Eggs", "Food & Dining", 70.0),
+        "\u0B9A\u0BBF\u0B95\u0BCD\u0B95\u0BA9\u0BCD" to ItemMeta("Chicken", "Food & Dining", 220.0),
+        "\u0BAE\u0B9F\u0BCD\u0B9F\u0BA9\u0BCD" to ItemMeta("Mutton", "Food & Dining", 800.0),
+        "\u0BAE\u0BC0\u0BA9\u0BCD" to ItemMeta("Fish", "Food & Dining", 350.0),
+        "\u0BB9\u0BCB\u0B9F\u0BCD\u0B9F\u0BB2\u0BCD" to ItemMeta("Restaurant Dining", "Food & Dining", 450.0),
+        "\u0BB8\u0BCD\u0BB5\u0BBF\u0B95\u0BBF" to ItemMeta("Swiggy Order", "Food & Dining", 350.0),
+        "\u0B9C\u0BC2\u0BB8\u0BCD" to ItemMeta("Beverages / Juice", "Food & Dining", 60.0),
+        "\u0BAE\u0BB3\u0BBF\u0B95\u0BC8 \u0B9A\u0BBE\u0BAE\u0BBE\u0BA9\u0BCD" to ItemMeta("Provisions & Groceries", "Shopping", 1200.0),
+        "\u0BAE\u0BB3\u0BBF\u0B95\u0BC8" to ItemMeta("Provisions & Groceries", "Shopping", 800.0),
+        "\u0B95\u0BBE\u0BAF\u0BCD\u0B95\u0BB1\u0BBF\u0B95\u0BB3\u0BCD" to ItemMeta("Vegetables", "Shopping", 150.0),
+        "\u0B95\u0BBE\u0BAF\u0BCD\u0B95\u0BB1\u0BBF" to ItemMeta("Vegetables", "Shopping", 150.0),
+        "\u0BAA\u0BB4\u0B99\u0BCD\u0B95\u0BB3\u0BCD" to ItemMeta("Fruits", "Shopping", 200.0),
+        "\u0BAA\u0BB4\u0BAE\u0BCD" to ItemMeta("Fruits", "Shopping", 200.0),
+        "\u0BA4\u0B95\u0BCD\u0B95\u0BBE\u0BB3\u0BBF" to ItemMeta("Tomatoes", "Shopping", 40.0),
+        "\u0BB5\u0BC6\u0B99\u0BCD\u0B95\u0BBE\u0BAF\u0BAE\u0BCD" to ItemMeta("Onions", "Shopping", 60.0),
+        "\u0BA4\u0BC1\u0BA3\u0BBF" to ItemMeta("Clothing", "Shopping", 1500.0),
+        "\u0B9A\u0BC6\u0BB0\u0BC1\u0BAA\u0BCD\u0BAA\u0BC1" to ItemMeta("Footwear", "Shopping", 800.0),
+        "\u0B95\u0B9F\u0BC8" to ItemMeta("Store Purchase", "Shopping", 300.0),
+        "\u0BAA\u0BC6\u0B9F\u0BCD\u0BB0\u0BCB\u0BB2\u0BCD" to ItemMeta("Petrol / Fuel", "Transportation", 500.0),
+        "\u0B9F\u0BC0\u0B9A\u0BB2\u0BCD" to ItemMeta("Diesel", "Transportation", 1000.0),
+        "\u0BB5\u0BA3\u0BCD\u0B9F\u0BBF" to ItemMeta("Vehicle Maintenance / Fuel", "Transportation", 400.0),
+        "\u0BAA\u0BC8\u0B95\u0BCD" to ItemMeta("Bike Fuel / Service", "Transportation", 400.0),
+        "\u0B86\u0B9F\u0BCD\u0B9F\u0BCB" to ItemMeta("Auto Fare", "Transportation", 100.0),
+        "\u0BAA\u0BC7\u0BB0\u0BC1\u0BA8\u0BCD\u0BA4\u0BC1" to ItemMeta("Bus Ticket", "Transportation", 50.0),
+        "\u0BAA\u0BB8\u0BCD" to ItemMeta("Bus Ticket", "Transportation", 50.0),
+        "\u0BB0\u0BAF\u0BBF\u0BB2\u0BCD" to ItemMeta("Train Ticket", "Transportation", 300.0),
+        "\u0BAE\u0BC6\u0B9F\u0BCD\u0BB0\u0BCB" to ItemMeta("Metro Fare", "Transportation", 40.0),
+        "\u0B9F\u0BBE\u0B95\u0BCD\u0BB8\u0BBF" to ItemMeta("Cab Ride", "Transportation", 250.0),
+        "\u0B95\u0BC7\u0BAA\u0BCD" to ItemMeta("Cab Ride", "Transportation", 250.0),
+        "\u0BAA\u0BBE\u0BB0\u0BCD\u0B95\u0BCD\u0B95\u0BBF\u0B99\u0BCD" to ItemMeta("Parking Fee", "Transportation", 50.0),
+        "\u0BAA\u0B9E\u0BCD\u0B9A\u0BB0\u0BCD" to ItemMeta("Puncture Repair", "Transportation", 100.0),
+        "\u0BA4\u0BBF\u0BB0\u0BC8\u0BAA\u0BCD\u0BAA\u0B9F\u0BAE\u0BCD" to ItemMeta("Movie Tickets", "Entertainment", 350.0),
+        "\u0B9A\u0BBF\u0BA9\u0BBF\u0BAE\u0BBE" to ItemMeta("Movie Tickets", "Entertainment", 350.0),
+        "\u0BAA\u0B9F\u0BAE\u0BCD" to ItemMeta("Movie Tickets", "Entertainment", 350.0),
+        "\u0BAE\u0BC2\u0BB5\u0BBF" to ItemMeta("Movie Tickets", "Entertainment", 350.0),
+        "\u0BAE\u0BBF\u0BA9\u0BCD\u0B9A\u0BBE\u0BB0 \u0BAA\u0BBF\u0BB2\u0BCD" to ItemMeta("Electricity Bill", "Bills & Utilities", 1200.0),
+        "\u0BAE\u0BBF\u0BA9\u0BCD\u0B9A\u0BBE\u0BB0\u0BAE\u0BCD" to ItemMeta("Electricity Bill", "Bills & Utilities", 1200.0),
+        "\u0B95\u0BB0\u0BA3\u0BCD\u0B9F\u0BCD \u0BAA\u0BBF\u0BB2\u0BCD" to ItemMeta("Electricity Bill", "Bills & Utilities", 1200.0),
+        "\u0B95\u0BC7\u0BB8\u0BCD" to ItemMeta("Gas Cylinder", "Bills & Utilities", 950.0),
+        "\u0B9A\u0BBF\u0BB2\u0BBF\u0BA3\u0BCD\u0B9F\u0BB0\u0BCD" to ItemMeta("LPG Gas Cylinder", "Bills & Utilities", 950.0),
+        "\u0BB5\u0BC8\u0B83\u0BAA\u0BC8" to ItemMeta("Wi-Fi / Internet Bill", "Bills & Utilities", 800.0),
+        "\u0B87\u0BA9\u0BCD\u0B9F\u0BB0\u0BCD\u0BA9\u0BC6\u0B9F\u0BCD" to ItemMeta("Internet Bill", "Bills & Utilities", 800.0),
+        "\u0BB0\u0BC0\u0B9A\u0BBE\u0BB0\u0BCD\u0B9C\u0BCD" to ItemMeta("Mobile Recharge", "Bills & Utilities", 299.0),
+        "\u0BB5\u0BC0\u0B9F\u0BCD\u0B9F\u0BC1 \u0BB5\u0BBE\u0B9F\u0B95\u0BC8" to ItemMeta("House Rent", "Housing & Rent", 12000.0),
+        "\u0BB5\u0BBE\u0B9F\u0B95\u0BC8" to ItemMeta("House Rent", "Housing & Rent", 12000.0),
+        "\u0BAE\u0BB0\u0BC1\u0BA8\u0BCD\u0BA4\u0BC1" to ItemMeta("Medicines / Pharmacy", "Healthcare", 350.0),
+        "\u0BAE\u0BBE\u0BA4\u0BCD\u0BA4\u0BBF\u0BB0\u0BC8" to ItemMeta("Medicines / Pharmacy", "Healthcare", 350.0),
+        "\u0BAE\u0BC6\u0B9F\u0BBF\u0B95\u0BCD\u0B95\u0BB2\u0BCD" to ItemMeta("Pharmacy", "Healthcare", 400.0),
+        "\u0BAE\u0BB0\u0BC1\u0BA4\u0BCD\u0BA4\u0BC1\u0BB5\u0BAE\u0BA9\u0BC8" to ItemMeta("Medical / Doctor Fee", "Healthcare", 800.0),
+        "\u0B86\u0BB8\u0BCD\u0BAA\u0BA4\u0BCD\u0BA4\u0BBF\u0BB0\u0BBF" to ItemMeta("Medical / Doctor Fee", "Healthcare", 800.0),
+        "\u0B9F\u0BBE\u0B95\u0BCD\u0B9F\u0BB0\u0BCD" to ItemMeta("Doctor Consultation", "Healthcare", 500.0),
+        "\u0BAE\u0BB0\u0BC1\u0BA4\u0BCD\u0BA4\u0BC1\u0BB5\u0BB0\u0BCD" to ItemMeta("Doctor Consultation", "Healthcare", 500.0),
+        "\u0B9C\u0BBF\u0BAE\u0BCD" to ItemMeta("Gym Membership", "Healthcare", 1500.0),
+        "\u0BAA\u0BC1\u0BA4\u0BCD\u0BA4\u0B95\u0BAE\u0BCD" to ItemMeta("Books", "Education", 450.0),
+        "\u0BAA\u0BB3\u0BCD\u0BB3\u0BBF" to ItemMeta("School Fees", "Education", 8000.0),
+        "\u0B95\u0BB2\u0BCD\u0BB2\u0BC2\u0BB0\u0BBF" to ItemMeta("College Fees", "Education", 25000.0),
+        "\u0B9F\u0BBF\u0BAF\u0BC2\u0BB7\u0BA9\u0BCD" to ItemMeta("Tuition Fee", "Education", 1500.0),
+        "\u0BAA\u0BB0\u0BBF\u0B9A\u0BC1" to ItemMeta("Gift", "Other", 1000.0),
+        "\u0BA8\u0BA9\u0BCD\u0B95\u0BCA\u0B9F\u0BC8" to ItemMeta("Donation", "Other", 500.0)
+    )
+
+    private val TAMIL_INCOME_MARKERS = listOf(
+        "\u0B9A\u0BAE\u0BCD\u0BAA\u0BB3\u0BAE\u0BCD",
+        "\u0B8A\u0BA4\u0BBF\u0BAF\u0BAE\u0BCD",
+        "\u0BB5\u0BB0\u0BB5\u0BC1",
+        "\u0BB5\u0BA8\u0BCD\u0BA4\u0BA4\u0BC1",
+        "\u0BB5\u0BA8\u0BCD\u0BA4\u0BC1\u0B9A\u0BCD\u0B9A\u0BC1",
+        "\u0B95\u0BBF\u0B9F\u0BC8\u0BA4\u0BCD\u0BA4\u0BA4\u0BC1",
+        "\u0BAA\u0BCB\u0BA9\u0BB8\u0BCD",
+        "\u0B95\u0BC7\u0BB7\u0BCD\u0BAA\u0BC7\u0B95\u0BCD",
+        "\u0B83\u0BAA\u0BCD\u0BB0\u0BC0\u0BB2\u0BBE\u0BA9\u0BCD\u0BB8\u0BCD",
+        "\u0BB5\u0B9F\u0BCD\u0B9F\u0BBF",
+        "\u0BB2\u0BBE\u0BAA\u0BAE\u0BCD"
+    )
+
+    private val TAMIL_UPI_MARKERS = listOf(
+        "\u0BAF\u0BC1\u0BAA\u0BBF\u0B90",
+        "\u0B95\u0BC2\u0B95\u0BC1\u0BB3\u0BCD \u0BAA\u0BC7",
+        "\u0B9C\u0BBF\u0BAA\u0BC7",
+        "\u0BAA\u0BCB\u0BA9\u0BCD\u0BAA\u0BC7",
+        "\u0BAA\u0BCB\u0BA9\u0BCD \u0BAA\u0BC7",
+        "\u0BAA\u0BC7\u0B9F\u0BBF\u0B8E\u0BAE\u0BCD"
+    )
+
+    private val TAMIL_CASH_MARKERS = listOf(
+        "\u0BB0\u0BCA\u0B95\u0BCD\u0B95\u0BAE\u0BCD",
+        "\u0B95\u0BC7\u0BB7\u0BCD",
+        "\u0B95\u0BC8 \u0B95\u0BBE\u0B9A\u0BC1",
+        "\u0B95\u0BC8\u0BAF\u0BBF\u0BB2\u0BCD"
+    )
+
+    private val TAMIL_BANK_MARKERS = listOf(
+        "\u0BB5\u0B99\u0BCD\u0B95\u0BBF",
+        "\u0BAA\u0BC7\u0B99\u0BCD\u0B95\u0BCD",
+        "\u0B9F\u0BBF\u0BB0\u0BBE\u0BA9\u0BCD\u0BB8\u0BCD\u0BAA\u0BB0\u0BCD"
+    )
+
+    private val TAMIL_CREDIT_CARD_MARKERS = listOf(
+        "\u0B95\u0BBF\u0BB0\u0BC6\u0B9F\u0BBF\u0B9F\u0BCD \u0B95\u0BBE\u0BB0\u0BCD\u0B9F\u0BC1",
+        "\u0B95\u0BBF\u0BB0\u0BC6\u0B9F\u0BBF\u0B9F\u0BCD"
+    )
+
+    private val TAMIL_DEBIT_CARD_MARKERS = listOf(
+        "\u0B9F\u0BC6\u0BAA\u0BBF\u0B9F\u0BCD \u0B95\u0BBE\u0BB0\u0BCD\u0B9F\u0BC1",
+        "\u0B95\u0BBE\u0BB0\u0BCD\u0B9F\u0BC1"
+    )
+
+    private val TAMIL_NUMBER_WORDS: List<Pair<String, Double>> = listOf(
+        "\u0B90\u0BAE\u0BCD\u0BAA\u0BA4\u0BBE\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD" to 50000.0,
+        "\u0BA8\u0BBE\u0BB1\u0BCD\u0BAA\u0BA4\u0BBE\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD" to 40000.0,
+        "\u0BAE\u0BC1\u0BAA\u0BCD\u0BAA\u0BA4\u0BBE\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD" to 30000.0,
+        "\u0B87\u0BB0\u0BC1\u0BAA\u0BA4\u0BBE\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD" to 20000.0,
+        "\u0BAA\u0BA4\u0BBF\u0BA9\u0BC8\u0BA8\u0BCD\u0BA4\u0BBE\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD" to 15000.0,
+        "\u0BAA\u0BA4\u0BCD\u0BA4\u0BBE\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD" to 10000.0,
+        "\u0B92\u0BA9\u0BCD\u0BAA\u0BA4\u0BBE\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD" to 9000.0,
+        "\u0B8E\u0B9F\u0BCD\u0B9F\u0BBE\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD" to 8000.0,
+        "\u0B8F\u0BB4\u0BBE\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD" to 7000.0,
+        "\u0B86\u0BB1\u0BBE\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD" to 6000.0,
+        "\u0B90\u0BAF\u0BBE\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD" to 5000.0,
+        "\u0B90\u0BA8\u0BCD\u0BA4\u0BBE\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD" to 5000.0,
+        "\u0B85\u0B9E\u0BCD\u0B9A\u0BBE\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD" to 5000.0,
+        "\u0B85\u0B9E\u0BCD\u0B9A\u0BC1 \u0B86\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD" to 5000.0,
+        "\u0BA8\u0BBE\u0BB2\u0BBE\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD" to 4000.0,
+        "\u0BAE\u0BC2\u0BA9\u0BCD\u0BB1\u0BBE\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD" to 3000.0,
+        "\u0BAE\u0BC2\u0BB5\u0BBE\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD" to 3000.0,
+        "\u0BB0\u0BC6\u0BA3\u0BCD\u0B9F\u0BB0\u0BC8 \u0B86\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD" to 2500.0,
+        "\u0B87\u0BB0\u0BA3\u0BCD\u0B9F\u0BB0\u0BC8 \u0B86\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD" to 2500.0,
+        "\u0B87\u0BB0\u0BA3\u0BCD\u0B9F\u0BBE\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD" to 2000.0,
+        "\u0BB0\u0BC6\u0BA3\u0BCD\u0B9F\u0BBE\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD" to 2000.0,
+        "\u0BB0\u0BC6\u0BA3\u0BCD\u0B9F\u0BC1 \u0B86\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD" to 2000.0,
+        "\u0B87\u0BB0\u0BA3\u0BCD\u0B9F\u0BC1 \u0B86\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD" to 2000.0,
+        "\u0B92\u0BA9\u0BCD\u0BB1\u0BB0\u0BC8 \u0B86\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD" to 1500.0,
+        "\u0B86\u0BAF\u0BBF\u0BB0\u0BA4\u0BCD\u0BA4\u0BC1 \u0B90\u0BA8\u0BC2\u0BB1\u0BC1" to 1500.0,
+        "\u0B86\u0BAF\u0BBF\u0BB0\u0BA4\u0BCD\u0BA4\u0BC1 \u0B90\u0BA8\u0BCD\u0BA8\u0BC2\u0BB1\u0BC1" to 1500.0,
+        "\u0B93\u0BB0\u0BBE\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD" to 1000.0,
+        "\u0B86\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD" to 1000.0,
+        "\u0BA4\u0BCA\u0BB3\u0BCD\u0BB3\u0BBE\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD" to 900.0,
+        "\u0B8E\u0BA3\u0BCD\u0BA3\u0BC2\u0BB1\u0BC1" to 800.0,
+        "\u0B8E\u0BB4\u0BC1\u0BA8\u0BC2\u0BB1\u0BC1" to 700.0,
+        "\u0B85\u0BB1\u0BC1\u0BA8\u0BC2\u0BB1\u0BC1" to 600.0,
+        "\u0B90\u0BA8\u0BC2\u0BB1\u0BC1" to 500.0,
+        "\u0B90\u0BA8\u0BCD\u0BA8\u0BC2\u0BB1\u0BC1" to 500.0,
+        "\u0B85\u0B9E\u0BCD\u0B9A\u0BC1 \u0BA8\u0BC2\u0BB1\u0BC1" to 500.0,
+        "\u0BA8\u0BBE\u0BA9\u0BC2\u0BB1\u0BC1" to 400.0,
+        "\u0BAE\u0BC1\u0BA8\u0BCD\u0BA8\u0BC2\u0BB1\u0BC1" to 300.0,
+        "\u0BAE\u0BC1\u0BA9\u0BCD\u0BA9\u0BC2\u0BB1\u0BC1" to 300.0,
+        "\u0B87\u0BB0\u0BC1\u0BA8\u0BC2\u0BB1\u0BC1" to 200.0,
+        "\u0B92\u0BB0\u0BC1 \u0BA8\u0BC2\u0BB1\u0BC1" to 100.0,
+        "\u0BA8\u0BC2\u0BB1\u0BC1" to 100.0,
+        "\u0B85\u0BB0\u0BC8 \u0BB2\u0B9F\u0BCD\u0B9A\u0BAE\u0BCD" to 50000.0,
+        "\u0B92\u0BB0\u0BC1 \u0BB2\u0B9F\u0BCD\u0B9A\u0BAE\u0BCD" to 100000.0,
+        "\u0BB2\u0B9F\u0BCD\u0B9A\u0BAE\u0BCD" to 100000.0,
+        "\u0B92\u0BB0\u0BC1 \u0B95\u0BCB\u0B9F\u0BBF" to 10000000.0,
+        "\u0B95\u0BCB\u0B9F\u0BBF" to 10000000.0,
+        "\u0BA4\u0BCA\u0BA3\u0BCD\u0BA3\u0BC2\u0BB1\u0BC1" to 90.0,
+        "\u0B8E\u0BA3\u0BCD\u0BAA\u0BA4\u0BC1" to 80.0,
+        "\u0B8E\u0BB4\u0BC1\u0BAA\u0BA4\u0BC1" to 70.0,
+        "\u0B85\u0BB1\u0BC1\u0BAA\u0BA4\u0BC1" to 60.0,
+        "\u0B90\u0BAE\u0BCD\u0BAA\u0BA4\u0BC1" to 50.0,
+        "\u0BA8\u0BBE\u0BB1\u0BCD\u0BAA\u0BA4\u0BC1" to 40.0,
+        "\u0BAE\u0BC1\u0BAA\u0BCD\u0BAA\u0BA4\u0BC1" to 30.0,
+        "\u0B87\u0BB0\u0BC1\u0BAA\u0BA4\u0BC1" to 20.0,
+        "\u0BAA\u0BA4\u0BBF\u0BA9\u0BC8\u0BA8\u0BCD\u0BA4\u0BC1" to 15.0,
+        "\u0BAA\u0BA4\u0BCD\u0BA4\u0BC1" to 10.0
+    )
+
+    private val TAMIL_UNIT_VALUES: Map<String, Double> = mapOf(
+        "\u0BA8\u0BC2\u0BB1\u0BCD\u0BB1\u0BC1" to 100.0,
+        "\u0B87\u0BB0\u0BC1\u0BA8\u0BC2\u0BB1\u0BCD\u0BB1\u0BC1" to 200.0,
+        "\u0BAE\u0BC1\u0BA8\u0BCD\u0BA8\u0BC2\u0BB1\u0BCD\u0BB1\u0BC1" to 300.0,
+        "\u0BA8\u0BBE\u0BA9\u0BC2\u0BB1\u0BCD\u0BB1\u0BC1" to 400.0,
+        "\u0B90\u0BA8\u0BCD\u0BA8\u0BC2\u0BB1\u0BCD\u0BB1\u0BC1" to 500.0,
+        "\u0B90\u0BA8\u0BC2\u0BB1\u0BCD\u0BB1\u0BC1" to 500.0,
+        "\u0B85\u0BB1\u0BC1\u0BA8\u0BC2\u0BB1\u0BCD\u0BB1\u0BC1" to 600.0,
+        "\u0B8E\u0BB4\u0BC1\u0BA8\u0BC2\u0BB1\u0BCD\u0BB1\u0BC1" to 700.0,
+        "\u0B8E\u0BA3\u0BCD\u0BA3\u0BC2\u0BB1\u0BCD\u0BB1\u0BC1" to 800.0,
+        "\u0BA4\u0BCA\u0BB3\u0BCD\u0BB3\u0BBE\u0BAF\u0BBF\u0BB0\u0BA4\u0BCD\u0BA4\u0BC1" to 900.0,
+        "\u0B90\u0BA8\u0BCD\u0BA8\u0BC2\u0BB1\u0BC1" to 500.0,
+        "\u0B90\u0BA8\u0BC2\u0BB1\u0BC1" to 500.0,
+        "\u0BA8\u0BBE\u0BA9\u0BC2\u0BB1\u0BC1" to 400.0,
+        "\u0BAE\u0BC1\u0BA8\u0BCD\u0BA8\u0BC2\u0BB1\u0BC1" to 300.0,
+        "\u0B87\u0BB0\u0BC1\u0BA8\u0BC2\u0BB1\u0BC1" to 200.0,
+        "\u0BA8\u0BC2\u0BB1\u0BC1" to 100.0,
+        "\u0BA4\u0BCA\u0BA3\u0BCD\u0BA3\u0BC2\u0BB1\u0BC1" to 90.0,
+        "\u0B8E\u0BA3\u0BCD\u0BAA\u0BA4\u0BC1" to 80.0,
+        "\u0B8E\u0BB4\u0BC1\u0BAA\u0BA4\u0BC1" to 70.0,
+        "\u0B85\u0BB1\u0BC1\u0BAA\u0BA4\u0BC1" to 60.0,
+        "\u0B90\u0BAE\u0BCD\u0BAA\u0BA4\u0BC1" to 50.0,
+        "\u0BA8\u0BBE\u0BB1\u0BCD\u0BAA\u0BA4\u0BC1" to 40.0,
+        "\u0BAE\u0BC1\u0BAA\u0BCD\u0BAA\u0BA4\u0BC1" to 30.0,
+        "\u0B87\u0BB0\u0BC1\u0BAA\u0BA4\u0BC1" to 20.0,
+        "\u0BAA\u0BA4\u0BBF\u0BA9\u0BC8\u0BA8\u0BCD\u0BA4\u0BC1" to 15.0,
+        "\u0BAA\u0BA4\u0BCD\u0BA4\u0BC1" to 10.0,
+        "\u0B85\u0B9E\u0BCD\u0B9A\u0BC1" to 5.0
+    )
+
+    private fun parseTamilCompoundAmount(text: String): Double? {
+        // Handle "<thousands> <hundreds/tens>" and "<hundreds-i> <tens>" in Tamil script
+        val tokens = text.split(WHITESPACE_REGEX).filter { it.isNotBlank() }
+        for (i in tokens.indices) {
+            val tok = tokens[i]
+            val next = tokens.getOrNull(i + 1)
+            // Compound "ஆயிரத்து <tail>" (1000 + tail)
+            if (tok == "\u0B86\u0BAF\u0BBF\u0BB0\u0BA4\u0BCD\u0BA4\u0BC1" && next != null) {
+                val tail = TAMIL_UNIT_VALUES[next] ?: 0.0
+                if (tail > 0.0) return 1000.0 + tail
+            }
+            // Compound "ரெண்டாயிரத்து / இரண்டாயிரத்து <tail>" (2000 + tail)
+            if ((tok == "\u0BB0\u0BC6\u0BA3\u0BCD\u0B9F\u0BBE\u0BAF\u0BBF\u0BB0\u0BA4\u0BCD\u0BA4\u0BC1" ||
+                    tok == "\u0B87\u0BB0\u0BA3\u0BCD\u0B9F\u0BBE\u0BAF\u0BBF\u0BB0\u0BA4\u0BCD\u0BA4\u0BC1") && next != null
+            ) {
+                val tail = TAMIL_UNIT_VALUES[next] ?: 0.0
+                if (tail > 0.0) return 2000.0 + tail
+            }
+            // Compound "<hundreds-prefix> <tens>" (e.g., "இருநூற்று ஐம்பது" = 250)
+            val base = TAMIL_UNIT_VALUES[tok]
+            if (base != null && base in 100.0..900.0 && next != null) {
+                val tail = TAMIL_UNIT_VALUES[next]
+                if (tail != null && tail in 1.0..99.0) {
+                    return base + tail
+                }
+            }
+        }
+        return null
+    }
+
+    private val NUMBER_WORDS: List<Pair<String, Double>> = listOf(
+        "ambathaayiram" to 50000.0,
+        "ambadhu aayiram" to 50000.0,
+        "naappathaayiram" to 40000.0,
+        "muppathaayiram" to 30000.0,
+        "iruvathaayiram" to 20000.0,
+        "iruvadhu aayiram" to 20000.0,
+        "pathinanjaayiram" to 15000.0,
+        "pathaayiram" to 10000.0,
+        "pathu aayiram" to 10000.0,
+        "anjaayiram" to 5000.0,
+        "anju aayiram" to 5000.0,
+        "naalaayiram" to 4000.0,
+        "naalu aayiram" to 4000.0,
+        "moonaayiram" to 3000.0,
+        "moonu aayiram" to 3000.0,
+        "rendara aayiram" to 2500.0,
+        "rendaayiram" to 2000.0,
+        "rendu aayiram" to 2000.0,
+        "onnara aayiram" to 1500.0,
+        "aayirathi ainooru" to 1500.0,
+        "oru aayiram" to 1000.0,
+        "aayiram" to 1000.0,
+        "thollaayiram" to 900.0,
+        "onbadhu nooru" to 900.0,
+        "ennooru" to 800.0,
+        "ettu nooru" to 800.0,
+        "elanooru" to 700.0,
+        "elu nooru" to 700.0,
+        "arunooru" to 600.0,
+        "aaru nooru" to 600.0,
+        "ainooru" to 500.0,
+        "anju nooru" to 500.0,
+        "naanooru" to 400.0,
+        "naalu nooru" to 400.0,
+        "munnooru" to 300.0,
+        "moonu nooru" to 300.0,
+        "irunooru" to 200.0,
+        "rendu nooru" to 200.0,
+        "oru nooru" to 100.0,
+        "nooru" to 100.0,
+        "ara latcham" to 50000.0,
+        "arai latcham" to 50000.0,
+        "oru latcham" to 100000.0,
+        "latcham" to 100000.0,
+        "oru kodi" to 10000000.0,
+        "kodi" to 10000000.0,
+        "fifty thousand" to 50000.0,
+        "forty thousand" to 40000.0,
+        "thirty thousand" to 30000.0,
+        "twenty five thousand" to 25000.0,
+        "twenty thousand" to 20000.0,
+        "fifteen thousand" to 15000.0,
+        "twelve thousand" to 12000.0,
+        "ten thousand" to 10000.0,
+        "five thousand" to 5000.0,
+        "four thousand" to 4000.0,
+        "three thousand" to 3000.0,
+        "two thousand five hundred" to 2500.0,
+        "twenty five hundred" to 2500.0,
+        "two thousand" to 2000.0,
+        "fifteen hundred" to 1500.0,
+        "one thousand five hundred" to 1500.0,
+        "one thousand" to 1000.0,
+        "nine hundred" to 900.0,
+        "eight hundred" to 800.0,
+        "seven hundred" to 700.0,
+        "six hundred" to 600.0,
+        "five hundred" to 500.0,
+        "four hundred" to 400.0,
+        "three hundred" to 300.0,
+        "two hundred" to 200.0,
+        "one hundred" to 100.0
+    )
+
+    private val TANGLISH_UNIT_VALUES = mapOf(
+        "oru" to 1.0, "one" to 1.0,
+        "rendu" to 2.0, "two" to 2.0,
+        "moonu" to 3.0, "three" to 3.0,
+        "naalu" to 4.0, "four" to 4.0,
+        "anju" to 5.0, "anjhu" to 5.0, "five" to 5.0,
+        "aaru" to 6.0, "six" to 6.0,
+        "elu" to 7.0, "seven" to 7.0,
+        "ettu" to 8.0, "eight" to 8.0,
+        "nine" to 9.0,
+        "noothi" to 100.0, "irunoothi" to 200.0, "munnoothi" to 300.0, "naanoothi" to 400.0,
+        "ainoothi" to 500.0, "arunoothi" to 600.0, "elunoothi" to 700.0, "ennoothi" to 800.0,
+        "thollaayirathi" to 900.0,
+        "nooru" to 100.0, "irunooru" to 200.0, "munnooru" to 300.0, "naanooru" to 400.0,
+        "ainooru" to 500.0, "arunooru" to 600.0, "elanooru" to 700.0, "ennooru" to 800.0,
+        "thollaayiram" to 900.0,
+        "pathu" to 10.0, "ten" to 10.0,
+        "pannerendu" to 12.0, "pathinainju" to 15.0,
+        "iruvadhu" to 20.0, "twenty" to 20.0,
+        "muppadhu" to 30.0, "thirty" to 30.0,
+        "naappadhu" to 40.0, "forty" to 40.0,
+        "ambadhu" to 50.0, "fifty" to 50.0,
+        "aruvadhu" to 60.0, "sixty" to 60.0,
+        "eluvadhu" to 70.0, "seventy" to 70.0,
+        "enbadhu" to 80.0, "eighty" to 80.0,
+        "thonnooru" to 90.0, "ninety" to 90.0
+    )
+
+    private fun parseCompoundSpokenAmount(lower: String): Double? {
+        COMPOUND_TANGLISH_AMOUNT_REGEX.find(lower)?.let { m ->
+            val multToken = m.groupValues[1].trim()
+            val mult = if (multToken.isBlank()) 1.0 else (TANGLISH_UNIT_VALUES[multToken] ?: 1.0)
+            val tail = TANGLISH_UNIT_VALUES[m.groupValues[2].trim()] ?: 0.0
+            return mult * 1000.0 + tail
+        }
+        COMPOUND_HUNDRED_TENS_REGEX.find(lower)?.let { m ->
+            val hundred = TANGLISH_UNIT_VALUES[m.groupValues[1].trim()] ?: 0.0
+            val tailKey = m.groupValues[2].trim().replace(WHITESPACE_REGEX, " ")
+            val tail = if (tailKey == "iruvathi anju" || tailKey == "iruvathu anju") 25.0 else (TANGLISH_UNIT_VALUES[tailKey] ?: 0.0)
+            if (hundred > 0.0 && tail > 0.0) return hundred + tail
+        }
+        COMPOUND_EN_HUNDRED_REGEX.find(lower)?.let { m ->
+            val multToken = m.groupValues[1].trim()
+            val mult = if (multToken.isBlank()) 1.0 else (TANGLISH_UNIT_VALUES[multToken] ?: 1.0)
+            val tens = TANGLISH_UNIT_VALUES[m.groupValues[2].trim()] ?: 0.0
+            val ones = if (m.groupValues[3].isBlank()) 0.0 else (TANGLISH_UNIT_VALUES[m.groupValues[3].trim()] ?: 0.0)
+            return mult * 100.0 + tens + ones
+        }
+        return null
+    }
+
+    private fun normalizeTanglishText(lower: String): String {
+        return TANGLISH_SUFFIX_REGEX.replace(lower) { m ->
+            val stem = m.groupValues[1]
+            val keepAsIs = setOf("vanilla", "umbrella", "gorilla", "manila", "dollar", "tequila", "villa")
+            val matchStems = setOf(
+                "movie", "lunch", "dinner", "petrol", "diesel", "coffee", "tea", "chai",
+                "gpay", "phonepe", "paytm", "upi", "cash", "bank", "card",
+                "kadai", "hotel", "vandi", "rent", "bill", "auto", "bus", "train",
+                "metro", "swiggy", "zomato", "zepto", "blinkit", "amazon", "flipkart",
+                "uber", "ola", "rapido", "food", "tiffin", "milk", "water", "wifi",
+                "recharge", "doctor", "hospital", "medical", "office", "veedu", "school",
+                "college", "salon", "bike", "car", "scooty", "biryani", "biriyani",
+                "briyani", "dosa", "dosai", "idli", "idly", "parotta", "porotta",
+                "padam", "marundhu", "marunthu", "sambalam", "salary", "shop", "mall"
+            )
+            if (!keepAsIs.contains(m.value) && stem in matchStems) {
+                "$stem ${m.groupValues[2]}"
+            } else {
+                m.value
+            }
+        }
+    }
+
     fun fallbackParseVoiceCommand(prompt: String): ParsedVoiceExpense {
-        val sanitizedPrompt = sanitizeToEnglishText(prompt, prompt)
-        val lower = sanitizedPrompt.lowercase().trim()
+        val hasTamilScript = containsTamilScript(prompt)
+        val normalizedDigits = if (hasTamilScript) normalizeTamilDigits(prompt) else prompt
+        // Strip Indian/international thousand separators inside numbers (e.g., "1,50,000" -> "150000", "15,000" -> "15000")
+        val normalized = normalizedDigits.replace(COMMA_IN_NUMBER_REGEX, "")
+        val rawLower = normalized.lowercase().trim()
+        val lower = if (hasTamilScript) rawLower else normalizeTanglishText(rawLower)
         val scope = FinanceScope.PERSONAL
 
-        // 2. Explicit Income vs Expense Detection
-        val isCreditCard = lower.contains("credit card") || lower.contains("credit-card")
+        // 2. Explicit Income vs Expense Detection (English, Tanglish & Tamil script)
+        val isCreditCard = lower.contains("credit card") || lower.contains("credit-card") ||
+            (hasTamilScript && TAMIL_CREDIT_CARD_MARKERS.any { lower.contains(it) })
         val isIncome = !isCreditCard && (
             lower.contains("salary") || lower.contains("sambalam") ||
             lower.contains("varavu") || lower.contains("received") ||
             lower.contains("earned") || lower.contains("income") ||
             lower.contains("got paid") || lower.contains("credited") ||
+            lower.contains("credit aachu") || lower.contains("credit aagiduchu") ||
             lower.contains("bonus") || lower.contains("cashback") ||
-            lower.contains("freelance") || lower.contains("refund") ||
+            lower.contains("cash back") || lower.contains("freelanc") ||
+            lower.contains("refund") || lower.contains("reimbursement") ||
             lower.contains("dividend") || lower.contains("allowance") ||
-            lower.contains("stipend") || lower.contains("panam vanthuchu") ||
-            lower.contains("kaasu vanthuchu") || lower.contains("profit") ||
-            lower.contains("vanthathu")
+            lower.contains("pocket money") || lower.contains("stipend") ||
+            lower.contains("panam vanthuchu") || lower.contains("kaasu vanthuchu") ||
+            lower.contains("vanthuchu") || lower.contains("vandhuchu") ||
+            lower.contains("vandhadhu") || lower.contains("kidaichathu") ||
+            lower.contains("kedachathu") || lower.contains("potanga") ||
+            lower.contains("anupinanga") || lower.contains("kuduthanga") ||
+            lower.contains("profit") || lower.contains("vanthathu") ||
+            (hasTamilScript && TAMIL_INCOME_MARKERS.any { lower.contains(it) })
         )
 
         val type = if (isIncome) TransactionType.INCOME else TransactionType.EXPENSE
 
-        // 3. Payment Method Extraction
+        // 3. Payment Method Extraction (English, Tanglish & Tamil script)
         val paymentMethod = when {
-            lower.contains("upi") || lower.contains("gpay") || lower.contains("google pay") ||
-            lower.contains("phonepe") || lower.contains("paytm") || lower.contains("scan") ||
-            lower.contains("qr") || lower.contains("bhim") -> "UPI"
-            lower.contains("cash") -> "Cash"
-            lower.contains("credit card") || lower.contains("credit") || lower.contains("cc") -> "Credit Card"
-            lower.contains("debit card") || lower.contains("debit") || lower.contains("card") -> "Debit Card"
+            lower.contains("upi") || lower.contains("gpay") || lower.contains("g pay") ||
+            lower.contains("g-pay") || lower.contains("gee pay") || lower.contains("google pay") ||
+            lower.contains("phonepe") || lower.contains("phone pe") || lower.contains("phone pay") ||
+            lower.contains("paytm") || lower.contains("pay tm") || lower.contains("scan") ||
+            lower.contains("scanner") || lower.contains("qr") || lower.contains("bhim") ||
+            lower.contains("online payment") ||
+            (hasTamilScript && TAMIL_UPI_MARKERS.any { lower.contains(it) }) -> "UPI"
+            lower.contains("cash") || lower.contains("rokkam") || lower.contains("kai kaasu") ||
+            (hasTamilScript && TAMIL_CASH_MARKERS.any { lower.contains(it) }) -> "Cash"
+            lower.contains("credit card") || lower.contains("credit") || Regex("""\bcc\b""").containsMatchIn(lower) ||
+            (hasTamilScript && TAMIL_CREDIT_CARD_MARKERS.any { lower.contains(it) }) -> "Credit Card"
+            lower.contains("debit card") || lower.contains("debit") || lower.contains("card") ||
+            (hasTamilScript && TAMIL_DEBIT_CARD_MARKERS.any { lower.contains(it) }) -> "Debit Card"
             lower.contains("bank") || lower.contains("transfer") || lower.contains("netbanking") ||
-            lower.contains("neft") || lower.contains("imps") -> "Bank Transfer"
+            lower.contains("net banking") || lower.contains("neft") || lower.contains("imps") ||
+            (hasTamilScript && TAMIL_BANK_MARKERS.any { lower.contains(it) }) -> "Bank Transfer"
             else -> "UPI"
         }
 
-        // 4. Amount Extraction (Handling number words, 'k', 'thousand', 'lakh', 'crore' multipliers)
+        // 4. Amount Extraction (Tamil script, compound Tanglish/English, word numbers, 'k'/'lakh'/'crore', currency-tagged, verb-tagged, fallback max number)
         var detectedAmount: Double? = null
 
-        val numberWords = listOf(
-            "ambathaayiram" to 50000.0,
-            "iruvathaayiram" to 20000.0,
-            "pathaayiram" to 10000.0,
-            "anjaayiram" to 5000.0,
-            "naalaayiram" to 4000.0,
-            "moonaayiram" to 3000.0,
-            "rendaayiram" to 2000.0,
-            "aayiram" to 1000.0,
-            "oru aayiram" to 1000.0,
-            "thollaayiram" to 900.0,
-            "ennooru" to 800.0,
-            "elanooru" to 700.0,
-            "arunooru" to 600.0,
-            "ainooru" to 500.0,
-            "naanooru" to 400.0,
-            "munnooru" to 300.0,
-            "irunooru" to 200.0,
-            "nooru" to 100.0,
-            "oru nooru" to 100.0,
-            "fifty thousand" to 50000.0,
-            "twenty thousand" to 20000.0,
-            "fifteen thousand" to 15000.0,
-            "ten thousand" to 10000.0,
-            "five thousand" to 5000.0,
-            "four thousand" to 4000.0,
-            "three thousand" to 3000.0,
-            "two thousand" to 2000.0,
-            "one thousand" to 1000.0,
-            "nine hundred" to 900.0,
-            "eight hundred" to 800.0,
-            "seven hundred" to 700.0,
-            "six hundred" to 600.0,
-            "five hundred" to 500.0,
-            "four hundred" to 400.0,
-            "three hundred" to 300.0,
-            "two hundred" to 200.0,
-            "one hundred" to 100.0
-        )
-
-        for ((word, wordVal) in numberWords) {
-            if (lower.contains(word)) {
-                detectedAmount = wordVal
-                break
+        if (hasTamilScript) {
+            detectedAmount = parseTamilCompoundAmount(lower)
+            if (detectedAmount == null || detectedAmount <= 0.0) {
+                for ((word, wordVal) in TAMIL_NUMBER_WORDS) {
+                    if (lower.contains(word)) {
+                        detectedAmount = wordVal
+                        break
+                    }
+                }
             }
         }
 
         if (detectedAmount == null || detectedAmount <= 0.0) {
-            val multiplierRegex = Regex("""(?:(?:[$₹€£]|rs|rupees|inr|paid|spent|cost|of)\s*)?(\d+(?:\.\d+)?)\s*(k|thousand|lakh|lakhs|lac|lacs|crore|crores|cr)\b""", RegexOption.IGNORE_CASE)
-            val multMatch = multiplierRegex.find(lower)
+            detectedAmount = parseCompoundSpokenAmount(lower)
+        }
+
+        if (detectedAmount == null || detectedAmount <= 0.0) {
+            for ((word, wordVal) in NUMBER_WORDS) {
+                val pattern = Regex("""\b${Regex.escape(word)}\b""")
+                if (pattern.containsMatchIn(lower)) {
+                    detectedAmount = wordVal
+                    break
+                }
+            }
+        }
+
+        if (detectedAmount == null || detectedAmount <= 0.0) {
+            val multMatch = MULTIPLIER_REGEX.find(lower)
             if (multMatch != null) {
                 val base = multMatch.groupValues[1].toDoubleOrNull() ?: 0.0
                 val unit = multMatch.groupValues[2].lowercase()
@@ -922,35 +1459,44 @@ object GeminiAiService {
         }
 
         if (detectedAmount == null || detectedAmount <= 0.0) {
-            val taggedAmountRegex = Regex(
-                """(?:[$₹€£]|rs\.?|rupees|inr|paid|spent|cost|for|of)\s*(\d+(?:\.\d{1,2})?)|(\d+(?:\.\d{1,2})?)\s*(?:rs\.?|rupees|inr|bucks)\b""",
-                RegexOption.IGNORE_CASE
-            )
-            val allNumbers = Regex("""\b\d+(?:\.\d{1,2})?\b""").findAll(lower).mapNotNull { it.value.toDoubleOrNull() }.toList()
-
-            val match = taggedAmountRegex.find(lower)
-            if (match != null) {
-                val num1 = match.groupValues[1].toDoubleOrNull()
-                val num2 = match.groupValues[2].toDoubleOrNull()
-                detectedAmount = num1 ?: num2
+            val currencyMatch = CURRENCY_AMOUNT_REGEX.find(lower)
+            if (currencyMatch != null) {
+                detectedAmount = currencyMatch.groupValues[1].toDoubleOrNull()
+                    ?: currencyMatch.groupValues[2].toDoubleOrNull()
             }
             if (detectedAmount == null || detectedAmount <= 0.0) {
-                detectedAmount = allNumbers.filter { it > 0.0 && it <= 10_000_000.0 }.maxOrNull()
+                val allNumbers = NUMBER_TOKEN_REGEX.findAll(lower)
+                    .mapNotNull { it.value.toDoubleOrNull() }
+                    .filter { it > 0.0 && it <= 10_000_000.0 }
+                    .toList()
+                val taggedMatch = TAGGED_AMOUNT_REGEX.find(lower)?.groupValues?.get(1)?.toDoubleOrNull()
+                detectedAmount = when {
+                    taggedMatch != null && (allNumbers.isEmpty() || taggedMatch >= (allNumbers.maxOrNull() ?: 0.0) * 0.5) -> taggedMatch
+                    else -> allNumbers.maxOrNull()
+                }
             }
         }
 
-        // 5. Item and Category Matching
+        // 5. Item and Category Matching (English, Tanglish & Tamil script)
         var matchedMeta: ItemMeta? = null
         var bestKeyword = ""
-        for ((key, meta) in ENGLISH_ITEM_DICTIONARY) {
-            val matches = if (key.length <= 5 && key.all { it.isLetterOrDigit() }) {
-                val pattern = if (key.length >= 3) """\b${Regex.escape(key)}s?\b""" else """\b${Regex.escape(key)}\b"""
-                Regex(pattern).containsMatchIn(lower)
-            } else {
-                lower.contains(key)
+        if (hasTamilScript) {
+            for ((key, meta) in TAMIL_UNICODE_ITEM_DICTIONARY) {
+                if (lower.contains(key) && key.length > bestKeyword.length) {
+                    bestKeyword = key
+                    matchedMeta = meta
+                }
             }
-            if (matches) {
-                if (key.length > bestKeyword.length) {
+        }
+        if (matchedMeta == null) {
+            for ((key, meta) in ENGLISH_ITEM_DICTIONARY) {
+                val matches = if (key.length <= 5 && key.all { it.isLetterOrDigit() }) {
+                    val pattern = if (key.length >= 3) """\b${Regex.escape(key)}s?\b""" else """\b${Regex.escape(key)}\b"""
+                    Regex(pattern).containsMatchIn(lower)
+                } else {
+                    lower.contains(key)
+                }
+                if (matches && key.length > bestKeyword.length) {
                     bestKeyword = key
                     matchedMeta = meta
                 }
@@ -958,18 +1504,28 @@ object GeminiAiService {
         }
 
         val finalAmount = detectedAmount ?: 0.0
-        val finalTitle = matchedMeta?.standardName ?: run {
-            val clean = lower.replace(Regex("""\b(spent|paid|for|in|via|on|got|received|rs|rupees|upi|cash|card|bank|transfer|selavu|varavu|panam|kaasu|poten|kuduthen|vanginen|kattinen|innaiku|veetu|office|ku|la|with|using|and|of|a|an|the)\b"""), " ")
-                .replace(Regex("""\b\d+(?:\.\d+)?\s*(k|thousand|lakh|lac|crore|cr|bucks|rs|rupees)?\b"""), " ")
-                .replace(Regex("""[$₹€£]"""), " ")
-                .trim()
-                .replace(Regex("""\s+"""), " ")
-            if (clean.isNotBlank()) clean.split(" ").joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } } else (if (isIncome) "Income" else "Expense")
-        }
+        val englishLower = if (hasTamilScript) sanitizeToEnglishText(lower) else lower
+        val finalTitle = sanitizeToEnglishText(
+            matchedMeta?.standardName ?: run {
+                val clean = englishLower.replace(CLEAN_STOPWORDS_REGEX, " ")
+                    .replace(CLEAN_AMOUNT_REGEX, " ")
+                    .replace(CURRENCY_SYMBOL_REGEX, " ")
+                    .trim()
+                    .replace(WHITESPACE_REGEX, " ")
+                if (clean.isNotBlank()) clean.split(" ").joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } }
+                else (if (isIncome) "Income" else "Expense")
+            },
+            if (isIncome) "Income" else "Expense"
+        )
         val finalCategory = if (isIncome) {
             matchedMeta?.category ?: "Salary & Income"
         } else {
             matchedMeta?.category ?: "Food & Dining"
+        }
+        val finalNote = if (hasTamilScript) {
+            "Voice entry (Tamil to English): $finalTitle"
+        } else {
+            sanitizeToEnglishText(prompt, finalTitle)
         }
 
         return ParsedVoiceExpense(
@@ -978,7 +1534,7 @@ object GeminiAiService {
             type = type,
             category = finalCategory,
             paymentMethod = paymentMethod,
-            note = sanitizedPrompt.ifBlank { finalTitle },
+            note = finalNote,
             scope = scope
         )
     }

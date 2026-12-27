@@ -78,6 +78,21 @@ private data class GitHubReleaseAssetDto(
 object BundledUpgradeLog {
     val entries: List<AppReleaseEntry> = listOf(
         AppReleaseEntry(
+            tagName = "v2.6.0",
+            title = "Google Sign-In, Tamil/Tanglish Voice AI & Smoothness Release",
+            publishedDate = "Dec 2026",
+            summaryBullets = listOf(
+                "Added Google Sign-In via Credential Manager (GetSignInWithGoogleOption) with persistent PKCE & browser OAuth fallback",
+                "Redesigned onboarding slider (Skip/Next across 4 slides) leading into a dedicated Get Started screen",
+                "Fixed Tamil & Tanglish voice entry: live Gemini AI translation (strictly English output), pure ta-IN mode, 5-candidate scoring, comma & compound number parsing",
+                "Refined inline Liquid Glass floating nav bar with detached circular Mic button and GPU-layer sliding lens",
+                "Eliminated cold-start & idle animation lag and enabled R8 + ART baseline profile optimization with Credential Manager keep rules"
+            ),
+            rawBody = "",
+            htmlUrl = "https://github.com/roshzxn/zenith-app/releases",
+            isBundledFallback = true
+        ),
+        AppReleaseEntry(
             tagName = "v2.5.0",
             title = "Custom Brand Logo, Liquid Glass Splash & Price Tracker",
             publishedDate = "Dec 2026",

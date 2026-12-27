@@ -47,13 +47,19 @@ object SupabaseClientConfig {
                 isLenient = true
             })
             install(Auth) {
+                scheme = "zenith"
+                host = "login-callback"
                 val ctx = appContext
                 sessionManager = if (ctx != null) {
                     SharedPreferencesSessionManager(ctx)
                 } else {
                     MemorySessionManager()
                 }
-                codeVerifierCache = MemoryCodeVerifierCache()
+                codeVerifierCache = if (ctx != null) {
+                    SharedPreferencesCodeVerifierCache(ctx)
+                } else {
+                    MemoryCodeVerifierCache()
+                }
             }
             install(Postgrest)
             install(Realtime)

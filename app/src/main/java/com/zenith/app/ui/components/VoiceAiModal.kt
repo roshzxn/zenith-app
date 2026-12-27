@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
+import com.zenith.app.data.ai.GeminiAiService
 import com.zenith.app.data.ai.ParsedVoiceExpense
 import com.zenith.app.data.models.TransactionType
 import com.zenith.app.ui.theme.*
@@ -83,6 +84,7 @@ fun VoiceAiModal(
     onDismiss: () -> Unit,
     onProcessPrompt: (String) -> Unit,
     onProcessAudio: (String) -> Unit = {},
+    onResetParsedExpense: () -> Unit = {},
     onUserStartedEditing: () -> Unit = {},
     onConfirmSave: (title: String, amount: Double, category: String, paymentMethod: String) -> Unit = { _, _, _, _ -> },
     onConfirmSaveWithType: ((title: String, amount: Double, type: TransactionType, category: String, paymentMethod: String) -> Unit)? = null,
@@ -100,24 +102,25 @@ fun VoiceAiModal(
     var rawInputText by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var liveAudioLevel by remember { mutableFloatStateOf(0f) }
+    val voicePrefs = remember(context) { context.getSharedPreferences("zenith_app_prefs", Context.MODE_PRIVATE) }
+    var useTamilSpeechLocale by remember {
+        mutableStateOf(voicePrefs.getBoolean("voice_tamil_locale", false))
+    }
+    var hasSubmittedCurrentSession by remember { mutableStateOf(false) }
 
     var speechRecognizer by remember { mutableStateOf<SpeechRecognizer?>(null) }
     val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
     var audioFocusRequest by remember { mutableStateOf<Any?>(null) }
+    val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
+    var endOfSpeechRunnable by remember { mutableStateOf<Runnable?>(null) }
 
-    // Pulsing animation for listening microphone
-    val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.25f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(650, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "scale"
-    )
+    fun cancelEndOfSpeechDebounce() {
+        endOfSpeechRunnable?.let { mainHandler.removeCallbacks(it) }
+        endOfSpeechRunnable = null
+    }
 
     fun stopListeningSafely() {
+        cancelEndOfSpeechDebounce()
         try {
             speechRecognizer?.setRecognitionListener(null)
             speechRecognizer?.stopListening()
@@ -145,12 +148,15 @@ fun VoiceAiModal(
         audioFocusRequest = null
     }
 
-    fun handleProcessQuery(query: String) {
-        if (query.isBlank()) return
+    fun handleProcessQuery(query: String, forceSubmit: Boolean = false) {
+        val clean = query.trim()
+        if (clean.isBlank()) return
+        if (!forceSubmit && hasSubmittedCurrentSession) return
+        hasSubmittedCurrentSession = true
         stopListeningSafely()
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         modalState = VoiceModalState.PROCESSING
-        onProcessPrompt(query)
+        onProcessPrompt(clean)
     }
 
     // System voice recognition fallback
@@ -176,20 +182,30 @@ fun VoiceAiModal(
 
     fun launchSystemVoiceIntent() {
         try {
+            val primaryLang = if (useTamilSpeechLocale) "ta-IN" else "en-IN"
             val defaultLocaleTag = Locale.getDefault().toLanguageTag()
-            val additionalLangs = if (defaultLocaleTag != "en-IN") {
-                arrayOf(defaultLocaleTag, "en-US", "en-GB")
-            } else {
-                arrayOf("en-US", "en-GB")
-            }
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "en-IN")
+        // Tamil -> English mode uses pure ta-IN so Android 16 GoogleTTSRecognitionService does not flip mid-phrase.
+        val additionalLangs = if (useTamilSpeechLocale) {
+            null
+        } else if (defaultLocaleTag != "en-IN") {
+            arrayOf("ta-IN", defaultLocaleTag, "en-US", "en-GB")
+        } else {
+            arrayOf("ta-IN", "en-US", "en-GB")
+        }
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, primaryLang)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, primaryLang)
+            if (additionalLangs != null) {
                 putExtra("android.speech.extra.EXTRA_ADDITIONAL_LANGUAGES", additionalLangs)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak expense or income in English...")
             }
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+            putExtra(
+                RecognizerIntent.EXTRA_PROMPT,
+                if (useTamilSpeechLocale) "Speak in Tamil (auto-saved in English)..."
+                else "Speak expense or income in English or Tanglish..."
+            )
+        }
             systemVoiceLauncher.launch(intent)
         } catch (e: Exception) {
             errorMessage = "Voice recognition service unavailable."
@@ -214,6 +230,7 @@ fun VoiceAiModal(
 
     fun startListening() {
         stopListeningSafely()
+        hasSubmittedCurrentSession = false
         errorMessage = null
         recognizedSpokenText = ""
         bufferedSpeechText = ""
@@ -265,26 +282,34 @@ fun VoiceAiModal(
 
         try {
             val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+            val primaryLang = if (useTamilSpeechLocale) "ta-IN" else "en-IN"
             val defaultLocaleTag = Locale.getDefault().toLanguageTag()
-            val additionalLangs = if (defaultLocaleTag != "en-IN") {
-                arrayOf(defaultLocaleTag, "en-US", "en-GB")
+            val additionalLangs = if (useTamilSpeechLocale) {
+                null
+            } else if (defaultLocaleTag != "en-IN") {
+                arrayOf("ta-IN", defaultLocaleTag, "en-US", "en-GB")
             } else {
-                arrayOf("en-US", "en-GB")
+                arrayOf("ta-IN", "en-US", "en-GB")
             }
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "en-IN")
-                putExtra("android.speech.extra.EXTRA_ADDITIONAL_LANGUAGES", additionalLangs)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, primaryLang)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, primaryLang)
+                if (additionalLangs != null) {
+                    putExtra("android.speech.extra.EXTRA_ADDITIONAL_LANGUAGES", additionalLangs)
+                }
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                // Ultra-snappy silence detection window (1.2s complete silence / 1.0s possible silence)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1000L)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 800L)
+                // Balanced silence window for natural English, Tanglish & Tamil phrasing without premature cutoffs
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2200L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1200L)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, context.packageName)
-                putExtra("android.speech.extra.DICTATION_MODE", true)
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak expense or income in English...")
+                putExtra(
+                    RecognizerIntent.EXTRA_PROMPT,
+                    if (useTamilSpeechLocale) "Speak in Tamil (auto-saved in English)..."
+                    else "Speak expense or income in English or Tanglish..."
+                )
             }
 
             recognizer.setRecognitionListener(object : RecognitionListener {
@@ -297,25 +322,38 @@ fun VoiceAiModal(
                 }
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {
-                    // Snappy silence debounce: if speech was captured, process within 600ms if onResults is delayed
+                    // Wait for final onResults() before falling back to partial transcript (prevents truncating Tanglish phrases)
+                    cancelEndOfSpeechDebounce()
                     val candidate = bufferedSpeechText.ifBlank { recognizedSpokenText }
                     if (candidate.isNotBlank()) {
-                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                            if (modalState == VoiceModalState.LISTENING) {
+                        val runnable = Runnable {
+                            endOfSpeechRunnable = null
+                            if (modalState == VoiceModalState.LISTENING && !hasSubmittedCurrentSession) {
                                 val current = bufferedSpeechText.ifBlank { recognizedSpokenText }
                                 if (current.isNotBlank()) {
                                     handleProcessQuery(current)
                                 }
                             }
-                        }, 600L)
+                        }
+                        endOfSpeechRunnable = runnable
+                        mainHandler.postDelayed(runnable, 1800L)
                     }
                 }
                 override fun onError(error: Int) {
+                    cancelEndOfSpeechDebounce()
+                    if (hasSubmittedCurrentSession) return
                     // Resilient error handling: if speech was already buffered, recover it instead of dropping!
                     val fallbackText = bufferedSpeechText.ifBlank { recognizedSpokenText }
                     if (fallbackText.isNotBlank()) {
-                        stopListeningSafely()
                         handleProcessQuery(fallbackText)
+                        return
+                    }
+
+                    // Android 12/13+ language pack unavailable or disconnected: fall back to Google's full-screen voice prompt
+                    if (error == 12 || error == 13 || error == 11) {
+                        android.util.Log.w("VoiceAiModal", "SpeechRecognizer error=$error (locale=$primaryLang), falling back to system voice intent")
+                        stopListeningSafely()
+                        launchSystemVoiceIntent()
                         return
                     }
 
@@ -325,14 +363,32 @@ fun VoiceAiModal(
                         SpeechRecognizer.ERROR_AUDIO -> "Audio recording issue. Please retry."
                         SpeechRecognizer.ERROR_NETWORK -> "Network issue. Please retry or type below."
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission required."
-                        else -> "Could not hear clearly. Tap mic to retry."
+                        else -> "Could not hear clearly (code $error). Tap mic to retry."
                     }
+                    android.util.Log.w("VoiceAiModal", "SpeechRecognizer onError code=$error locale=$primaryLang")
                     errorMessage = msg
                     modalState = VoiceModalState.ERROR
                 }
                 override fun onResults(results: Bundle?) {
+                    cancelEndOfSpeechDebounce()
+                    if (hasSubmittedCurrentSession) return
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    val text = matches?.firstOrNull()?.ifBlank { null } ?: bufferedSpeechText
+                        ?.filter { it.isNotBlank() }
+                        .orEmpty()
+                    // Pick the highest-scoring financial candidate across all 5 STT alternatives (not just matches[0]).
+                    val bestCandidate = matches.maxByOrNull { candidate ->
+                        val parsed = GeminiAiService.fallbackParseVoiceCommand(candidate)
+                        var score = 0
+                        if (parsed.amount > 0.0) score += 10
+                        if (!parsed.title.equals("Expense", true) && !parsed.title.equals("Income", true)) score += 6
+                        if (parsed.paymentMethod != "UPI") score += 1
+                        score
+                    } ?: bufferedSpeechText
+                    val text = bestCandidate.ifBlank { bufferedSpeechText }
+                    android.util.Log.w(
+                        "VoiceAiModal",
+                        "SpeechRecognizer onResults count=${matches.size} locale=$primaryLang hasTamil=${GeminiAiService.containsTamilScript(text)} len=${text.length}"
+                    )
                     if (text.isNotBlank()) {
                         try {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -462,10 +518,31 @@ fun VoiceAiModal(
     var editCategory by remember(requestKey) { mutableStateOf(parsedExpense?.category ?: "Food & Dining") }
     var editPaymentMethod by remember(requestKey) { mutableStateOf(parsedExpense?.paymentMethod ?: "UPI") }
 
-    // Auto-Save Countdown State (3-second timer with tap-to-pause and instant Save Now)
-    var isAutoSavePaused by remember(requestKey) { mutableStateOf((parsedExpense?.amount ?: 0.0) <= 0.0) }
+    // Auto-Save Countdown State (3-second timer; pauses automatically on low-confidence generic Expense/Income or missing amount)
+    val isLowConfidenceInitial = parsedExpense != null && (
+        parsedExpense.amount <= 0.0 ||
+            parsedExpense.title.equals("Expense", ignoreCase = true) ||
+            parsedExpense.title.equals("Income", ignoreCase = true)
+        )
+    var isAutoSavePaused by remember(requestKey) { mutableStateOf(isLowConfidenceInitial) }
     var autoSaveProgress by remember(requestKey) { mutableFloatStateOf(1f) }
     var remainingSeconds by remember(requestKey) { mutableIntStateOf(3) }
+
+    // Apply refined Gemini AI translation/parsing updates live while the user has not edited manually.
+    LaunchedEffect(parsedExpense) {
+        val refined = parsedExpense ?: return@LaunchedEffect
+        if (!isAutoSavePaused) {
+            editTitle = refined.title
+            editAmount = when {
+                refined.amount <= 0.0 -> ""
+                refined.amount % 1.0 == 0.0 -> "${refined.amount.toInt()}"
+                else -> "${refined.amount}"
+            }
+            editType = refined.type
+            editCategory = refined.category
+            editPaymentMethod = refined.paymentMethod
+        }
+    }
 
     val pauseAndNotifyEditing: () -> Unit = {
         isAutoSavePaused = true
@@ -590,6 +667,7 @@ fun VoiceAiModal(
                     OutlinedButton(
                         onClick = {
                             isAutoSavePaused = true
+                            onResetParsedExpense()
                             startListening()
                         },
                         shape = RoundedCornerShape(12.dp),
@@ -783,6 +861,29 @@ fun VoiceAiModal(
 
                             Spacer(modifier = Modifier.height(10.dp))
 
+                            if (isLowConfidenceInitial || ((parsedExpense.amount <= 0.0) && editAmount.isBlank())) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = ZenithTheme.accentAmber.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, ZenithTheme.accentAmber.copy(alpha = 0.4f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 10.dp)
+                                ) {
+                                    Text(
+                                        text = if (parsedExpense.amount <= 0.0 && editAmount.isBlank()) {
+                                            "No amount detected — enter it below or tap Re-speak."
+                                        } else {
+                                            "Please verify the title & category before saving (paused auto-save)."
+                                        },
+                                        fontSize = 11.5.sp,
+                                        color = ZenithTheme.accentAmber,
+                                        fontWeight = FontWeight.Medium,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                    )
+                                }
+                            }
+
                             // Amount Input Field
                             OutlinedTextField(
                                 value = editAmount,
@@ -908,11 +1009,27 @@ fun VoiceAiModal(
                             .padding(vertical = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        // Central Glowing Microphone Button with multi-layer animated wave
+                        // Central Glowing Microphone Button (infinite pulse runs only while actively listening)
+                        val isActivelyListening = modalState == VoiceModalState.LISTENING
+                        val pulseScale = if (isActivelyListening) {
+                            val infiniteTransition = rememberInfiniteTransition(label = "pulse")
+                            infiniteTransition.animateFloat(
+                                initialValue = 1f,
+                                targetValue = 1.25f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(650, easing = FastOutSlowInEasing),
+                                    repeatMode = RepeatMode.Reverse
+                                ),
+                                label = "scale"
+                            ).value
+                        } else {
+                            1f
+                        }
+
                         Box(
                             contentAlignment = Alignment.Center
                         ) {
-                            if (modalState == VoiceModalState.LISTENING) {
+                            if (isActivelyListening) {
                                 // Outer pulsing wave
                                 Box(
                                     modifier = Modifier
@@ -926,17 +1043,17 @@ fun VoiceAiModal(
                             Box(
                                 modifier = Modifier
                                     .size(76.dp)
-                                    .scale(if (modalState == VoiceModalState.LISTENING) (pulseScale * 0.96f) else 1f)
+                                    .scale(if (isActivelyListening) (pulseScale * 0.96f) else 1f)
                                     .clip(CircleShape)
                                     .background(
-                                        if (modalState == VoiceModalState.LISTENING) {
+                                        if (isActivelyListening) {
                                             Brush.linearGradient(listOf(ZenithTheme.accentCyan, MaterialTheme.colorScheme.primary))
                                         } else {
                                             Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, LightIncomeGreen))
                                         }
                                     )
                                     .clickable {
-                                        if (modalState == VoiceModalState.LISTENING) {
+                                        if (isActivelyListening) {
                                             val query = recognizedSpokenText.ifBlank { bufferedSpeechText }
                                             if (query.isNotBlank()) {
                                                 handleProcessQuery(query)
@@ -952,7 +1069,7 @@ fun VoiceAiModal(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = if (modalState == VoiceModalState.LISTENING) Icons.Default.Stop else Icons.Default.Mic,
+                                    imageVector = if (isActivelyListening) Icons.Default.Stop else Icons.Default.Mic,
                                     contentDescription = "Microphone",
                                     tint = Color.White,
                                     modifier = Modifier.size(36.dp)
@@ -962,7 +1079,38 @@ fun VoiceAiModal(
 
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        // Status / Waveform / State feedback
+                        // Language Mode Selector
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(bottom = 10.dp)
+                        ) {
+                            FilterChip(
+                                selected = !useTamilSpeechLocale,
+                                onClick = {
+                                    if (useTamilSpeechLocale) {
+                                        useTamilSpeechLocale = false
+                                        voicePrefs.edit().putBoolean("voice_tamil_locale", false).apply()
+                                        if (modalState == VoiceModalState.LISTENING) startListening()
+                                    }
+                                },
+                                label = { Text("EN / Tanglish", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+                                modifier = Modifier.height(30.dp)
+                            )
+                            FilterChip(
+                                selected = useTamilSpeechLocale,
+                                onClick = {
+                                    if (!useTamilSpeechLocale) {
+                                        useTamilSpeechLocale = true
+                                        voicePrefs.edit().putBoolean("voice_tamil_locale", true).apply()
+                                        if (modalState == VoiceModalState.LISTENING) startListening()
+                                    }
+                                },
+                                label = { Text("Tamil → English", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+                                modifier = Modifier.height(30.dp)
+                            )
+                        }
+
                         when (modalState) {
                             VoiceModalState.LISTENING -> {
                                 Surface(
@@ -1018,6 +1166,11 @@ fun VoiceAiModal(
 
                                 val speechPreview = recognizedSpokenText.ifBlank { bufferedSpeechText }
                                 if (speechPreview.isNotBlank()) {
+                                    val displayPreview = if (GeminiAiService.containsTamilScript(speechPreview)) {
+                                        "Converting Tamil speech to English..."
+                                    } else {
+                                        "\"$speechPreview\""
+                                    }
                                     Spacer(modifier = Modifier.height(10.dp))
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
@@ -1026,7 +1179,7 @@ fun VoiceAiModal(
                                         modifier = Modifier.fillMaxWidth(0.92f)
                                     ) {
                                         Text(
-                                            text = "\"$speechPreview\"",
+                                            text = displayPreview,
                                             fontSize = 13.5.sp,
                                             color = ZenithTheme.textPrimary,
                                             fontWeight = FontWeight.Medium,
@@ -1117,9 +1270,14 @@ fun VoiceAiModal(
                                         )
                                         val preview = recognizedSpokenText.ifBlank { bufferedSpeechText.ifBlank { rawInputText } }
                                         if (preview.isNotBlank()) {
+                                            val displayPreview = if (GeminiAiService.containsTamilScript(preview)) {
+                                                "Converting Tamil speech to English..."
+                                            } else {
+                                                "\"$preview\""
+                                            }
                                             Spacer(modifier = Modifier.height(8.dp))
                                             Text(
-                                                text = "\"$preview\"",
+                                                text = displayPreview,
                                                 fontSize = 11.sp,
                                                 color = ZenithTheme.accentCyan
                                             )
@@ -1178,7 +1336,11 @@ fun VoiceAiModal(
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = "Supports English & Tanglish • Extended pause window active",
+                                    text = if (useTamilSpeechLocale) {
+                                        "Listening in Tamil → auto-saved in English"
+                                    } else {
+                                        "Supports English & Tanglish • Extended pause window active"
+                                    },
                                     fontSize = 11.sp,
                                     color = ZenithTheme.textSecondary
                                 )
@@ -1207,7 +1369,7 @@ fun VoiceAiModal(
                                 color = ZenithTheme.cardVariantSurface,
                                 border = BorderStroke(1.dp, ZenithTheme.borderColor),
                                 modifier = Modifier.clickable {
-                                    handleProcessQuery(prompt)
+                                    handleProcessQuery(prompt, forceSubmit = true)
                                 }
                             ) {
                                 Text(
@@ -1249,7 +1411,7 @@ fun VoiceAiModal(
                             if (rawInputText.isNotBlank()) {
                                 val query = rawInputText
                                 rawInputText = ""
-                                handleProcessQuery(query)
+                                handleProcessQuery(query, forceSubmit = true)
                             }
                         }),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -1270,7 +1432,7 @@ fun VoiceAiModal(
                             if (rawInputText.isNotBlank()) {
                                 val query = rawInputText
                                 rawInputText = ""
-                                handleProcessQuery(query)
+                                handleProcessQuery(query, forceSubmit = true)
                             }
                         },
                         modifier = Modifier

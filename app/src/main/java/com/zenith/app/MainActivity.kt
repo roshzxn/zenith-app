@@ -59,7 +59,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zenith.app.data.models.TransactionEntity
 import com.zenith.app.data.models.TransactionType
+import com.zenith.app.data.network.GoogleCredentialResult
+import com.zenith.app.data.network.GoogleSignInHelper
+import com.zenith.app.data.network.SupabaseClientConfig
 import com.zenith.app.data.upi.UpiNotificationListenerService
+import io.github.jan.supabase.auth.handleDeeplinks
 import com.zenith.app.ui.components.AddTransactionDialog
 import com.zenith.app.ui.components.InAppUpdateAndChangelogModal
 import com.zenith.app.ui.components.ReceiptScanModal
@@ -92,6 +96,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         requestHighRefreshRate()
         UpiNotificationListenerService.ensureListenerBound(this)
+        handleSupabaseAuthDeeplinkIfPresent(intent)
         checkNotificationLaunch(intent)
 
         setContent {
@@ -227,7 +232,7 @@ class MainActivity : ComponentActivity() {
                     }
                     LaunchedEffect(showColdStartIntro) {
                         if (showColdStartIntro) {
-                            kotlinx.coroutines.delay(650L)
+                            kotlinx.coroutines.delay(260L)
                             showColdStartIntro = false
                         }
                     }
@@ -242,6 +247,8 @@ class MainActivity : ComponentActivity() {
                     ) { screen ->
                         when (screen) {
                             ZenithNavScreen.SPLASH -> {
+                                var isGoogleSignInLoading by remember { mutableStateOf(false) }
+                                val splashScope = rememberCoroutineScope()
                                 SplashScreen(
                                     onNavigateToLogin = {
                                         initialAuthIsSignUp = false
@@ -255,6 +262,64 @@ class MainActivity : ComponentActivity() {
                                         viewModel.continueAsGuest()
                                         isAppUnlocked = true
                                         currentScreen = ZenithNavScreen.MAIN
+                                    },
+                                    isGoogleSignInLoading = isGoogleSignInLoading,
+                                    onGoogleSignIn = {
+                                        if (isGoogleSignInLoading) return@SplashScreen
+                                        isGoogleSignInLoading = true
+                                        splashScope.launch {
+                                            when (val result = GoogleSignInHelper.requestGoogleIdToken(context)) {
+                                                is GoogleCredentialResult.Success -> {
+                                                    viewModel.signInWithGoogleIdToken(
+                                                        idToken = result.idToken,
+                                                        rawNonce = result.rawNonce,
+                                                        fallbackEmail = result.email,
+                                                        fallbackName = result.displayName
+                                                    ) { res ->
+                                                        isGoogleSignInLoading = false
+                                                        res.onSuccess {
+                                                            isAppUnlocked = true
+                                                            currentScreen = ZenithNavScreen.MAIN
+                                                        }.onFailure { err ->
+                                                            android.widget.Toast.makeText(
+                                                                context,
+                                                                err.message ?: "Google Sign-In failed.",
+                                                                android.widget.Toast.LENGTH_LONG
+                                                            ).show()
+                                                        }
+                                                    }
+                                                }
+                                                is GoogleCredentialResult.FallbackToOAuth -> {
+                                                    viewModel.signInWithGoogleOAuth { res ->
+                                                        isGoogleSignInLoading = false
+                                                        res.onSuccess { msg ->
+                                                            android.widget.Toast.makeText(
+                                                                context,
+                                                                msg,
+                                                                android.widget.Toast.LENGTH_SHORT
+                                                            ).show()
+                                                        }.onFailure { err ->
+                                                            android.widget.Toast.makeText(
+                                                                context,
+                                                                err.message ?: "Google Sign-In failed (${result.reason}).",
+                                                                android.widget.Toast.LENGTH_LONG
+                                                            ).show()
+                                                        }
+                                                    }
+                                                }
+                                                is GoogleCredentialResult.Cancelled -> {
+                                                    isGoogleSignInLoading = false
+                                                }
+                                                is GoogleCredentialResult.Error -> {
+                                                    isGoogleSignInLoading = false
+                                                    android.widget.Toast.makeText(
+                                                        context,
+                                                        result.message,
+                                                        android.widget.Toast.LENGTH_LONG
+                                                    ).show()
+                                                }
+                                            }
+                                        }
                                     }
                                 )
                             }
@@ -367,7 +432,16 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        handleSupabaseAuthDeeplinkIfPresent(intent)
         checkNotificationLaunch(intent)
+    }
+
+    private fun handleSupabaseAuthDeeplinkIfPresent(intent: Intent?) {
+        val uri = intent?.data ?: return
+        val isAuthCallback = uri.scheme == "zenith" && uri.host == "login-callback"
+        if (isAuthCallback && SupabaseClientConfig.isConfigured) {
+            runCatching { SupabaseClientConfig.supabase.handleDeeplinks(intent) }
+        }
     }
 
     private fun checkNotificationLaunch(intent: Intent?) {
@@ -602,9 +676,9 @@ private fun ZenithColdStartIntroOverlay() {
             .background(
                 Brush.linearGradient(
                     colors = listOf(
-                        Color(0xFF10052D),
-                        Color(0xFF170B45),
-                        Color(0xFF09051B)
+                        Color(0xFF0F172A),
+                        Color(0xFF162038),
+                        Color(0xFF0B1120)
                     )
                 )
             ),
@@ -626,8 +700,8 @@ private fun ZenithColdStartIntroOverlay() {
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
-                                    Color(0xFF7C3AED).copy(alpha = 0.42f),
-                                    Color(0xFFD946EF).copy(alpha = 0.16f),
+                                    Color(0xFFE5484D).copy(alpha = 0.28f),
+                                    Color(0xFFFFF8E7).copy(alpha = 0.14f),
                                     Color.Transparent
                                 )
                             )
@@ -641,14 +715,14 @@ private fun ZenithColdStartIntroOverlay() {
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Black,
                 letterSpacing = 6.sp,
-                color = Color.White
+                color = Color(0xFFFFF8E7)
             )
             Text(
                 text = "Personal & Family Finance",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 letterSpacing = 1.2.sp,
-                color = Color(0xFFD9D4FF).copy(alpha = 0.8f),
+                color = Color(0xFFFFF8E7).copy(alpha = 0.78f),
                 modifier = Modifier.padding(top = 4.dp)
             )
         }
@@ -726,7 +800,7 @@ fun CashFlowMainApp(
     val netBalance = remember(uiState.allTransactions) { viewModel.getNetBalance(uiState.allTransactions) }
 
     val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val bottomBarClearance = navBottomInset + 98.dp
+    val bottomBarClearance = navBottomInset + 88.dp
 
     val openAddDialog = remember { { showAddDialog = true } }
     val openVoiceDialog = remember(viewModel) { { viewModel.openVoiceDialog() } }
@@ -789,7 +863,7 @@ fun CashFlowMainApp(
                     hostState = snackbarHostState,
                     modifier = Modifier
                         .navigationBarsPadding()
-                        .padding(start = 16.dp, end = 16.dp, bottom = 84.dp)
+                        .padding(start = 16.dp, end = 16.dp, bottom = 80.dp)
                 ) { data ->
                     Snackbar(
                         snackbarData = data,
@@ -809,14 +883,10 @@ fun CashFlowMainApp(
             ) {
             val tabStateHolder = rememberSaveableStateHolder()
             val motionSpec = ZenithTheme.motionSpec
-            AnimatedContent(
+            val tabFadeMs = if (motionSpec.isReduced) 1 else motionSpec.durationMs(110)
+            Crossfade(
                 targetState = uiState.selectedTab,
-                transitionSpec = {
-                    val dur = motionSpec.durationMs(210)
-                    val direction = if (targetState >= initialState) 1 else -1
-                    (slideInHorizontally(tween(dur)) { direction * it / 18 } + fadeIn(tween(dur)))
-                        .togetherWith(slideOutHorizontally(tween(dur)) { -direction * it / 24 } + fadeOut(tween((dur * 0.75f).toInt().coerceAtLeast(1))))
-                },
+                animationSpec = tween(tabFadeMs),
                 label = "tab_transition"
             ) { targetTab ->
                 tabStateHolder.SaveableStateProvider(targetTab) {
@@ -1306,6 +1376,7 @@ fun CashFlowMainApp(
                 onDismiss = { viewModel.closeVoiceDialog() },
                 onProcessPrompt = { prompt -> viewModel.processVoicePrompt(prompt) },
                 onProcessAudio = { audioBase64 -> viewModel.processAudioPrompt(audioBase64) },
+                onResetParsedExpense = { viewModel.resetVoiceParsed() },
                 onUserStartedEditing = { viewModel.markVoiceEditingStarted() },
                 onConfirmSave = { title, amount, category, paymentMethod ->
                     viewModel.confirmVoiceExpenseWithEdits(title, amount, TransactionType.EXPENSE, category, paymentMethod)

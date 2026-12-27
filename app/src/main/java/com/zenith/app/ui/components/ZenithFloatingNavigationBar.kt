@@ -14,12 +14,17 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
-import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.outlined.SpaceDashboard
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PieChart
+import androidx.compose.material.icons.rounded.SpaceDashboard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -29,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -53,15 +57,21 @@ enum class ZenithNavTab(
     val unselectedIcon: ImageVector,
     val testTag: String
 ) {
-    HOME("Home", Icons.Rounded.Home, Icons.Rounded.Home, "nav_home"),
-    TRANSACTIONS("Activity", Icons.AutoMirrored.Rounded.ReceiptLong, Icons.AutoMirrored.Rounded.ReceiptLong, "nav_transactions"),
-    BUDGETS("Budgets", Icons.Rounded.PieChart, Icons.Rounded.PieChart, "nav_budgets"),
-    ANALYTICS("Analytics", Icons.Rounded.BarChart, Icons.Rounded.BarChart, "nav_analytics"),
-    PROFILE("Profile", Icons.Rounded.Person, Icons.Rounded.Person, "nav_profile")
+    HOME("Home", Icons.Rounded.SpaceDashboard, Icons.Outlined.SpaceDashboard, "nav_home"),
+    TRANSACTIONS("Activity", Icons.AutoMirrored.Rounded.ReceiptLong, Icons.AutoMirrored.Outlined.ReceiptLong, "nav_transactions"),
+    BUDGETS("Budgets", Icons.Rounded.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet, "nav_budgets"),
+    ANALYTICS("Analytics", Icons.Rounded.Insights, Icons.Outlined.Insights, "nav_analytics"),
+    PROFILE("Profile", Icons.Rounded.AccountCircle, Icons.Outlined.AccountCircle, "nav_profile")
 }
 
-private val NavCapsuleShape = RoundedCornerShape(30.dp)
-private val NavLensShape = RoundedCornerShape(25.dp)
+private val NavCapsuleShape = RoundedCornerShape(29.dp)
+private val NavLensShape = RoundedCornerShape(24.dp)
+private val VoiceRimBrush = Brush.linearGradient(
+    colors = listOf(
+        Color.White.copy(alpha = 0.72f),
+        Color.White.copy(alpha = 0.22f)
+    )
+)
 
 @Composable
 fun ZenithFloatingNavigationBar(
@@ -77,25 +87,42 @@ fun ZenithFloatingNavigationBar(
     val density = LocalDensity.current
     val tabCount = ZenithNavTab.entries.size
     val clampedSelected = selectedTab.coerceIn(0, tabCount - 1)
+    val accentSwatch = ZenithTheme.accentPreset.swatchColor
+    val accentSolid = ZenithTheme.accentPreset.solidFill
+    val accentGlow = ZenithTheme.accentCyan
 
-    // Unified iPhone Liquid Glass bottom dock: sliding glass lens capsule + inline Voice/AI pill
+    // Single shared spring position drives sliding lens, icon scale, and color tint at 120fps.
+    val animatedTabPosition by animateFloatAsState(
+        targetValue = clampedSelected.toFloat(),
+        animationSpec = if (reducedMotion) {
+            tween(1)
+        } else {
+            spring(
+                dampingRatio = 0.82f,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        },
+        label = "liquid_glass_lens_x"
+    )
+
+    // Inline floating Liquid Glass bottom dock: sliding lens capsule + detached circular Mic button.
     Row(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // 1. Main Liquid Glass Tab Capsule with 120 FPS graphicsLayer-translated lens
+        // 1. Sliding Liquid Glass Lens Capsule
         Box(
             modifier = Modifier
                 .weight(1f)
-                .height(60.dp)
+                .height(58.dp)
                 .shadow(
                     elevation = if (isOled) 4.dp else if (isDark) 10.dp else 8.dp,
                     shape = NavCapsuleShape,
-                    spotColor = if (isOled) ZenithTheme.accentPreset.swatchColor.copy(alpha = 0.16f) else if (isDark) Color(0x88000000) else Color(0x200F172A),
+                    spotColor = if (isOled) accentSwatch.copy(alpha = 0.16f) else if (isDark) Color(0x88000000) else Color(0x200F172A),
                     ambientColor = if (isDark) Color(0x40000000) else Color(0x100F172A)
                 )
                 .clip(NavCapsuleShape)
@@ -112,18 +139,6 @@ fun ZenithFloatingNavigationBar(
             ) {
                 val slotWidth = maxWidth / tabCount
                 val slotWidthPx = with(density) { slotWidth.toPx() }
-                val animatedTabPosition by animateFloatAsState(
-                    targetValue = clampedSelected.toFloat(),
-                    animationSpec = if (reducedMotion) {
-                        tween(1)
-                    } else {
-                        spring(
-                            dampingRatio = 0.82f,
-                            stiffness = Spring.StiffnessMediumLow
-                        )
-                    },
-                    label = "liquid_glass_lens_x"
-                )
 
                 // Single sliding Liquid Glass lens indicator (translated on GPU layer)
                 Box(
@@ -146,25 +161,25 @@ fun ZenithFloatingNavigationBar(
                     modifier = Modifier.fillMaxSize(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val lightSafeAccent = ZenithTheme.accentPreset.solidFill
-                    val selectedColor = if (isDark) Color(0xFFF8FAFC) else lightSafeAccent
+                    val selectedColor = if (isDark) Color(0xFFF8FAFC) else accentSolid
                     val unselectedColor = ZenithTheme.textSecondary
 
                     ZenithNavTab.entries.forEachIndexed { index, tab ->
                         val isSelected = clampedSelected == index
-                        val interactionSource = remember { MutableInteractionSource() }
+                        val interactionSource = remember(index) { MutableInteractionSource() }
+                        val targetScale = if (isSelected && !reducedMotion) 1.08f else 1f
                         val iconScale by animateFloatAsState(
-                            targetValue = if (isSelected) 1.08f else 1f,
+                            targetValue = targetScale,
                             animationSpec = if (reducedMotion) tween(1) else spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessMedium
+                                dampingRatio = 0.78f,
+                                stiffness = Spring.StiffnessMediumLow
                             ),
-                            label = "tab_icon_scale_$index"
+                            label = "nav_icon_scale_$index"
                         )
                         val activeContentColor by animateColorAsState(
                             targetValue = if (isSelected) selectedColor else unselectedColor,
-                            animationSpec = tween(ZenithTheme.motionSpec.durationMs(150)),
-                            label = "tab_content_color_$index"
+                            animationSpec = tween(if (reducedMotion) 1 else 160),
+                            label = "nav_content_color_$index"
                         )
 
                         Box(
@@ -177,8 +192,10 @@ fun ZenithFloatingNavigationBar(
                                     interactionSource = interactionSource,
                                     indication = ripple(bounded = true, radius = 32.dp)
                                 ) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onTabSelected(index)
+                                    if (!isSelected) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onTabSelected(index)
+                                    }
                                 }
                                 .testTag(tab.testTag),
                             contentAlignment = Alignment.Center
@@ -194,7 +211,10 @@ fun ZenithFloatingNavigationBar(
                                     tint = activeContentColor,
                                     modifier = Modifier
                                         .size(20.dp)
-                                        .scale(iconScale)
+                                        .graphicsLayer {
+                                            scaleX = iconScale
+                                            scaleY = iconScale
+                                        }
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
@@ -214,11 +234,19 @@ fun ZenithFloatingNavigationBar(
             }
         }
 
-        // 2. Integrated Inline Liquid Glass Voice/AI Action Pill
+        // 2. Detached Inline Liquid Glass Voice/AI Action Button on the same horizontal line
         if (onVoiceClick != null) {
             val voiceInteraction = remember { MutableInteractionSource() }
-            val voiceStart = if (isDark) ZenithTheme.accentPreset.swatchColor else ZenithTheme.accentPreset.solidFill
-            val voiceEnd = if (isDark) ZenithTheme.accentCyan else Color(0xFF0E7490)
+            val voiceStart = if (isDark) accentSwatch else accentSolid
+            val voiceEnd = if (isDark) accentGlow else Color(0xFF0E7490)
+            val voiceBgBrush = remember(voiceStart, voiceEnd, isDark) {
+                Brush.linearGradient(
+                    colors = listOf(
+                        voiceStart.copy(alpha = if (isDark) 0.92f else 0.96f),
+                        voiceEnd.copy(alpha = if (isDark) 0.86f else 0.94f)
+                    )
+                )
+            }
             Box(
                 modifier = Modifier
                     .size(58.dp)
@@ -229,24 +257,8 @@ fun ZenithFloatingNavigationBar(
                         ambientColor = Color.Black.copy(alpha = 0.25f)
                     )
                     .clip(CircleShape)
-                    .background(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                voiceStart.copy(alpha = if (isDark) 0.92f else 0.96f),
-                                voiceEnd.copy(alpha = if (isDark) 0.86f else 0.94f)
-                            )
-                        )
-                    )
-                    .border(
-                        width = 1.dp,
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.72f),
-                                Color.White.copy(alpha = 0.22f)
-                            )
-                        ),
-                        shape = CircleShape
-                    )
+                    .background(brush = voiceBgBrush)
+                    .border(width = 1.dp, brush = VoiceRimBrush, shape = CircleShape)
                     .clickable(
                         interactionSource = voiceInteraction,
                         indication = ripple(bounded = true, radius = 29.dp)

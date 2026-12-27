@@ -13,6 +13,9 @@ app/release/
 .externalNativeBuild
 .cxx
 .env
+client_secret*.json
+new-logo-res.zip
+new-logo-res/
 debug.keystore
 *.apk
 *.aab

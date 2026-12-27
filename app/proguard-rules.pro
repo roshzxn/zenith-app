@@ -84,6 +84,15 @@
 -keep class com.google.android.gms.vision.** { *; }
 -dontwarn com.google.mlkit.**
 
+# --- Credential Manager & Google Sign-In ---
+-keep class androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+-keep class androidx.browser.** { *; }
+-keep class com.google.android.gms.auth.** { *; }
+-keep class com.google.android.gms.common.** { *; }
+-dontwarn androidx.credentials.**
+-dontwarn com.google.android.libraries.identity.googleid.**
+
 # --- CameraX ---
 -dontwarn androidx.camera.**
 -keep class androidx.camera.** { *; }

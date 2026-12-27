@@ -210,12 +210,18 @@ data class BudgetProgressWidgetItem(
     val periodLabel: String
 )
 
+private val WIDGET_MONTH_FMT = ThreadLocal.withInitial { SimpleDateFormat("yyyy-MM", Locale.US) }
+private val WIDGET_MONTH_TITLE_FMT = ThreadLocal.withInitial { SimpleDateFormat("MMMM yyyy", Locale.getDefault()) }
+private val WIDGET_DAY_KEY_FMT = ThreadLocal.withInitial { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
+private val WIDGET_DAY_LABEL_FMT = ThreadLocal.withInitial { SimpleDateFormat("EEE", Locale.getDefault()) }
+private val WIDGET_YEAR_FMT = ThreadLocal.withInitial { SimpleDateFormat("yyyy", Locale.US) }
+
 fun computeMonthlyCashflowSummary(
     transactions: List<TransactionEntity>,
     nowMillis: Long = System.currentTimeMillis()
 ): MonthlyCashflowSummary {
-    val monthKeyFmt = SimpleDateFormat("yyyy-MM", Locale.US)
-    val monthTitleFmt = SimpleDateFormat("MMMM yyyy", Locale.getDefault())
+    val monthKeyFmt = WIDGET_MONTH_FMT.get()!!
+    val monthTitleFmt = WIDGET_MONTH_TITLE_FMT.get()!!
     val nowDate = Date(nowMillis)
     val currentMonthKey = monthKeyFmt.format(nowDate)
     val monthLabel = monthTitleFmt.format(nowDate)
@@ -239,8 +245,8 @@ fun computeWeeklySpendingSummary(
     transactions: List<TransactionEntity>,
     nowMillis: Long = System.currentTimeMillis()
 ): WeeklySpendingSummary {
-    val dayKeyFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-    val dayLabelFmt = SimpleDateFormat("EEE", Locale.getDefault())
+    val dayKeyFmt = WIDGET_DAY_KEY_FMT.get()!!
+    val dayLabelFmt = WIDGET_DAY_LABEL_FMT.get()!!
 
     val cal = Calendar.getInstance().apply {
         timeInMillis = nowMillis
@@ -284,9 +290,6 @@ fun computeWeeklySpendingSummary(
         peakDayLabel = peak
     )
 }
-
-private val WIDGET_MONTH_FMT = ThreadLocal.withInitial { SimpleDateFormat("yyyy-MM", Locale.US) }
-private val WIDGET_YEAR_FMT = ThreadLocal.withInitial { SimpleDateFormat("yyyy", Locale.US) }
 
 fun computeBudgetProgressItems(
     budgets: List<BudgetEntity>,

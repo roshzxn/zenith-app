@@ -295,7 +295,7 @@ fun TransactionsScreen(
                 Spacer(modifier = Modifier.height(10.dp))
             }
 
-            item(key = "activity_type_chips") {
+            item(key = "activity_type_chips", contentType = "filter_bar") {
                 val hasActiveFilters = state.searchQuery.isNotBlank() ||
                     state.selectedFilterType != null ||
                     selectedDateRange != "ALL" ||
@@ -389,7 +389,7 @@ fun TransactionsScreen(
                 Spacer(modifier = Modifier.height(8.dp))
             }
 
-            item(key = "activity_date_chips") {
+            item(key = "activity_date_chips", contentType = "filter_bar") {
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -412,7 +412,7 @@ fun TransactionsScreen(
                 Spacer(modifier = Modifier.height(6.dp))
             }
 
-            item(key = "activity_category_chips") {
+            item(key = "activity_category_chips", contentType = "filter_bar") {
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -440,7 +440,7 @@ fun TransactionsScreen(
             }
 
             if (state.activeMode == FinancialMode.FAMILY && state.activeFamilyMembers.isNotEmpty() && onSelectMemberFilter != null) {
-                item(key = "activity_family_member_chips") {
+                item(key = "activity_family_member_chips", contentType = "filter_bar") {
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -473,7 +473,7 @@ fun TransactionsScreen(
             }
 
             if (distinctCustomLabels.isNotEmpty() && onSelectLabelFilter != null) {
-                item(key = "activity_custom_label_chips") {
+                item(key = "activity_custom_label_chips", contentType = "filter_bar") {
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -499,7 +499,7 @@ fun TransactionsScreen(
             }
 
             if (filteredTransactions.isEmpty()) {
-                item(key = "activity_empty") {
+                item(key = "activity_empty", contentType = "empty_state") {
                     CleanCard(
                         modifier = Modifier
                             .fillMaxWidth()

@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -269,27 +270,18 @@ fun ZenithLogo(
     modifier: Modifier = Modifier,
     size: Dp = 32.dp
 ) {
-    val logoShape = RoundedCornerShape(size * 0.30f)
+    val logoShape = RoundedCornerShape(size * 0.24f)
     Box(
         modifier = modifier
             .size(size)
             .clip(logoShape)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        Color(0xFF10052D),
-                        Color(0xFF170B45),
-                        Color(0xFF09051B)
-                    )
-                )
-            )
+            .background(Color(0xFFFFF8E7))
             .border(
                 width = 1.dp,
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.68f),
-                        Color(0xFF7C3AED).copy(alpha = 0.55f),
-                        Color(0xFFD946EF).copy(alpha = 0.65f)
+                        Color(0xFF1F2A5A).copy(alpha = 0.22f),
+                        Color(0xFFE5484D).copy(alpha = 0.30f)
                     )
                 ),
                 shape = logoShape
@@ -299,7 +291,8 @@ fun ZenithLogo(
         Image(
             painter = painterResource(id = R.drawable.ic_zenith_inapp_mark),
             contentDescription = "Zenith Logo",
-            modifier = Modifier.fillMaxSize(0.78f)
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
         )
     }
 }

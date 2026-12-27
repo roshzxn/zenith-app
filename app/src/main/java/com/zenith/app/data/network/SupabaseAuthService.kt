@@ -4,7 +4,9 @@ import android.content.Context
 import android.util.Log
 import com.zenith.app.ZenithApplication
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.Google
 import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.auth.providers.builtin.IDToken
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -256,6 +258,108 @@ class SupabaseAuthService(
                     "Please provide a valid email format."
                 else ->
                     cleanErrorMessage(msg).ifBlank { "Unable to create account. Please check your details." }
+            }
+            AuthResult(success = false, message = friendly)
+        }
+    }
+
+    override suspend fun signInWithGoogleIdToken(
+        idToken: String,
+        rawNonce: String?,
+        fallbackEmail: String?,
+        fallbackName: String?
+    ): AuthResult = withContext(Dispatchers.IO) {
+        if (!SupabaseClientConfig.isConfigured) {
+            return@withContext AuthResult(
+                success = false,
+                message = "Zenith Cloud (Supabase) is not configured yet. Please add SUPABASE_URL and SUPABASE_ANON_KEY in .env."
+            )
+        }
+        try {
+            SupabaseClientConfig.supabase.auth.signInWith(IDToken) {
+                provider = Google
+                this.idToken = idToken
+                if (!rawNonce.isNullOrBlank()) {
+                    this.nonce = rawNonce
+                }
+            }
+            val user = SupabaseClientConfig.supabase.auth.currentUserOrNull()
+            if (user != null) {
+                val resolvedEmail = user.email ?: fallbackEmail.orEmpty()
+                val metaName = user.userMetadata?.get("full_name")?.toString()?.trim('"')?.takeIf { it.isNotBlank() }
+                    ?: user.userMetadata?.get("name")?.toString()?.trim('"')?.takeIf { it.isNotBlank() }
+                    ?: fallbackName?.takeIf { it.isNotBlank() }
+                val resolvedName = metaName ?: resolvedEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
+                val authUser = AuthUser(
+                    id = user.id,
+                    email = resolvedEmail,
+                    fullName = resolvedName
+                )
+                _currentUser.value = authUser
+                saveUserToCache(authUser)
+                try {
+                    val profile = ProfileDto(
+                        id = user.id,
+                        fullName = resolvedName,
+                        email = resolvedEmail
+                    )
+                    SupabaseClientConfig.supabase.postgrest["profiles"].upsert(profile)
+                } catch (pe: Exception) {
+                    Log.w(tag, "Google profile upsert notice: ${pe.message}")
+                }
+                return@withContext AuthResult(
+                    success = true,
+                    message = "Signed in with Google!",
+                    user = authUser
+                )
+            }
+            AuthResult(false, "Unable to complete Google Sign-In session. Please try again.")
+        } catch (e: Exception) {
+            Log.e(tag, "signInWithGoogleIdToken error: ${e.message}", e)
+            val msg = e.message ?: ""
+            if (isNetworkException(e)) {
+                return@withContext AuthResult(
+                    success = false,
+                    message = "Network error: Unable to reach Zenith Cloud for Google Sign-In."
+                )
+            }
+            val friendly = when {
+                msg.contains("provider is not enabled", ignoreCase = true) ->
+                    "Google Sign-In is not enabled in Supabase yet. Enable Google under Authentication → Providers."
+                msg.contains("nonce", ignoreCase = true) ->
+                    "Google token nonce mismatch. In Supabase → Auth → Providers → Google, enable 'Skip nonce checks' or retry via browser sign-in."
+                msg.contains("audience", ignoreCase = true) || msg.contains("client_id", ignoreCase = true) ->
+                    "Google Client ID mismatch. Verify GOOGLE_WEB_CLIENT_ID matches your Supabase Google provider."
+                msg.contains("Unacceptable audience", ignoreCase = true) ->
+                    "Google Client ID mismatch with Supabase. Add the Web Client ID to Supabase → Auth → Providers → Google."
+                else ->
+                    cleanErrorMessage(msg).ifBlank { "Google Sign-In failed. Please try again." }
+            }
+            AuthResult(success = false, message = friendly)
+        }
+    }
+
+    override suspend fun signInWithGoogleOAuth(): AuthResult = withContext(Dispatchers.IO) {
+        if (!SupabaseClientConfig.isConfigured) {
+            return@withContext AuthResult(
+                success = false,
+                message = "Zenith Cloud (Supabase) is not configured yet. Please add SUPABASE_URL and SUPABASE_ANON_KEY in .env."
+            )
+        }
+        try {
+            SupabaseClientConfig.supabase.auth.signInWith(Google, redirectUrl = "zenith://login-callback")
+            AuthResult(
+                success = true,
+                message = "Complete Google Sign-In in your browser to continue."
+            )
+        } catch (e: Exception) {
+            Log.e(tag, "signInWithGoogleOAuth error: ${e.message}", e)
+            val msg = e.message ?: ""
+            val friendly = when {
+                isNetworkException(e) -> "Network error: Unable to start Google Sign-In."
+                msg.contains("provider is not enabled", ignoreCase = true) ->
+                    "Google Sign-In is not enabled in Supabase yet. Enable Google under Authentication → Providers."
+                else -> cleanErrorMessage(msg).ifBlank { "Could not open Google Sign-In." }
             }
             AuthResult(success = false, message = friendly)
         }

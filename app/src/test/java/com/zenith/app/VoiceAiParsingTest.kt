@@ -315,4 +315,156 @@ class VoiceAiParsingTest {
         assertEquals("Coffee", parsedSanitized.title)
         assertTrue(parsedSanitized.note.none { it.code in 0x0B80..0x0BFF })
     }
+
+    @Test
+    fun testVoiceExpense_TamilScriptTranslatesStrictlyToEnglish() {
+        val tamilRange = 0x0B80..0x0BFF
+
+        // "Lunch 250 rupees Google Pay" in Tamil script
+        val lunch = GeminiAiService.fallbackParseVoiceCommand(
+            "\u0BAE\u0BA4\u0BBF\u0BAF \u0B89\u0BA3\u0BB5\u0BC1 250 \u0BB0\u0BC2\u0BAA\u0BBE\u0BAF\u0BCD \u0B95\u0BC2\u0B95\u0BC1\u0BB3\u0BCD \u0BAA\u0BC7"
+        )
+        assertEquals(250.0, lunch.amount, 0.01)
+        assertEquals(TransactionType.EXPENSE, lunch.type)
+        assertEquals("Food & Dining", lunch.category)
+        assertEquals("Lunch", lunch.title)
+        assertEquals("UPI", lunch.paymentMethod)
+        assertTrue(lunch.title.none { it.code in tamilRange })
+        assertTrue(lunch.category.none { it.code in tamilRange })
+        assertTrue(lunch.paymentMethod.none { it.code in tamilRange })
+        assertTrue(lunch.note.none { it.code in tamilRange })
+
+        // "Petrol five hundred rupees cash" in Tamil script
+        val petrol = GeminiAiService.fallbackParseVoiceCommand(
+            "\u0BAA\u0BC6\u0B9F\u0BCD\u0BB0\u0BCB\u0BB2\u0BCD \u0B90\u0BA8\u0BCD\u0BA8\u0BC2\u0BB1\u0BC1 \u0BB0\u0BC2\u0BAA\u0BBE\u0BAF\u0BCD \u0BB0\u0BCA\u0B95\u0BCD\u0B95\u0BAE\u0BCD"
+        )
+        assertEquals(500.0, petrol.amount, 0.01)
+        assertEquals(TransactionType.EXPENSE, petrol.type)
+        assertEquals("Transportation", petrol.category)
+        assertEquals("Petrol / Fuel", petrol.title)
+        assertEquals("Cash", petrol.paymentMethod)
+        assertTrue(petrol.note.none { it.code in tamilRange })
+
+        // "Salary fifty thousand bank" in Tamil script
+        val salary = GeminiAiService.fallbackParseVoiceCommand(
+            "\u0B9A\u0BAE\u0BCD\u0BAA\u0BB3\u0BAE\u0BCD \u0B90\u0BAE\u0BCD\u0BAA\u0BA4\u0BBE\u0BAF\u0BBF\u0BB0\u0BAE\u0BCD \u0BB5\u0B99\u0BCD\u0B95\u0BBF"
+        )
+        assertEquals(50000.0, salary.amount, 0.01)
+        assertEquals(TransactionType.INCOME, salary.type)
+        assertEquals("Salary & Income", salary.category)
+        assertEquals("Monthly Salary", salary.title)
+        assertEquals("Bank Transfer", salary.paymentMethod)
+        assertTrue(salary.note.none { it.code in tamilRange })
+
+        // "House rent 15000" in Tamil script
+        val rent = GeminiAiService.fallbackParseVoiceCommand(
+            "\u0BB5\u0BC0\u0B9F\u0BCD\u0B9F\u0BC1 \u0BB5\u0BBE\u0B9F\u0B95\u0BC8 15000"
+        )
+        assertEquals(15000.0, rent.amount, 0.01)
+        assertEquals(TransactionType.EXPENSE, rent.type)
+        assertEquals("Housing & Rent", rent.category)
+        assertEquals("House Rent", rent.title)
+        assertTrue(rent.note.none { it.code in tamilRange })
+
+        // "Medicine bought 450 PhonePe" in Tamil script
+        val medicine = GeminiAiService.fallbackParseVoiceCommand(
+            "\u0BAE\u0BB0\u0BC1\u0BA8\u0BCD\u0BA4\u0BC1 \u0BB5\u0BBE\u0B99\u0BCD\u0B95\u0BBF\u0BA9\u0BC7\u0BA9\u0BCD 450 PhonePe"
+        )
+        assertEquals(450.0, medicine.amount, 0.01)
+        assertEquals(TransactionType.EXPENSE, medicine.type)
+        assertEquals("Healthcare", medicine.category)
+        assertEquals("Medicines / Pharmacy", medicine.title)
+        assertEquals("UPI", medicine.paymentMethod)
+        assertTrue(medicine.note.none { it.code in tamilRange })
+    }
+
+    @Test
+    fun testVoiceExpense_SpacedTanglishNumberWords() {
+        val petrol = GeminiAiService.fallbackParseVoiceCommand("Petrol anju nooru cash")
+        assertEquals(500.0, petrol.amount, 0.01)
+        assertEquals(TransactionType.EXPENSE, petrol.type)
+        assertEquals("Transportation", petrol.category)
+        assertEquals("Cash", petrol.paymentMethod)
+
+        val groceries = GeminiAiService.fallbackParseVoiceCommand("Groceries rendu aayiram UPI")
+        assertEquals(2000.0, groceries.amount, 0.01)
+        assertEquals(TransactionType.EXPENSE, groceries.type)
+        assertEquals("Shopping", groceries.category)
+        assertEquals("UPI", groceries.paymentMethod)
+    }
+
+    @Test
+    fun testVoiceExpense_TanglishSuffixJoinedAndSttVariants() {
+        val movie = GeminiAiService.fallbackParseVoiceCommand("Movieki 250 gpayla poten")
+        assertEquals(250.0, movie.amount, 0.01)
+        assertEquals("Movie Tickets", movie.title)
+        assertEquals("Entertainment", movie.category)
+        assertEquals("UPI", movie.paymentMethod)
+
+        val petrol = GeminiAiService.fallbackParseVoiceCommand("Petrolku 500 cashla potten")
+        assertEquals(500.0, petrol.amount, 0.01)
+        assertEquals("Petrol / Fuel", petrol.title)
+        assertEquals("Transportation", petrol.category)
+        assertEquals("Cash", petrol.paymentMethod)
+
+        val biriyani = GeminiAiService.fallbackParseVoiceCommand("Innaiku 3 biriyani 750 rooba phonepe")
+        assertEquals(750.0, biriyani.amount, 0.01)
+        assertEquals("Biryani", biriyani.title)
+        assertEquals("Food & Dining", biriyani.category)
+        assertEquals("UPI", biriyani.paymentMethod)
+    }
+
+    @Test
+    fun testVoiceExpense_QuantityVsActualAmountAndCompoundTanglishNumbers() {
+        val coffees = GeminiAiService.fallbackParseVoiceCommand("Paid for 2 coffee 160")
+        assertEquals(160.0, coffees.amount, 0.01)
+        assertEquals("Coffee", coffees.title)
+
+        val compound1 = GeminiAiService.fallbackParseVoiceCommand("Groceries aayirathi ainooru UPI")
+        assertEquals(1500.0, compound1.amount, 0.01)
+        assertEquals("Shopping", compound1.category)
+
+        val compound2 = GeminiAiService.fallbackParseVoiceCommand("Auto irunoothi ambadhu cash")
+        assertEquals(250.0, compound2.amount, 0.01)
+        assertEquals("Transportation", compound2.category)
+        assertEquals("Cash", compound2.paymentMethod)
+
+        val half = GeminiAiService.fallbackParseVoiceCommand("Room rent onnara aayiram bankla")
+        assertEquals(1500.0, half.amount, 0.01)
+        assertEquals("Housing & Rent", half.category)
+        assertEquals("Bank Transfer", half.paymentMethod)
+
+        val halfLakh = GeminiAiService.fallbackParseVoiceCommand("Salary ara latcham vandhuchu")
+        assertEquals(50000.0, halfLakh.amount, 0.01)
+        assertEquals(TransactionType.INCOME, halfLakh.type)
+        assertEquals("Salary & Income", halfLakh.category)
+    }
+
+    @Test
+    fun testVoiceExpense_IndianCommaNumbersAndTamilCompoundNumbers() {
+        val commaRent = GeminiAiService.fallbackParseVoiceCommand("House rent ₹15,000 bank transfer")
+        assertEquals(15000.0, commaRent.amount, 0.01)
+        assertEquals("Housing & Rent", commaRent.category)
+
+        val commaSalary = GeminiAiService.fallbackParseVoiceCommand("Salary 1,50,000 bank")
+        assertEquals(150000.0, commaSalary.amount, 0.01)
+        assertEquals(TransactionType.INCOME, commaSalary.type)
+
+        // "ஆயிரத்து ஐநூறு" (1500) + "மளிகை" (Groceries) in Tamil script
+        val tamil1500 = GeminiAiService.fallbackParseVoiceCommand(
+            "\u0BAE\u0BB3\u0BBF\u0B95\u0BC8 \u0B86\u0BAF\u0BBF\u0BB0\u0BA4\u0BCD\u0BA4\u0BC1 \u0B90\u0BA8\u0BC2\u0BB1\u0BC1"
+        )
+        assertEquals(1500.0, tamil1500.amount, 0.01)
+        assertEquals("Shopping", tamil1500.category)
+        assertTrue(tamil1500.title.none { it.code in 0x0B80..0x0BFF })
+        assertTrue(tamil1500.note.none { it.code in 0x0B80..0x0BFF })
+
+        // "இருநூற்று ஐம்பது" (250) + "ஆட்டோ" (Auto) in Tamil script
+        val tamil250 = GeminiAiService.fallbackParseVoiceCommand(
+            "\u0B86\u0B9F\u0BCD\u0B9F\u0BCB \u0B87\u0BB0\u0BC1\u0BA8\u0BC2\u0BB1\u0BCD\u0BB1\u0BC1 \u0B90\u0BAE\u0BCD\u0BAA\u0BA4\u0BC1"
+        )
+        assertEquals(250.0, tamil250.amount, 0.01)
+        assertEquals("Transportation", tamil250.category)
+        assertTrue(tamil250.title.none { it.code in 0x0B80..0x0BFF })
+    }
 }

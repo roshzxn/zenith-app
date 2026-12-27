@@ -64,6 +64,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zenith.app.BuildConfig
+import com.zenith.app.data.network.GoogleCredentialResult
+import com.zenith.app.data.network.GoogleSignInHelper
 import com.zenith.app.data.upi.NotificationAppPolicyStore
 import com.zenith.app.data.upi.UpiNotificationListenerService
 import com.zenith.app.data.upi.UpiService
@@ -71,6 +73,7 @@ import com.zenith.app.data.util.NumberFormatStyle
 import com.zenith.app.ui.components.BackupRestoreModal
 import com.zenith.app.ui.components.CleanCard
 import com.zenith.app.ui.components.ExportDataModal
+import com.zenith.app.ui.components.GoogleSignInButton
 import com.zenith.app.ui.components.ImportDataModal
 import com.zenith.app.ui.components.LiquidGlassIconBadge
 import com.zenith.app.ui.components.NotificationAppSelectorDialog
@@ -85,6 +88,9 @@ import com.zenith.app.ui.theme.ZenithTheme
 import com.zenith.app.ui.theme.ZenithThemeMode
 import com.zenith.app.ui.viewmodel.CashFlowUiState
 import com.zenith.app.ui.viewmodel.CashFlowViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -158,7 +164,15 @@ fun ProfileScreen(
     var isPostNotificationsGranted by remember {
         mutableStateOf(UpiNotificationListenerService.hasPostNotificationPermission(context))
     }
-    var installedUpiApps by remember { mutableStateOf(UpiService.installedUpiApps(context)) }
+    var installedUpiApps by remember { mutableStateOf<List<com.zenith.app.data.upi.UpiApp>>(emptyList()) }
+    var upiRefreshNonce by remember { mutableIntStateOf(0) }
+    val profileScope = rememberCoroutineScope()
+
+    LaunchedEffect(upiRefreshNonce) {
+        installedUpiApps = withContext(Dispatchers.IO) {
+            UpiService.installedUpiApps(context)
+        }
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -179,7 +193,7 @@ fun ProfileScreen(
                 }
                 isUpiListenerBound = granted && UpiNotificationListenerService.isListenerActivelyBound(context)
                 isPostNotificationsGranted = UpiNotificationListenerService.hasPostNotificationPermission(context)
-                installedUpiApps = UpiService.installedUpiApps(context)
+                upiRefreshNonce += 1
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -1774,9 +1788,52 @@ fun ProfileScreen(
     }
 
     if (showAuthDialog) {
+        var isGoogleAuthLoading by remember { mutableStateOf(false) }
         AuthDialog(
             isSignUpInitial = initialAuthModeIsSignUp,
+            isGoogleLoading = isGoogleAuthLoading,
             onDismiss = { showAuthDialog = false },
+            onGoogleSignIn = {
+                if (isGoogleAuthLoading) return@AuthDialog
+                isGoogleAuthLoading = true
+                profileScope.launch {
+                    when (val result = GoogleSignInHelper.requestGoogleIdToken(context)) {
+                        is GoogleCredentialResult.Success -> {
+                            viewModel.signInWithGoogleIdToken(
+                                idToken = result.idToken,
+                                rawNonce = result.rawNonce,
+                                fallbackEmail = result.email,
+                                fallbackName = result.displayName
+                            ) { res ->
+                                isGoogleAuthLoading = false
+                                res.onSuccess { msg ->
+                                    showAuthDialog = false
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                }.onFailure { err ->
+                                    Toast.makeText(context, err.message ?: "Google Sign-In failed.", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                        is GoogleCredentialResult.FallbackToOAuth -> {
+                            viewModel.signInWithGoogleOAuth { res ->
+                                isGoogleAuthLoading = false
+                                res.onSuccess { msg ->
+                                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                                }.onFailure { err ->
+                                    Toast.makeText(context, err.message ?: "Google Sign-In failed (${result.reason}).", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }
+                        is GoogleCredentialResult.Cancelled -> {
+                            isGoogleAuthLoading = false
+                        }
+                        is GoogleCredentialResult.Error -> {
+                            isGoogleAuthLoading = false
+                            Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            },
             onSignIn = { email, pass ->
                 viewModel.signIn(email, pass) { result ->
                     if (result.success) {
@@ -2247,7 +2304,9 @@ fun PreferenceActionRow(
 @Composable
 fun AuthDialog(
     isSignUpInitial: Boolean,
+    isGoogleLoading: Boolean = false,
     onDismiss: () -> Unit,
+    onGoogleSignIn: (() -> Unit)? = null,
     onSignIn: (String, String) -> Unit,
     onSignUp: (String, String, String) -> Unit
 ) {
@@ -2319,6 +2378,26 @@ fun AuthDialog(
                     colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidGreen)
                 ) {
                     Text(if (isSignUp) "Create Account" else "Sign In", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.White)
+                }
+
+                if (onGoogleSignIn != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        HorizontalDivider(modifier = Modifier.weight(1f), color = ZenithTheme.borderColor)
+                        Text("or", fontSize = 11.sp, color = ZenithTheme.textMuted)
+                        HorizontalDivider(modifier = Modifier.weight(1f), color = ZenithTheme.borderColor)
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    GoogleSignInButton(
+                        onClick = onGoogleSignIn,
+                        isLoading = isGoogleLoading,
+                        enabled = !isGoogleLoading,
+                        modifier = Modifier.testTag("profile_auth_btn_google")
+                    )
                 }
 
                 TextButton(onClick = { isSignUp = !isSignUp }) {

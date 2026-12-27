@@ -74,6 +74,6 @@ class AppUpdateServiceTest {
         assertTrue(merged.any { it.tagName == "v2.4.0" })
         assertTrue(merged.any { it.tagName == "v2.3.0" })
         assertTrue(merged.any { it.tagName == "v2.2.0" })
-        assertEquals("v2.5.0", BundledUpgradeLog.entries.first().tagName)
+        assertEquals("v2.6.0", BundledUpgradeLog.entries.first().tagName)
     }
 }

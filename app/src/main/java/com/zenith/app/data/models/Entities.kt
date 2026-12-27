@@ -122,6 +122,7 @@ data class SavingsGoalEntity(
     val isDeleted: Boolean = false
 )
 
+@Immutable
 @Entity(tableName = "scanned_items")
 data class ScannedItemEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -130,6 +131,7 @@ data class ScannedItemEntity(
     val addedDateMillis: Long = System.currentTimeMillis()
 )
 
+@Immutable
 @Entity(tableName = "user_profiles")
 data class UserProfileEntity(
     @PrimaryKey
@@ -143,6 +145,7 @@ data class UserProfileEntity(
     val isDeleted: Boolean = false
 )
 
+@Immutable
 @Entity(
     tableName = "receipts",
     indices = [
@@ -167,6 +170,7 @@ data class ReceiptEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Immutable
 @Entity(
     tableName = "receipt_items",
     indices = [
@@ -217,6 +221,7 @@ data class AutoPayReminderEntity(
     val isDeleted: Boolean = false
 )
 
+@Immutable
 @Entity(
     tableName = "families",
     indices = [
@@ -237,6 +242,7 @@ data class FamilyEntity(
     val familyLabel: String = ""
 )
 
+@Immutable
 @Entity(
     tableName = "family_members",
     indices = [
@@ -258,6 +264,7 @@ data class FamilyMemberEntity(
     val memberLabel: String = ""
 )
 
+@Immutable
 @Entity(
     tableName = "family_categories",
     indices = [
@@ -279,6 +286,7 @@ data class FamilyCategoryEntity(
     val updatedAt: Long = System.currentTimeMillis()
 )
 
+@Immutable
 @Entity(
     tableName = "family_transactions",
     indices = [
@@ -315,6 +323,7 @@ data class FamilyTransactionEntity(
     val customLabel: String = ""
 )
 
+@Immutable
 @Entity(
     tableName = "family_budgets",
     indices = [
@@ -337,6 +346,7 @@ data class FamilyBudgetEntity(
     val updatedAt: Long = System.currentTimeMillis()
 )
 
+@Immutable
 @Entity(
     tableName = "family_messages",
     indices = [

@@ -305,8 +305,33 @@ fun BudgetsAndGoalsScreen(
     val overallProgress = remember(totalBudgeted, totalSpentOnBudgets) {
         if (totalBudgeted > 0) (totalSpentOnBudgets / totalBudgeted).toFloat().coerceIn(0f, 1f) else 0f
     }
-    val overbudgetCount = remember(filteredBudgets, state.allTransactions) {
-        filteredBudgets.count { budget -> calculateBudgetSpent(budget, state.allTransactions) > budget.monthlyLimit }
+    val spentByBudgetId = remember(filteredBudgets, state.allTransactions) {
+        val now = System.currentTimeMillis()
+        filteredBudgets.associate { b -> b.id to calculateBudgetSpent(b, state.allTransactions, now) }
+    }
+    val memberSpendByBudgetId = remember(
+        isFamilyMode,
+        filteredBudgets,
+        state.allTransactions,
+        state.txAttributionByServerId,
+        state.activeFamilyMembers
+    ) {
+        if (!isFamilyMode) emptyMap()
+        else {
+            val now = System.currentTimeMillis()
+            filteredBudgets.associate { b ->
+                b.id to calculateBudgetSpentByMember(
+                    budget = b,
+                    transactions = state.allTransactions,
+                    attributionByServerId = state.txAttributionByServerId,
+                    members = state.activeFamilyMembers,
+                    nowMillis = now
+                )
+            }
+        }
+    }
+    val overbudgetCount = remember(filteredBudgets, spentByBudgetId) {
+        filteredBudgets.count { budget -> (spentByBudgetId[budget.id] ?: 0.0) > budget.monthlyLimit }
     }
     val overviewMemberSpend = remember(
         isFamilyMode,
@@ -349,7 +374,7 @@ fun BudgetsAndGoalsScreen(
         contentPadding = PaddingValues(top = 14.dp, bottom = bottomContentPadding)
     ) {
         // --- 0. UNIFIED PAGE HEADER ---
-        item(key = "budgets_screen_header") {
+        item(key = "budgets_screen_header", contentType = "header") {
             Column(modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
                 Text(
                     text = "Budgets & Goals",
@@ -769,24 +794,8 @@ fun BudgetsAndGoalsScreen(
                 key = { "budget_${it.id}" },
                 contentType = { "budget_item" }
             ) { budget ->
-                val categorySpent = remember(state.allTransactions, budget) {
-                    calculateBudgetSpent(budget, state.allTransactions)
-                }
-                val memberSpendForBudget = remember(
-                    isFamilyMode,
-                    state.allTransactions,
-                    state.txAttributionByServerId,
-                    state.activeFamilyMembers,
-                    budget
-                ) {
-                    if (!isFamilyMode) emptyList()
-                    else calculateBudgetSpentByMember(
-                        budget = budget,
-                        transactions = state.allTransactions,
-                        attributionByServerId = state.txAttributionByServerId,
-                        members = state.activeFamilyMembers
-                    )
-                }
+                val categorySpent = spentByBudgetId[budget.id] ?: 0.0
+                val memberSpendForBudget = memberSpendByBudgetId[budget.id] ?: emptyList()
 
                 val remaining = budget.monthlyLimit - categorySpent
                 val progress = if (budget.monthlyLimit > 0) (categorySpent / budget.monthlyLimit).toFloat().coerceIn(0f, 1f) else 0f
@@ -996,13 +1005,13 @@ fun BudgetsAndGoalsScreen(
             }
         }
 
-        item {
+        item(key = "budgets_goals_spacer", contentType = "spacer") {
             Spacer(modifier = Modifier.height(20.dp))
         }
         }
 
         if (isFamilyMode) {
-            item {
+            item(key = "family_budgets_scope_note", contentType = "info_card") {
                 Spacer(modifier = Modifier.height(14.dp))
                 GlassCard(
                     modifier = Modifier
@@ -1022,7 +1031,7 @@ fun BudgetsAndGoalsScreen(
         // --- 4. SAVINGS GOALS SECTION (Personal Mode Only) ---
         if (!isFamilyMode) {
         if (selectedSection == "ALL" || selectedSection == "GOALS") {
-        item {
+        item(key = "savings_goals_header", contentType = "section_header") {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

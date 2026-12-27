@@ -19,6 +19,8 @@ import com.zenith.app.data.network.FamilyRealtimeEvents
 import com.zenith.app.data.network.FamilyRealtimeManager
 import com.zenith.app.data.network.FamilySupabaseClient
 import com.zenith.app.data.network.SupabaseClientConfig
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.status.SessionStatus
 import com.zenith.app.data.repository.CashFlowRepository
 import com.zenith.app.data.repository.FamilyRepository
 import com.zenith.app.data.repository.FamilyTxAttribution
@@ -372,6 +374,28 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
                         fullName = user.fullName ?: user.email?.substringBefore("@").orEmpty(),
                         isGuest = false
                     )
+                }
+            }
+        }
+
+        if (SupabaseClientConfig.isConfigured) {
+            viewModelScope.launch(Dispatchers.IO) {
+                SupabaseClientConfig.supabase.auth.sessionStatus.collect { status ->
+                    if (status is SessionStatus.Authenticated) {
+                        val user = status.session.user
+                        if (user != null && (authService.currentUser.value?.id != user.id || _userSupabaseId.value != user.id || _isGuestMode.value)) {
+                            val email = user.email.orEmpty()
+                            val metaName = user.userMetadata?.get("full_name")?.toString()?.trim('"')?.takeIf { it.isNotBlank() }
+                                ?: user.userMetadata?.get("name")?.toString()?.trim('"')?.takeIf { it.isNotBlank() }
+                            val cleanName = metaName ?: email.substringBefore("@").ifBlank { "Zenith User" }
+                            bindAuthenticatedUserSession(
+                                userId = user.id,
+                                email = email,
+                                fullName = cleanName,
+                                isGuest = false
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1335,6 +1359,8 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
             }
         }
     }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val recurringSuggestions: StateFlow<List<RecurringSuggestion>> = _financialContext.flatMapLatest { ctx ->
@@ -1353,18 +1379,65 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
                 )
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val txFilterParams: Flow<TxFilterParams> = combine(
+        _searchQuery,
+        _filterType,
+        _filterCategory,
+        _filterMemberId,
+        _filterLabel
+    ) { search, type, cat, memberId, label ->
+        TxFilterParams(search, type, cat, memberId, label)
+    }
+        .distinctUntilChanged()
+
+    private val filteredTransactionsFlow: Flow<List<TransactionEntity>> = combine(
+        baseDataState,
+        txFilterParams
+    ) { base, params ->
+        val hasAnyFilter = params.search.isNotBlank() ||
+            params.type != null ||
+            params.category != null ||
+            params.memberId != null ||
+            !params.label.isNullOrBlank()
+        if (!hasAnyFilter) {
+            base.transactions
+        } else {
+            base.transactions.filter { tx ->
+                val matchesSearch = params.search.isBlank() ||
+                    tx.title.contains(params.search, ignoreCase = true) ||
+                    tx.category.contains(params.search, ignoreCase = true) ||
+                    tx.paymentMethod.contains(params.search, ignoreCase = true) ||
+                    tx.note.contains(params.search, ignoreCase = true) ||
+                    tx.customLabel.contains(params.search, ignoreCase = true)
+
+                val matchesType = params.type == null || tx.type == params.type
+                val matchesCat = params.category == null || tx.category == params.category
+                val matchesMember = params.memberId == null || run {
+                    val attr = tx.serverId?.let { base.txAttributionByServerId[it] }
+                    attr?.paidByUserId == params.memberId || attr?.createdByUserId == params.memberId
+                }
+                val matchesLabel = params.label.isNullOrBlank() || tx.customLabel.equals(params.label, ignoreCase = true)
+
+                matchesSearch && matchesType && matchesCat && matchesMember && matchesLabel
+            }
+        }
+    }
+        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
 
     private val filterState: Flow<FilterState> = combine(
-        combine(_searchQuery, _filterType, _filterCategory, _filterMemberId) { search, type, cat, memberId ->
-            QuadFilter(search, type, cat, memberId)
-        },
-        combine(_currencySymbol, _selectedTab, _isBalanceHidden, _filterLabel) { currency, tab, hidden, label ->
-            QuadUiFilter(currency, tab, hidden, label)
+        txFilterParams,
+        combine(_currencySymbol, _selectedTab, _isBalanceHidden) { currency, tab, hidden ->
+            Triple(currency, tab, hidden)
         },
         familyRealtimeManager.isConnected
-    ) { f1, f2, rtConnected ->
-        FilterState(f1.search, f1.type, f1.category, f1.memberId, f2.currency, f2.tab, f2.hidden, f2.label, rtConnected)
+    ) { params, (currency, tab, hidden), rtConnected ->
+        FilterState(params.search, params.type, params.category, params.memberId, currency, tab, hidden, params.label, rtConnected)
     }
 
     private val voiceState: Flow<VoiceState> = combine(
@@ -1395,31 +1468,12 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
     }
 
     val uiState: StateFlow<CashFlowUiState> = combine(
-        baseDataState,
+        combine(baseDataState, filteredTransactionsFlow, ::Pair),
         filterState,
         voiceState,
         aiState,
         scannedItemState
-    ) { base, filter, voice, ai, scannedItem ->
-        val filteredTx = base.transactions.filter { tx ->
-            val matchesSearch = filter.search.isBlank() ||
-                    tx.title.contains(filter.search, ignoreCase = true) ||
-                    tx.category.contains(filter.search, ignoreCase = true) ||
-                    tx.paymentMethod.contains(filter.search, ignoreCase = true) ||
-                    tx.note.contains(filter.search, ignoreCase = true) ||
-                    tx.customLabel.contains(filter.search, ignoreCase = true)
-
-            val matchesType = filter.type == null || tx.type == filter.type
-            val matchesCat = filter.category == null || tx.category == filter.category
-            val matchesMember = filter.memberId == null || run {
-                val attr = tx.serverId?.let { base.txAttributionByServerId[it] }
-                attr?.paidByUserId == filter.memberId || attr?.createdByUserId == filter.memberId
-            }
-            val matchesLabel = filter.label.isNullOrBlank() || tx.customLabel.equals(filter.label, ignoreCase = true)
-
-            matchesSearch && matchesType && matchesCat && matchesMember && matchesLabel
-        }
-
+    ) { (base, filteredTx), filter, voice, ai, scannedItem ->
         CashFlowUiState(
             transactions = filteredTx,
             allTransactions = base.transactions,
@@ -1678,6 +1732,50 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
                 }
             }
             onResult(result)
+        }
+    }
+
+    fun signInWithGoogleIdToken(
+        idToken: String,
+        rawNonce: String? = null,
+        fallbackEmail: String? = null,
+        fallbackName: String? = null,
+        onResult: (Result<String>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = authService.signInWithGoogleIdToken(
+                idToken = idToken,
+                rawNonce = rawNonce,
+                fallbackEmail = fallbackEmail,
+                fallbackName = fallbackName
+            )
+            if (result.success) {
+                val user = result.user ?: authService.currentUser.value
+                val resolvedEmail = (user?.email ?: fallbackEmail.orEmpty()).trim()
+                val cleanName = user?.fullName?.ifBlank { null }
+                    ?: fallbackName?.ifBlank { null }
+                    ?: resolvedEmail.substringBefore("@").ifBlank { "Zenith User" }
+                val userId = user?.id
+                if (userId != null) {
+                    bindAuthenticatedUserSession(userId, resolvedEmail, cleanName, isGuest = false)
+                } else {
+                    setAuthenticatedUser(resolvedEmail, cleanName, userId = null, isGuest = false)
+                }
+                onResult(Result.success(result.message ?: "Signed in with Google!"))
+            } else {
+                onResult(Result.failure(IllegalStateException(result.message ?: "Google Sign-In failed.")))
+            }
+        }
+    }
+
+    fun signInWithGoogleOAuth(onResult: (Result<String>) -> Unit) {
+        viewModelScope.launch {
+            val result = authService.signInWithGoogleOAuth()
+            if (result.success) {
+                onResult(Result.success(result.message ?: "Complete Google Sign-In in your browser."))
+            } else {
+                onResult(Result.failure(IllegalStateException(result.message ?: "Google Sign-In failed.")))
+            }
         }
     }
 
@@ -2565,6 +2663,13 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
         _voiceUserEditing.value = false
     }
 
+    fun resetVoiceParsed() {
+        voiceRefineJob?.cancel()
+        _parsedVoice.value = null
+        _voiceProcessing.value = false
+        _voiceUserEditing.value = false
+    }
+
     fun markVoiceEditingStarted() {
         _voiceUserEditing.value = true
     }
@@ -2578,7 +2683,8 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
         _voiceUserEditing.value = false
         val instantPreParsed = GeminiAiService.fallbackParseVoiceCommand(trimmed).copy(requestId = reqId)
         _parsedVoice.value = instantPreParsed
-        _voiceProcessing.value = false
+        val needsRemoteResolution = instantPreParsed.amount <= 0.0
+        _voiceProcessing.value = needsRemoteResolution
 
         voiceRefineJob = viewModelScope.launch {
             try {
@@ -2588,6 +2694,10 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
                     _parsedVoice.value = parsed.copy(requestId = reqId)
                 }
             } catch (_: Exception) {
+            } finally {
+                if (needsRemoteResolution && _parsedVoice.value?.requestId == reqId) {
+                    _voiceProcessing.value = false
+                }
             }
         }
     }
@@ -3158,17 +3268,11 @@ private data class BaseData(
     val familyMessages: List<FamilyMessageEntity> = emptyList()
 )
 
-private data class QuadFilter(
+private data class TxFilterParams(
     val search: String,
     val type: TransactionType?,
     val category: String?,
-    val memberId: String?
-)
-
-private data class QuadUiFilter(
-    val currency: String,
-    val tab: Int,
-    val hidden: Boolean,
+    val memberId: String?,
     val label: String?
 )
 

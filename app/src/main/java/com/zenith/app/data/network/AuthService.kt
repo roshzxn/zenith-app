@@ -24,6 +24,13 @@ interface AuthService {
     suspend fun restoreSession()
     suspend fun signIn(email: String, password: String): AuthResult
     suspend fun signUp(email: String, password: String, fullName: String): AuthResult
+    suspend fun signInWithGoogleIdToken(
+        idToken: String,
+        rawNonce: String? = null,
+        fallbackEmail: String? = null,
+        fallbackName: String? = null
+    ): AuthResult
+    suspend fun signInWithGoogleOAuth(): AuthResult
     suspend fun resetPassword(email: String): AuthResult
     suspend fun signOut()
     suspend fun deleteAccount(): AuthResult {
@@ -63,6 +70,32 @@ class LocalAuthService : AuthService {
         )
         _currentUser.value = user
         return AuthResult(success = true, message = "Account created successfully (Offline Vault)", isOffline = true, user = user)
+    }
+
+    override suspend fun signInWithGoogleIdToken(
+        idToken: String,
+        rawNonce: String?,
+        fallbackEmail: String?,
+        fallbackName: String?
+    ): AuthResult {
+        val cleanEmail = fallbackEmail?.trim().orEmpty()
+        if (cleanEmail.isBlank()) {
+            return AuthResult(success = false, message = "Google Sign-In requires Zenith Cloud configuration.")
+        }
+        val user = AuthUser(
+            id = UUID.nameUUIDFromBytes(cleanEmail.lowercase().toByteArray()).toString(),
+            email = cleanEmail,
+            fullName = fallbackName?.ifBlank { null } ?: cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
+        )
+        _currentUser.value = user
+        return AuthResult(success = true, message = "Signed in with Google (Offline Vault)", isOffline = true, user = user)
+    }
+
+    override suspend fun signInWithGoogleOAuth(): AuthResult {
+        return AuthResult(
+            success = false,
+            message = "Google Sign-In requires Zenith Cloud (Supabase) configuration in .env."
+        )
     }
 
     override suspend fun resetPassword(email: String): AuthResult {

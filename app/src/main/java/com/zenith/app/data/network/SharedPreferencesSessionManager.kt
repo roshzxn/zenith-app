@@ -6,6 +6,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.util.Log
+import io.github.jan.supabase.auth.CodeVerifierCache
 import io.github.jan.supabase.auth.SessionManager
 import io.github.jan.supabase.auth.user.UserSession
 import kotlinx.coroutines.Dispatchers
@@ -143,5 +144,37 @@ class SharedPreferencesSessionManager(
         private const val AES_GCM_TRANSFORMATION = "AES/GCM/NoPadding"
         private const val ENC_PREFIX = "enc_v1:"
         private const val GCM_IV_LENGTH = 12
+    }
+}
+
+/**
+ * Persistent PKCE code verifier cache backed by private SharedPreferences so OAuth
+ * browser/Custom Tab redirects still complete even if Android recreates the process.
+ */
+class SharedPreferencesCodeVerifierCache(
+    private val context: Context
+) : CodeVerifierCache {
+    private val prefs by lazy {
+        context.getSharedPreferences("zenith_supabase_pkce_cache", Context.MODE_PRIVATE)
+    }
+
+    override suspend fun saveCodeVerifier(codeVerifier: String) {
+        withContext(Dispatchers.IO) {
+            prefs.edit().putString(KEY_CODE_VERIFIER, codeVerifier).commit()
+        }
+    }
+
+    override suspend fun loadCodeVerifier(): String? = withContext(Dispatchers.IO) {
+        prefs.getString(KEY_CODE_VERIFIER, null)
+    }
+
+    override suspend fun deleteCodeVerifier() {
+        withContext(Dispatchers.IO) {
+            prefs.edit().remove(KEY_CODE_VERIFIER).apply()
+        }
+    }
+
+    companion object {
+        private const val KEY_CODE_VERIFIER = "pkce_code_verifier"
     }
 }

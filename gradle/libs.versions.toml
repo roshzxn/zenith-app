@@ -27,6 +27,9 @@ cameraCore = "1.5.0"
 robolectric = "4.16.1"
 secretsGradlePlugin = "2.0.1"
 profileinstaller = "1.4.1"
+credentials = "1.5.0"
+googleid = "1.1.1"
+browser = "1.8.0"
 
 
 [libraries]
@@ -62,6 +65,10 @@ androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycl
 androidx-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "cameraView" }
 androidx-camera-core = { group = "androidx.camera", name = "camera-core", version.ref = "cameraCore" }
 androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
+androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }
+androidx-credentials-play-services-auth = { group = "androidx.credentials", name = "credentials-play-services-auth", version.ref = "credentials" }
+google-identity-googleid = { group = "com.google.android.libraries.identity.googleid", name = "googleid", version.ref = "googleid" }
+androidx-browser = { group = "androidx.browser", name = "browser", version.ref = "browser" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 
 

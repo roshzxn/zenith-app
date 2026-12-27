@@ -44,13 +44,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenith.app.data.network.AuthResult
+import com.zenith.app.data.network.GoogleCredentialResult
+import com.zenith.app.data.network.GoogleSignInHelper
 import com.zenith.app.ui.components.CleanCard
+import com.zenith.app.ui.components.GoogleSignInButton
 import com.zenith.app.ui.components.ZenithFormDialogScaffold
 import com.zenith.app.ui.components.ZenithLogo
 import com.zenith.app.ui.components.bringIntoViewOnFocus
 import com.zenith.app.ui.components.dismissKeyboardOnTap
 import com.zenith.app.ui.theme.*
 import com.zenith.app.ui.viewmodel.CashFlowViewModel
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -65,6 +69,7 @@ fun AuthScreen(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val scrollState = rememberScrollState()
+    val coroutineScope = rememberCoroutineScope()
 
     var isSignUp by remember { mutableStateOf(initialIsSignUp) }
     var email by remember { mutableStateOf("") }
@@ -75,6 +80,7 @@ fun AuthScreen(
     var confirmPasswordVisible by remember { mutableStateOf(false) }
 
     var isLoading by remember { mutableStateOf(false) }
+    var isGoogleLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var infoMessage by remember { mutableStateOf<String?>(null) }
     var showForgotPasswordSheet by remember { mutableStateOf(false) }
@@ -266,24 +272,8 @@ fun AuthScreen(
 
             Spacer(modifier = Modifier.height(headerSpacing))
 
-            // Glowing Zenith Logo Header
+            // Zenith Logo Header
             Box(contentAlignment = Alignment.Center) {
-                if (!imeVisible) {
-                    Box(
-                        modifier = Modifier
-                            .size(92.dp)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.radialGradient(
-                                    colors = listOf(
-                                        Color(0xFF7C3AED).copy(alpha = 0.36f),
-                                        Color(0xFFD946EF).copy(alpha = 0.16f),
-                                        Color.Transparent
-                                    )
-                                )
-                            )
-                    )
-                }
                 ZenithLogo(size = logoSize)
             }
 
@@ -705,6 +695,75 @@ fun AuthScreen(
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    HorizontalDivider(modifier = Modifier.weight(1f), color = ZenithTheme.borderColor)
+                    Text(
+                        text = "or",
+                        fontSize = 12.sp,
+                        color = ZenithTheme.textMuted,
+                        fontWeight = FontWeight.Medium
+                    )
+                    HorizontalDivider(modifier = Modifier.weight(1f), color = ZenithTheme.borderColor)
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                GoogleSignInButton(
+                    isLoading = isGoogleLoading,
+                    enabled = !isLoading && !isGoogleLoading,
+                    onClick = {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                        errorMessage = null
+                        infoMessage = null
+                        isGoogleLoading = true
+                        coroutineScope.launch {
+                            when (val result = GoogleSignInHelper.requestGoogleIdToken(context)) {
+                                is GoogleCredentialResult.Success -> {
+                                    viewModel.signInWithGoogleIdToken(
+                                        idToken = result.idToken,
+                                        rawNonce = result.rawNonce,
+                                        fallbackEmail = result.email,
+                                        fallbackName = result.displayName
+                                    ) { res ->
+                                        isGoogleLoading = false
+                                        res.onSuccess { msg ->
+                                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                            onAuthSuccess()
+                                        }.onFailure { err ->
+                                            errorMessage = err.message ?: "Google Sign-In failed."
+                                        }
+                                    }
+                                }
+                                is GoogleCredentialResult.FallbackToOAuth -> {
+                                    viewModel.signInWithGoogleOAuth { res ->
+                                        isGoogleLoading = false
+                                        res.onSuccess { msg ->
+                                            infoMessage = msg
+                                        }.onFailure { err ->
+                                            errorMessage = err.message ?: "Google Sign-In failed (${result.reason})."
+                                        }
+                                    }
+                                }
+                                is GoogleCredentialResult.Cancelled -> {
+                                    isGoogleLoading = false
+                                }
+                                is GoogleCredentialResult.Error -> {
+                                    isGoogleLoading = false
+                                    errorMessage = result.message
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.testTag("auth_btn_google")
+                )
             }
 
             Spacer(modifier = Modifier.height(16.dp))
