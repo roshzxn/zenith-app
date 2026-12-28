@@ -70,6 +70,7 @@ import com.zenith.app.ui.components.ReceiptScanModal
 import com.zenith.app.ui.components.ScannedItemsTrackerSheet
 import com.zenith.app.ui.components.TransactionDetailModal
 import com.zenith.app.ui.components.UPIPaySheet
+import com.zenith.app.ui.components.UpdateAvailablePopup
 import com.zenith.app.ui.components.UpiPaymentDetectedModal
 import com.zenith.app.ui.components.UpiQrScanModal
 import com.zenith.app.ui.components.VoiceAiModal
@@ -346,7 +347,8 @@ class MainActivity : ComponentActivity() {
                                     viewModel = viewModel,
                                     quickAction = if (isVaultLocked) null else pendingQuickAction,
                                     onQuickActionConsumed = { pendingQuickAction = null },
-                                    isVaultLocked = isVaultLocked
+                                    isVaultLocked = isVaultLocked,
+                                    isColdStartIntroVisible = showColdStartIntro
                                 )
                             }
                         }
@@ -734,7 +736,8 @@ fun CashFlowMainApp(
     viewModel: CashFlowViewModel,
     quickAction: String? = null,
     onQuickActionConsumed: () -> Unit = {},
-    isVaultLocked: Boolean = false
+    isVaultLocked: Boolean = false,
+    isColdStartIntroVisible: Boolean = false
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val financialContext by viewModel.financialContext.collectAsStateWithLifecycle()
@@ -784,9 +787,43 @@ fun CashFlowMainApp(
             "upi_pay" -> viewModel.openUpiDialog()
             "scan_qr" -> viewModel.openUpiScanDialog()
             "voice" -> viewModel.openVoiceDialog()
+            "update" -> viewModel.openUpdateModal()
         }
         if (quickAction != null) {
             onQuickActionConsumed()
+        }
+    }
+
+    val hasCompetingModalOpen = showAddDialog ||
+        activeFamilySetupTab != null ||
+        showFamilyManageSheet ||
+        showFamilyChatSheet ||
+        showFamilyQuickQrScanner ||
+        showFamilyInviteQrDialog ||
+        selectedChatSharedTransaction != null ||
+        uiState.isUpiDialogShowing ||
+        uiState.isUpiScanDialogShowing ||
+        uiState.detectedUpiPayment != null ||
+        uiState.isVoiceDialogShowing ||
+        uiState.isReceiptDialogShowing ||
+        uiState.isScannedBarcodeSheetShowing ||
+        showUpdateModal
+
+    LaunchedEffect(
+        uiState.selectedTab,
+        isVaultLocked,
+        isColdStartIntroVisible,
+        hasCompetingModalOpen,
+        appUpdateState.hasPendingHomePopup
+    ) {
+        if (appUpdateState.hasPendingHomePopup &&
+            uiState.selectedTab == 0 &&
+            !isVaultLocked &&
+            !isColdStartIntroVisible &&
+            !hasCompetingModalOpen
+        ) {
+            kotlinx.coroutines.delay(250L)
+            viewModel.onHomeReadyForUpdatePopup()
         }
     }
     val context = LocalContext.current
@@ -947,6 +984,9 @@ fun CashFlowMainApp(
                         onOpenFamilyManage = { showFamilyManageSheet = true },
                         canModifyTransaction = viewModel::canEditOrDeleteFamilyTransaction,
                         onUpdateFamilyTransaction = onUpdateFamilyTx,
+                        updateAvailableRelease = if (appUpdateState.showHomeBanner) appUpdateState.latestRelease else null,
+                        onOpenUpdatePopup = { viewModel.openUpdatePopupFromBanner() },
+                        onDismissUpdateBanner = { tag -> viewModel.snoozeUpdatePrompt(tag) },
                         bottomContentPadding = bottomBarClearance
                     )
                     1 -> TransactionsScreen(
@@ -1049,6 +1089,7 @@ fun CashFlowMainApp(
                 selectedTab = uiState.selectedTab,
                 onTabSelected = onSelectTab,
                 onVoiceClick = openVoiceDialog,
+                showProfileBadge = appUpdateState.hasUnseenBadge,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
@@ -1439,6 +1480,22 @@ fun CashFlowMainApp(
                     )
                 },
                 onDismiss = { viewModel.closeScannedBarcodeSheet() }
+            )
+        }
+
+        if (appUpdateState.showHomePopup && appUpdateState.latestRelease != null && !showUpdateModal) {
+            UpdateAvailablePopup(
+                state = appUpdateState,
+                release = appUpdateState.latestRelease!!,
+                onUpdateNow = { viewModel.downloadAndInstallUpdate() },
+                onInstallDownloaded = { viewModel.installDownloadedUpdate() },
+                onGrantInstallPermission = {
+                    com.zenith.app.data.update.AppUpdateService.openUnknownAppSourcesSettings(context)
+                },
+                onLater = { tag -> viewModel.snoozeUpdatePrompt(tag) },
+                onSkipVersion = { tag -> viewModel.skipUpdateVersion(tag) },
+                onOpenFullChangelog = { viewModel.openFullChangelogFromPopup() },
+                onDismiss = { viewModel.dismissHomeUpdatePopup() }
             )
         }
 

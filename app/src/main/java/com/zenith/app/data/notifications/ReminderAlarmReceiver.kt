@@ -13,6 +13,7 @@ import com.zenith.app.data.models.FinanceScope
 import com.zenith.app.data.models.TransactionEntity
 import com.zenith.app.data.models.TransactionType
 import com.zenith.app.data.upi.UpiNotificationListenerService
+import com.zenith.app.data.update.UpdateNotificationManager
 import com.zenith.app.data.util.CategoryIconHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -57,6 +58,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
                         ReminderAlertEngine.checkAndNotify(context)
+                        UpdateNotificationManager.checkAndNotifyInBackground(context)
                     } finally {
                         pendingResult.finish()
                     }

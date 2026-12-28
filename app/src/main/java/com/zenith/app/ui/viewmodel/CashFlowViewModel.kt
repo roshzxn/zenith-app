@@ -28,6 +28,8 @@ import com.zenith.app.data.repository.ScopedMappers
 import com.zenith.app.data.notifications.ReminderAlertEngine
 import com.zenith.app.data.update.AppUpdateService
 import com.zenith.app.data.update.AppUpdateUiState
+import com.zenith.app.data.update.UpdateNotificationManager
+import com.zenith.app.data.update.UpdateNotificationPolicy
 import com.zenith.app.data.upi.ExtractedUpiPayment
 import com.zenith.app.data.upi.MerchantCategoryRules
 import com.zenith.app.data.upi.NotificationAppPolicyStore
@@ -260,6 +262,8 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
     val showUpdateModal: StateFlow<Boolean> = _showUpdateModal.asStateFlow()
 
     private var updateDownloadJob: Job? = null
+    @Volatile
+    private var dismissedPopupTagThisSession: String? = null
 
     private val _budgetAlertThresholdPct = MutableStateFlow(prefs.getInt("budget_alert_threshold_pct", 85).coerceIn(50, 100))
     val budgetAlertThresholdPct: StateFlow<Int> = _budgetAlertThresholdPct.asStateFlow()
@@ -456,9 +460,9 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
                 if (!android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) {
                     ReminderAlertEngine.checkAndNotify(getApplication())
                     syncFamilyEnabledPreferenceForUser(currentUserId)
-                    val lastCheck = prefs.getLong("last_update_check_millis", 0L)
-                    if (System.currentTimeMillis() - lastCheck >= 6L * 60L * 60L * 1000L) {
-                        checkForAppUpdatesInternal(openIfAvailable = false)
+                    val lastCheck = prefs.getLong(UpdateNotificationManager.KEY_LAST_CHECK, 0L)
+                    if (System.currentTimeMillis() - lastCheck >= UpdateNotificationPolicy.COLD_START_CHECK_INTERVAL_MS) {
+                        checkForAppUpdatesInternal(queueHomePopup = true, force = false)
                     }
                 }
             }
@@ -1696,6 +1700,9 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
                 repository.reassignPersonalTransactionsToUser(userId)
                 restoreAllCloudData(userId)
             }
+            if (!android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) {
+                checkForAppUpdatesOnLogin()
+            }
         }
     }
 
@@ -1788,6 +1795,9 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
 
     fun continueAsGuest() {
         setAuthenticatedUser("guest@zenith.vault", "Guest Explorer", userId = null, isGuest = true)
+        if (!android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) {
+            checkForAppUpdatesOnLogin()
+        }
     }
 
     fun signOut() {
@@ -3115,10 +3125,83 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
 
     fun openUpdateModal() {
         refreshUpdateInstallPermission()
+        _appUpdateState.value = _appUpdateState.value.copy(
+            showHomePopup = false,
+            hasPendingHomePopup = false
+        )
         _showUpdateModal.value = true
         if (_appUpdateState.value.lastCheckedMillis == 0L) {
             checkForAppUpdates(force = false)
         }
+    }
+
+    fun openUpdatePopupFromBanner() {
+        refreshUpdateInstallPermission()
+        val state = _appUpdateState.value
+        if (state.isUpdateAvailable && state.latestRelease != null) {
+            _appUpdateState.value = state.copy(showHomePopup = true, hasPendingHomePopup = false)
+        } else {
+            openUpdateModal()
+        }
+    }
+
+    fun openFullChangelogFromPopup() {
+        _appUpdateState.value = _appUpdateState.value.copy(
+            showHomePopup = false,
+            hasPendingHomePopup = false
+        )
+        _showUpdateModal.value = true
+    }
+
+    fun onHomeReadyForUpdatePopup() {
+        val current = _appUpdateState.value
+        val latest = current.latestRelease ?: return
+        if (!current.hasPendingHomePopup || current.showHomePopup || _showUpdateModal.value) return
+        val now = System.currentTimeMillis()
+        val skippedTag = prefs.getString(UpdateNotificationManager.KEY_SKIPPED_TAG, null)
+        val snoozedTag = prefs.getString(UpdateNotificationManager.KEY_SNOOZED_TAG, null)
+        val snoozedUntil = prefs.getLong(UpdateNotificationManager.KEY_SNOOZED_UNTIL, 0L)
+        if (UpdateNotificationPolicy.shouldShowHomePopup(
+                latestTag = latest.tagName,
+                installedVersion = current.currentVersion,
+                skippedTag = skippedTag,
+                snoozedTag = snoozedTag,
+                snoozedUntilMillis = snoozedUntil,
+                shownInSessionTag = dismissedPopupTagThisSession,
+                nowMillis = now,
+                isPrerelease = latest.isPrerelease
+            )
+        ) {
+            _appUpdateState.value = current.copy(
+                showHomePopup = true,
+                hasPendingHomePopup = false
+            )
+        } else {
+            _appUpdateState.value = current.copy(hasPendingHomePopup = false)
+        }
+    }
+
+    fun dismissHomeUpdatePopup() {
+        val tag = _appUpdateState.value.latestRelease?.tagName
+        if (!tag.isNullOrBlank()) {
+            snoozeUpdatePrompt(tag)
+        } else {
+            _appUpdateState.value = _appUpdateState.value.copy(showHomePopup = false, hasPendingHomePopup = false)
+        }
+    }
+
+    fun snoozeUpdatePrompt(tag: String) {
+        val now = System.currentTimeMillis()
+        dismissedPopupTagThisSession = tag
+        prefs.edit()
+            .putString(UpdateNotificationManager.KEY_SNOOZED_TAG, tag)
+            .putLong(UpdateNotificationManager.KEY_SNOOZED_UNTIL, now + UpdateNotificationPolicy.SNOOZE_DURATION_MS)
+            .apply()
+        _appUpdateState.value = _appUpdateState.value.copy(
+            showHomePopup = false,
+            showHomeBanner = false,
+            hasPendingHomePopup = false
+        )
     }
 
     fun dismissUpdateModal() {
@@ -3132,40 +3215,113 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun checkForAppUpdates(force: Boolean = true) {
+    fun checkForAppUpdatesOnLogin() {
         if (_appUpdateState.value.isChecking) return
+        val now = System.currentTimeMillis()
+        val lastCheck = prefs.getLong(UpdateNotificationManager.KEY_LAST_CHECK, 0L)
+        if (!UpdateNotificationPolicy.shouldRunLoginCheck(lastCheck, now)) {
+            val cachedLatest = _appUpdateState.value.latestRelease
+            if (cachedLatest != null) {
+                applyUpdateAvailabilityUiState(cachedLatest, queueHomePopup = true, nowMillis = now)
+            }
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
-            checkForAppUpdatesInternal(openIfAvailable = false, force = force)
+            checkForAppUpdatesInternal(queueHomePopup = true, force = true)
         }
     }
 
-    private suspend fun checkForAppUpdatesInternal(openIfAvailable: Boolean, force: Boolean = true) {
+    fun checkForAppUpdates(force: Boolean = true) {
+        if (_appUpdateState.value.isChecking) return
+        viewModelScope.launch(Dispatchers.IO) {
+            checkForAppUpdatesInternal(queueHomePopup = false, force = force)
+        }
+    }
+
+    private fun applyUpdateAvailabilityUiState(
+        latest: com.zenith.app.data.update.AppReleaseEntry?,
+        queueHomePopup: Boolean,
+        nowMillis: Long
+    ) {
+        val current = _appUpdateState.value
+        val currentVer = current.currentVersion
+        val isNewer = UpdateNotificationPolicy.isStableNewerRelease(latest, currentVer)
+        if (!isNewer || latest == null) {
+            _appUpdateState.value = current.copy(
+                isChecking = false,
+                latestRelease = latest,
+                isUpdateAvailable = false,
+                showHomePopup = false,
+                showHomeBanner = false,
+                hasUnseenBadge = false,
+                hasPendingHomePopup = false,
+                downloadedApkPath = null,
+                errorMessage = null
+            )
+            return
+        }
+
+        val skippedTag = prefs.getString(UpdateNotificationManager.KEY_SKIPPED_TAG, null)
+        val snoozedTag = prefs.getString(UpdateNotificationManager.KEY_SNOOZED_TAG, null)
+        val snoozedUntil = prefs.getLong(UpdateNotificationManager.KEY_SNOOZED_UNTIL, 0L)
+        val showBadge = UpdateNotificationPolicy.shouldShowBadge(
+            latestTag = latest.tagName,
+            installedVersion = currentVer,
+            skippedTag = skippedTag,
+            isPrerelease = latest.isPrerelease
+        )
+        val showBanner = UpdateNotificationPolicy.shouldShowHomeBanner(
+            latestTag = latest.tagName,
+            installedVersion = currentVer,
+            skippedTag = skippedTag,
+            snoozedTag = snoozedTag,
+            snoozedUntilMillis = snoozedUntil,
+            nowMillis = nowMillis,
+            isPrerelease = latest.isPrerelease
+        )
+        val shouldQueuePopup = queueHomePopup && UpdateNotificationPolicy.shouldShowHomePopup(
+            latestTag = latest.tagName,
+            installedVersion = currentVer,
+            skippedTag = skippedTag,
+            snoozedTag = snoozedTag,
+            snoozedUntilMillis = snoozedUntil,
+            shownInSessionTag = dismissedPopupTagThisSession,
+            nowMillis = nowMillis,
+            isPrerelease = latest.isPrerelease
+        )
+
+        _appUpdateState.value = current.copy(
+            isChecking = false,
+            latestRelease = latest,
+            isUpdateAvailable = true,
+            showHomeBanner = showBanner,
+            hasUnseenBadge = showBadge,
+            hasPendingHomePopup = shouldQueuePopup || current.hasPendingHomePopup,
+            errorMessage = null
+        )
+
+        if (showBadge) {
+            UpdateNotificationManager.postUpdateNotificationIfNeeded(getApplication(), latest, currentVer)
+        }
+    }
+
+    private suspend fun checkForAppUpdatesInternal(queueHomePopup: Boolean, force: Boolean = true) {
         val now = System.currentTimeMillis()
         if (!force && now - _appUpdateState.value.lastCheckedMillis < 60_000L) return
         _appUpdateState.value = _appUpdateState.value.copy(isChecking = true, errorMessage = null)
         AppUpdateService.fetchReleases().fold(
             onSuccess = { (latest, mergedLog) ->
-                prefs.edit().putLong("last_update_check_millis", now).apply()
-                val currentVer = _appUpdateState.value.currentVersion
-                val isNewer = latest != null && AppUpdateService.isNewerVersion(latest.tagName, currentVer)
-                val skippedTag = prefs.getString("skipped_update_tag", null)
+                prefs.edit().putLong(UpdateNotificationManager.KEY_LAST_CHECK, now).apply()
                 _appUpdateState.value = _appUpdateState.value.copy(
-                    isChecking = false,
-                    latestRelease = latest,
-                    isUpdateAvailable = isNewer,
-                    downloadedApkPath = if (isNewer) _appUpdateState.value.downloadedApkPath else null,
                     upgradeLog = mergedLog,
-                    lastCheckedMillis = now,
-                    errorMessage = null
+                    lastCheckedMillis = now
                 )
-                if (openIfAvailable && latest != null && isNewer && latest.tagName != skippedTag) {
-                    _showUpdateModal.value = true
-                }
+                applyUpdateAvailabilityUiState(latest, queueHomePopup = queueHomePopup, nowMillis = now)
             },
-            onFailure = { err ->
+            onFailure = {
                 _appUpdateState.value = _appUpdateState.value.copy(
                     isChecking = false,
-                    errorMessage = err.message ?: "Unable to reach GitHub Releases"
+                    errorMessage = "Unable to check for updates right now. Please try again later."
                 )
             }
         )
@@ -3248,7 +3404,15 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun skipUpdateVersion(tag: String) {
-        prefs.edit().putString("skipped_update_tag", tag).apply()
+        dismissedPopupTagThisSession = tag
+        prefs.edit().putString(UpdateNotificationManager.KEY_SKIPPED_TAG, tag).apply()
+        UpdateNotificationManager.cancelUpdateNotification(getApplication())
+        _appUpdateState.value = _appUpdateState.value.copy(
+            showHomePopup = false,
+            showHomeBanner = false,
+            hasUnseenBadge = false,
+            hasPendingHomePopup = false
+        )
         _showUpdateModal.value = false
     }
 }

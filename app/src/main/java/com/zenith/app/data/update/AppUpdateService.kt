@@ -52,7 +52,11 @@ data class AppUpdateUiState(
     val needsInstallPermission: Boolean = false,
     val errorMessage: String? = null,
     val lastCheckedMillis: Long = 0L,
-    val upgradeLog: List<AppReleaseEntry> = BundledUpgradeLog.entries
+    val upgradeLog: List<AppReleaseEntry> = BundledUpgradeLog.entries,
+    val showHomePopup: Boolean = false,
+    val showHomeBanner: Boolean = false,
+    val hasUnseenBadge: Boolean = false,
+    val hasPendingHomePopup: Boolean = false
 )
 
 @Serializable
@@ -79,14 +83,14 @@ object BundledUpgradeLog {
     val entries: List<AppReleaseEntry> = listOf(
         AppReleaseEntry(
             tagName = "v2.6.0",
-            title = "Google Sign-In, Tamil/Tanglish Voice AI & Smoothness Release",
+            title = "Google Sign-In, Multilingual Voice & Performance",
             publishedDate = "Dec 2026",
             summaryBullets = listOf(
-                "Added Google Sign-In via Credential Manager (GetSignInWithGoogleOption) with persistent PKCE & browser OAuth fallback",
-                "Redesigned onboarding slider (Skip/Next across 4 slides) leading into a dedicated Get Started screen",
-                "Fixed Tamil & Tanglish voice entry: live Gemini AI translation (strictly English output), pure ta-IN mode, 5-candidate scoring, comma & compound number parsing",
-                "Refined inline Liquid Glass floating nav bar with detached circular Mic button and GPU-layer sliding lens",
-                "Eliminated cold-start & idle animation lag and enabled R8 + ART baseline profile optimization with Credential Manager keep rules"
+                "One-tap Google Sign-In with seamless session persistence",
+                "New interactive onboarding tour and refreshed Zenith brand identity",
+                "Enhanced Tamil, Tanglish, and English voice entry with automatic English translation",
+                "Refined Liquid Glass navigation bar with a dedicated inline Voice button",
+                "Faster startup, smoother transitions, and overall stability improvements"
             ),
             rawBody = "",
             htmlUrl = "https://github.com/roshzxn/zenith-app/releases",

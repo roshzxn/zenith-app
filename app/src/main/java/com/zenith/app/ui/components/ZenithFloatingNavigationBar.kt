@@ -78,7 +78,8 @@ fun ZenithFloatingNavigationBar(
     selectedTab: Int,
     onTabSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    onVoiceClick: (() -> Unit)? = null
+    onVoiceClick: (() -> Unit)? = null,
+    showProfileBadge: Boolean = false
 ) {
     val haptic = LocalHapticFeedback.current
     val isDark = ZenithTheme.isDark
@@ -205,17 +206,30 @@ fun ZenithFloatingNavigationBar(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center
                             ) {
-                                Icon(
-                                    imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
-                                    contentDescription = tab.title,
-                                    tint = activeContentColor,
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .graphicsLayer {
-                                            scaleX = iconScale
-                                            scaleY = iconScale
-                                        }
-                                )
+                                Box(contentAlignment = Alignment.TopEnd) {
+                                    Icon(
+                                        imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = tab.title,
+                                        tint = activeContentColor,
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .graphicsLayer {
+                                                scaleX = iconScale
+                                                scaleY = iconScale
+                                            }
+                                    )
+                                    if (tab == ZenithNavTab.PROFILE && showProfileBadge) {
+                                        Box(
+                                            modifier = Modifier
+                                                .offset(x = 2.dp, y = (-1).dp)
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(ZenithTheme.accentGreen)
+                                                .border(1.dp, ZenithTheme.cardSurface, CircleShape)
+                                                .testTag("nav_profile_update_badge")
+                                        )
+                                    }
+                                }
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = tab.title,

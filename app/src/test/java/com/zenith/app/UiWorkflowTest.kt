@@ -686,4 +686,64 @@ class UiWorkflowTest {
         composeTestRule.onNodeWithTag("splash_btn_sign_in").assertIsDisplayed()
         composeTestRule.onNodeWithTag("splash_btn_guest").assertIsDisplayed()
     }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w411dp-h915dp-xxhdpi")
+    fun testHomeUpdateAvailablePopupActions() {
+        var updateClicks = 0
+        var laterTag = ""
+        var skipTag = ""
+        var changelogClicks = 0
+        val release = com.zenith.app.data.update.AppReleaseEntry(
+            tagName = "v2.7.0",
+            title = "Faster Sync & Insights",
+            publishedDate = "2026-12-28",
+            summaryBullets = listOf(
+                "Faster startup and smoother scrolling",
+                "Improved multilingual voice recognition"
+            ),
+            rawBody = "",
+            apkDownloadUrl = "https://github.com/roshzxn/zenith-app/releases/download/v2.7.0/zenith-v2.7.0-release.apk",
+            apkSizeBytes = 74L * 1024L * 1024L
+        )
+        val state = com.zenith.app.data.update.AppUpdateUiState(
+            currentVersion = "2.6.0",
+            currentBuildCode = 9,
+            latestRelease = release,
+            isUpdateAvailable = true,
+            showHomePopup = true
+        )
+
+        composeTestRule.setContent {
+            CashFlowTheme(motionSpec = com.zenith.app.ui.theme.ZenithMotionSpec.REDUCED) {
+                com.zenith.app.ui.components.UpdateAvailablePopup(
+                    state = state,
+                    release = release,
+                    onUpdateNow = { updateClicks++ },
+                    onInstallDownloaded = {},
+                    onGrantInstallPermission = {},
+                    onLater = { laterTag = it },
+                    onSkipVersion = { skipTag = it },
+                    onOpenFullChangelog = { changelogClicks++ },
+                    onDismiss = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("home_update_popup").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Update Available").assertIsDisplayed()
+        composeTestRule.onNodeWithText("v2.6.0 → v2.7.0").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Faster Sync & Insights").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("update_popup_btn_now").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("update_popup_btn_later").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("update_popup_btn_skip").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("update_popup_btn_changelog").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(1, updateClicks)
+        assertEquals("v2.7.0", laterTag)
+        assertEquals("v2.7.0", skipTag)
+        assertEquals(1, changelogClicks)
+    }
 }

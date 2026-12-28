@@ -218,7 +218,7 @@ fun InAppUpdateAndChangelogModal(
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (state.isChecking) "Checking GitHub Releases..." else "Check for Updates",
+                                text = if (state.isChecking) "Checking for updates..." else "Check for Updates",
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -280,9 +280,9 @@ fun InAppUpdateAndChangelogModal(
                     ) {
                         Text(
                             text = when {
-                                state.isChecking -> "Checking GitHub Releases..."
+                                state.isChecking -> "Checking for updates..."
                                 state.isUpdateAvailable && latest != null -> "New Version Ready: ${latest.tagName}"
-                                state.errorMessage != null -> "Offline / Check Deferred"
+                                state.errorMessage != null -> "Unable to check right now"
                                 else -> "You're on the latest version"
                             },
                             fontSize = 13.5.sp,
@@ -295,7 +295,7 @@ fun InAppUpdateAndChangelogModal(
                             color = ZenithTheme.cardSurface
                         ) {
                             Text(
-                                text = "GitHub Releases",
+                                text = "Official Release",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = ZenithTheme.accentIndigo,
@@ -335,7 +335,7 @@ fun InAppUpdateAndChangelogModal(
                     } else if (!state.errorMessage.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "${state.errorMessage}. Showing bundled Upgrade Log below.",
+                            text = "Unable to check for updates right now. Please try again later.",
                             fontSize = 11.5.sp,
                             color = ZenithTheme.textSecondary
                         )
@@ -349,7 +349,7 @@ fun InAppUpdateAndChangelogModal(
                     } else {
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Updates download signed APKs from roshzxn/zenith-app releases.",
+                            text = "Zenith automatically checks for signed official updates.",
                             fontSize = 11.5.sp,
                             color = ZenithTheme.textSecondary
                         )

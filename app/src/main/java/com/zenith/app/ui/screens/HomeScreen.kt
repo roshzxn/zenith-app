@@ -106,6 +106,9 @@ fun HomeScreen(
     onToggleHomeWidgetVisibility: ((HomeWidgetType, Boolean) -> Unit)? = null,
     onMoveHomeWidget: ((HomeWidgetType, Int) -> Unit)? = null,
     onResetHomeWidgets: (() -> Unit)? = null,
+    updateAvailableRelease: com.zenith.app.data.update.AppReleaseEntry? = null,
+    onOpenUpdatePopup: (() -> Unit)? = null,
+    onDismissUpdateBanner: ((String) -> Unit)? = null,
     bottomContentPadding: Dp = 116.dp
 ) {
     var selectedTransactionForDetails by remember { mutableStateOf<TransactionEntity?>(null) }
@@ -379,6 +382,88 @@ fun HomeScreen(
             }
 
             Spacer(modifier = Modifier.height(14.dp))
+        }
+
+        if (updateAvailableRelease != null && onOpenUpdatePopup != null) {
+            item(key = "home_update_banner", contentType = "update_banner") {
+                CleanCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp)
+                        .clickable { onOpenUpdatePopup() }
+                        .testTag("home_update_banner"),
+                    backgroundColor = ZenithTheme.accentGreen.copy(alpha = 0.10f),
+                    borderColor = ZenithTheme.accentGreen.copy(alpha = 0.34f),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            LiquidGlassIconBadge(
+                                icon = Icons.Rounded.SystemUpdate,
+                                tint = ZenithTheme.accentGreen,
+                                size = 34.dp,
+                                iconSize = 17.dp
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Zenith ${updateAvailableRelease.tagName} Available",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ZenithTheme.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = updateAvailableRelease.title.ifBlank { "Tap to view highlights and update" },
+                                    fontSize = 11.sp,
+                                    color = ZenithTheme.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = ZenithTheme.solidGreen,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { onOpenUpdatePopup() }
+                            ) {
+                                Text(
+                                    text = "Update",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                            if (onDismissUpdateBanner != null) {
+                                IconButton(
+                                    onClick = { onDismissUpdateBanner(updateAvailableRelease.tagName) },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Dismiss update banner",
+                                        tint = ZenithTheme.textSecondary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         if (financialContext.isFamilyEnabled) {
