@@ -40,6 +40,8 @@ data class BudgetAlertCandidate(
  */
 object ReminderAlertEngine {
     const val CHANNEL_ID = "zenith_bill_reminders"
+    const val EXTRA_QUICK_ACTION = "extra_quick_action"
+    const val EXTRA_VOICE_CONTEXT_PROMPT = "extra_voice_context_prompt"
     private const val PREFS_NAME = "zenith_alert_cooldowns"
     private const val COOLDOWN_MS = 20L * 60 * 60 * 1000 // ~20 hours per item
     private const val DAY_MS = 24L * 60 * 60 * 1000
@@ -211,7 +213,7 @@ object ReminderAlertEngine {
     ) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val reminder = candidate.reminder
-        val notifId = 1_000_000 + ((reminder.id.toInt() and 0x0FFFFFFF) * 2)
+        val notifId = 1_000_000 + ((reminder.id.toInt() and 0x00FFFFFF) * 3)
 
         val dueLabel = when {
             candidate.daysUntilDue < 0 -> "Overdue by ${-candidate.daysUntilDue} day(s)"
@@ -246,16 +248,22 @@ object ReminderAlertEngine {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val voicePrompt = buildBillVoicePrompt(reminder.title, currencySymbol, formattedAmt, dueLabel)
+        val askZenithPending = buildAskZenithPendingIntent(context, notifId + 2, voicePrompt)
+
         val modeText = if (reminder.isAutoDebit) "Auto-debit via ${reminder.paymentMethod}" else "Manual pay via ${reminder.paymentMethod}"
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_zenith)
-            .setContentTitle("📅 ${reminder.title} • $currencySymbol$formattedAmt ($dueLabel)")
+            .setContentTitle("${reminder.title} • $currencySymbol$formattedAmt ($dueLabel)")
             .setContentText(modeText)
             .setStyle(NotificationCompat.BigTextStyle().bigText("$dueLabel • $modeText"))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .addAction(android.R.drawable.checkbox_on_background, "Mark Paid", markPaidPending)
 
+        if (askZenithPending != null) {
+            builder.addAction(android.R.drawable.ic_btn_speak_now, "Ask Zenith", askZenithPending)
+        }
         if (openPending != null) builder.setContentIntent(openPending)
         nm.notify(notifId, builder.build())
     }
@@ -267,14 +275,14 @@ object ReminderAlertEngine {
         formatStyle: NumberFormatStyle = NumberFormatStyle.INTERNATIONAL
     ) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val notifId = 2_000_000 + (alert.budget.id.toInt() and 0x0FFFFFFF)
+        val notifId = 2_000_000 + ((alert.budget.id.toInt() and 0x00FFFFFF) * 2)
         val limitFormatted = AmountFormatter.formatNumber(alert.budget.monthlyLimit, 0, formatStyle)
         val spentFormatted = AmountFormatter.formatNumber(alert.spent, 0, formatStyle)
 
         val title = if (alert.percentUsed >= 100) {
-            "⚠️ ${alert.budget.categoryName} Budget Exceeded (${alert.percentUsed}%)"
+            "${alert.budget.categoryName} Budget Exceeded (${alert.percentUsed}%)"
         } else {
-            "📊 ${alert.budget.categoryName} Budget at ${alert.percentUsed}%"
+            "${alert.budget.categoryName} Budget at ${alert.percentUsed}%"
         }
         val body = "Spent $currencySymbol$spentFormatted of $currencySymbol$limitFormatted ${alert.budget.periodType.lowercase()} limit."
 
@@ -291,6 +299,16 @@ object ReminderAlertEngine {
             )
         } else null
 
+        val voicePrompt = buildBudgetVoicePrompt(
+            categoryName = alert.budget.categoryName,
+            percentUsed = alert.percentUsed,
+            currencySymbol = currencySymbol,
+            spentFormatted = spentFormatted,
+            limitFormatted = limitFormatted,
+            periodLabel = alert.budget.periodType.lowercase()
+        )
+        val askZenithPending = buildAskZenithPendingIntent(context, notifId + 1, voicePrompt)
+
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_zenith)
             .setContentTitle(title)
@@ -299,8 +317,53 @@ object ReminderAlertEngine {
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
 
+        if (askZenithPending != null) {
+            builder.addAction(android.R.drawable.ic_btn_speak_now, "Ask Zenith", askZenithPending)
+        }
         if (openPending != null) builder.setContentIntent(openPending)
         nm.notify(notifId, builder.build())
+    }
+
+    internal fun buildBillVoicePrompt(
+        title: String,
+        currencySymbol: String,
+        formattedAmount: String,
+        dueLabel: String
+    ): String {
+        return "My $title bill of $currencySymbol$formattedAmount is $dueLabel. Give me a quick reminder and check my budget before I pay it."
+    }
+
+    internal fun buildBudgetVoicePrompt(
+        categoryName: String,
+        percentUsed: Int,
+        currencySymbol: String,
+        spentFormatted: String,
+        limitFormatted: String,
+        periodLabel: String
+    ): String {
+        return "My $categoryName $periodLabel budget is at $percentUsed% ($currencySymbol$spentFormatted spent of $currencySymbol$limitFormatted). Give me a brief breakdown and tips to stay on track."
+    }
+
+    internal fun buildAskZenithIntent(context: Context, voiceContextPrompt: String): Intent? {
+        return context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_QUICK_ACTION, "voice")
+            putExtra(EXTRA_VOICE_CONTEXT_PROMPT, voiceContextPrompt)
+        }
+    }
+
+    private fun buildAskZenithPendingIntent(
+        context: Context,
+        requestCode: Int,
+        voiceContextPrompt: String
+    ): PendingIntent? {
+        val intent = buildAskZenithIntent(context, voiceContextPrompt) ?: return null
+        return PendingIntent.getActivity(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
     }
 
     private fun startOfDayMillis(millis: Long): Long {

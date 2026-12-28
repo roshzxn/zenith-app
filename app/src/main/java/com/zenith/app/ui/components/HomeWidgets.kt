@@ -5,13 +5,16 @@ import android.content.ComponentName
 import android.content.Context
 import android.os.Build
 import android.widget.Toast
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -24,7 +27,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -36,7 +44,9 @@ import com.zenith.app.data.models.BudgetEntity
 import com.zenith.app.data.models.TransactionEntity
 import com.zenith.app.data.models.TransactionType
 import com.zenith.app.data.util.AmountFormatter
+import com.zenith.app.ui.theme.ZenithMotion
 import com.zenith.app.ui.theme.ZenithTheme
+import com.zenith.app.ui.theme.iosPressScale
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -349,13 +359,21 @@ fun MonthlyIncomeExpenseWidgetCard(
     onOpenAnalytics: () -> Unit = {}
 ) {
     val numStyle = ZenithTheme.numberFormat
+    val motionSpec = ZenithTheme.motionSpec
+    val interactionSource = remember { MutableInteractionSource() }
     val totalVolume = (summary.income + summary.expense).coerceAtLeast(1.0)
-    val incomeFraction = (summary.income / totalVolume).toFloat().coerceIn(0f, 1f)
+    val rawIncomeFraction = if (summary.income + summary.expense <= 0.0) 0.5f else (summary.income / totalVolume).toFloat().coerceIn(0f, 1f)
+    val animatedIncomeFraction by animateFloatAsState(
+        targetValue = rawIncomeFraction,
+        animationSpec = if (motionSpec.isReduced) spring(stiffness = Spring.StiffnessHigh) else ZenithMotion.iosSmoothSpring,
+        label = "monthlyIncomeRatio"
+    )
 
     CleanCard(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onOpenAnalytics() }
+            .iosPressScale(interactionSource, pressedScale = 0.985f)
+            .clickable(interactionSource = interactionSource, indication = null) { onOpenAnalytics() }
             .testTag("widget_monthly_income_expense"),
         backgroundColor = ZenithTheme.cardSurface,
         borderColor = ZenithTheme.borderColor,
@@ -460,17 +478,21 @@ fun MonthlyIncomeExpenseWidgetCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(7.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(ZenithTheme.accentRed.copy(alpha = 0.35f))
+                .height(8.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(ZenithTheme.accentRed.copy(alpha = 0.30f))
         ) {
             if (summary.income > 0.0 || summary.expense == 0.0) {
                 Box(
                     modifier = Modifier
                         .fillMaxHeight()
-                        .fillMaxWidth(if (summary.income + summary.expense <= 0.0) 0.5f else incomeFraction)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(ZenithTheme.accentGreen)
+                        .fillMaxWidth(animatedIncomeFraction)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(ZenithTheme.solidGreen, ZenithTheme.accentGreen)
+                            )
+                        )
                 )
             }
         }
@@ -542,17 +564,26 @@ fun WeeklySpendingOverviewWidgetCard(
         ) {
             summary.days.forEachIndexed { index, day ->
                 val isSelected = index == selectedDayIndex
-                val heightFraction = if (day.amount <= 0.0) 0.06f else (day.amount / maxDay).toFloat().coerceIn(0.16f, 1f)
+                val rawFraction = if (day.amount <= 0.0) 0.06f else (day.amount / maxDay).toFloat().coerceIn(0.16f, 1f)
+                val heightFraction by animateFloatAsState(
+                    targetValue = rawFraction,
+                    animationSpec = if (ZenithTheme.motionSpec.isReduced) {
+                        spring(stiffness = Spring.StiffnessHigh)
+                    } else {
+                        ZenithMotion.iosBouncySpring
+                    },
+                    label = "weeklyBar_$index"
+                )
                 val barShape = if (day.amount <= 0.0) {
                     RoundedCornerShape(4.dp)
                 } else {
-                    RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp, bottomStart = 3.dp, bottomEnd = 3.dp)
+                    RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 3.dp, bottomEnd = 3.dp)
                 }
-                val barColor = when {
-                    isSelected -> ZenithTheme.accentCyan
-                    day.isToday -> ZenithTheme.accentIndigo
-                    day.amount <= 0.0 -> ZenithTheme.borderColor.copy(alpha = 0.65f)
-                    else -> ZenithTheme.accentIndigo.copy(alpha = 0.45f)
+                val barBrush = when {
+                    isSelected -> Brush.verticalGradient(listOf(ZenithTheme.accentCyan, ZenithTheme.accentIndigo))
+                    day.isToday -> Brush.verticalGradient(listOf(ZenithTheme.accentIndigo, ZenithTheme.solidIndigo))
+                    day.amount <= 0.0 -> Brush.verticalGradient(listOf(ZenithTheme.borderColor.copy(alpha = 0.65f), ZenithTheme.borderColor.copy(alpha = 0.45f)))
+                    else -> Brush.verticalGradient(listOf(ZenithTheme.accentIndigo.copy(alpha = 0.65f), ZenithTheme.accentIndigo.copy(alpha = 0.30f)))
                 }
                 Column(
                     modifier = Modifier
@@ -571,10 +602,10 @@ fun WeeklySpendingOverviewWidgetCard(
                     ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(0.54f)
+                                .fillMaxWidth(if (isSelected) 0.62f else 0.54f)
                                 .fillMaxHeight(heightFraction)
                                 .clip(barShape)
-                                .background(barColor)
+                                .background(barBrush)
                         )
                     }
                     Spacer(modifier = Modifier.height(6.dp))
@@ -628,118 +659,461 @@ fun BudgetProgressWidgetCard(
     onOpenBudgets: () -> Unit = {}
 ) {
     val numStyle = ZenithTheme.numberFormat
+    val motionSpec = ZenithTheme.motionSpec
+    val interactionSource = remember { MutableInteractionSource() }
 
-    CleanCard(
+    val overallItem = remember(items) {
+        items.firstOrNull {
+            it.categoryName.equals("Overall", ignoreCase = true) ||
+                it.categoryName.equals("All Categories", ignoreCase = true)
+        }
+    }
+    val totalLimit = overallItem?.limit ?: items.sumOf { it.limit }
+    val totalSpent = overallItem?.spent ?: items.sumOf { it.spent }
+    val totalRemaining = totalLimit - totalSpent
+    val totalRatio = if (totalLimit > 0.0) (totalSpent / totalLimit).toFloat().coerceAtLeast(0f) else 0f
+    val totalPct = (totalRatio * 100f).toInt().coerceAtLeast(0)
+
+    val warningRatio = warningThresholdPct / 100f
+    val (statusLabel, heroColor, heroEndColor) = when {
+        totalRatio >= 1f -> Triple("Over Limit", ZenithTheme.accentRed, Color(0xFFFB7185))
+        totalRatio >= warningRatio -> Triple("Near Limit", ZenithTheme.accentAmber, Color(0xFFFBBF24))
+        else -> Triple("On Track", ZenithTheme.accentGreen, ZenithTheme.accentCyan)
+    }
+
+    var ringPlayed by remember { mutableStateOf(false) }
+    LaunchedEffect(totalRatio) { ringPlayed = true }
+    val animatedSweepRatio by animateFloatAsState(
+        targetValue = if (ringPlayed) totalRatio.coerceIn(0f, 1f) else 0f,
+        animationSpec = if (motionSpec.isReduced) {
+            spring(stiffness = Spring.StiffnessHigh)
+        } else {
+            ZenithMotion.iosRingSpring
+        },
+        label = "totalBudgetRingSweep"
+    )
+
+    val daysLeftInMonth = remember {
+        val cal = Calendar.getInstance()
+        (cal.getActualMaximum(Calendar.DAY_OF_MONTH) - cal.get(Calendar.DAY_OF_MONTH) + 1).coerceAtLeast(1)
+    }
+    val safeDailyPace = if (totalRemaining > 0.0) totalRemaining / daysLeftInMonth else 0.0
+
+    val heroBgBrush = if (ZenithTheme.isDark) {
+        Brush.linearGradient(
+            listOf(
+                Color(0xFF141D35),
+                Color(0xFF0E1528),
+                heroColor.copy(alpha = 0.14f)
+            )
+        )
+    } else {
+        Brush.linearGradient(
+            listOf(
+                ZenithTheme.cardSurface,
+                heroColor.copy(alpha = 0.08f)
+            )
+        )
+    }
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, heroColor.copy(alpha = if (items.isEmpty()) 0.22f else 0.34f)),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onOpenBudgets() }
-            .testTag("widget_budget_progress"),
-        backgroundColor = ZenithTheme.cardSurface,
-        borderColor = ZenithTheme.borderColor,
-        contentPadding = PaddingValues(16.dp)
+            .iosPressScale(interactionSource, pressedScale = 0.985f)
+            .clip(RoundedCornerShape(24.dp))
+            .background(heroBgBrush)
+            .clickable(interactionSource = interactionSource, indication = null) { onOpenBudgets() }
+            .testTag("widget_budget_progress")
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Budget Progress",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = ZenithTheme.textPrimary
-                )
-                Text(
-                    text = if (items.isEmpty()) "Set category caps to stay ahead" else "Top ${items.take(3).size} tracked budgets",
-                    fontSize = 11.sp,
-                    color = ZenithTheme.textSecondary
-                )
-            }
-            TextButton(
-                onClick = onOpenBudgets,
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
-            ) {
-                Text(if (items.isEmpty()) "Create →" else "Manage →", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.accentGreen)
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        if (items.isEmpty()) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            // Header
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(ZenithTheme.cardVariantSurface, RoundedCornerShape(12.dp))
-                    .padding(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Rounded.TrackChanges, contentDescription = null, tint = ZenithTheme.accentGreen, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "No active budgets yet. Tap Create to track monthly limits.",
-                    fontSize = 12.sp,
-                    color = ZenithTheme.textSecondary
-                )
-            }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items.take(3).forEach { item ->
-                    val statusColor = when {
-                        item.ratio >= 1f -> ZenithTheme.accentRed
-                        item.ratio >= (warningThresholdPct / 100f) -> ZenithTheme.accentAmber
-                        else -> ZenithTheme.accentGreen
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(heroColor.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.TrackChanges,
+                            contentDescription = null,
+                            tint = heroColor,
+                            modifier = Modifier.size(16.dp)
+                        )
                     }
+                    Spacer(modifier = Modifier.width(8.dp))
                     Column {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "${item.categoryName} (${item.periodLabel})",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = ZenithTheme.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
+                        Text(
+                            text = "Total Budget",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = ZenithTheme.textPrimary
+                        )
+                        Text(
+                            text = if (items.isEmpty()) "Set spending caps to stay ahead" else "${items.size} active budget${if (items.size == 1) "" else "s"}",
+                            fontSize = 11.sp,
+                            color = ZenithTheme.textSecondary
+                        )
+                    }
+                }
+
+                if (items.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = heroColor.copy(alpha = 0.16f),
+                        border = BorderStroke(0.75.dp, heroColor.copy(alpha = 0.36f))
+                    ) {
+                        Text(
+                            text = statusLabel,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = heroColor,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                } else {
+                    TextButton(
+                        onClick = onOpenBudgets,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text("Create →", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.accentGreen)
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            if (items.isEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(ZenithTheme.cardVariantSurface.copy(alpha = 0.72f), RoundedCornerShape(14.dp))
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.AutoGraph, contentDescription = null, tint = ZenithTheme.accentGreen, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "No active budgets yet. Tap Create to unlock your live radial budget tracker & daily safe spend pace.",
+                        fontSize = 12.sp,
+                        color = ZenithTheme.textSecondary,
+                        lineHeight = 17.sp
+                    )
+                }
+            } else {
+                // Hero Radial Ring + Total Stats
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier.size(96.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val trackColor = ZenithTheme.borderColor.copy(alpha = 0.55f)
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val strokeWidth = 10.dp.toPx()
+                            val inset = strokeWidth / 2f + 2.dp.toPx()
+                            val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
+                            val topLeft = Offset(inset, inset)
+
+                            drawArc(
+                                color = trackColor,
+                                startAngle = 0f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                topLeft = topLeft,
+                                size = arcSize,
+                                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+
+                            if (animatedSweepRatio > 0.001f) {
+                                drawArc(
+                                    color = heroColor.copy(alpha = 0.22f),
+                                    startAngle = -90f,
+                                    sweepAngle = animatedSweepRatio * 360f,
+                                    useCenter = false,
+                                    topLeft = topLeft,
+                                    size = arcSize,
+                                    style = Stroke(width = strokeWidth * 1.55f, cap = StrokeCap.Round)
+                                )
+                                drawArc(
+                                    brush = Brush.sweepGradient(
+                                        0f to heroColor,
+                                        0.5f to heroEndColor,
+                                        1f to heroColor
+                                    ),
+                                    startAngle = -90f,
+                                    sweepAngle = (animatedSweepRatio * 360f).coerceAtLeast(4f),
+                                    useCenter = false,
+                                    topLeft = topLeft,
+                                    size = arcSize,
+                                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                                )
+                            }
+                        }
+
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
-                                text = if (isBalanceHidden) {
-                                    "${(item.ratio * 100).toInt()}%"
-                                } else {
-                                    "$currencySymbol${AmountFormatter.formatNumber(item.spent, 0, numStyle)} / $currencySymbol${AmountFormatter.formatNumber(item.limit, 0, numStyle)}"
-                                },
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = statusColor
+                                text = "${totalPct.coerceAtMost(999)}%",
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = ZenithTheme.textPrimary,
+                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                            )
+                            Text(
+                                text = "used",
+                                fontSize = 9.5.sp,
+                                color = ZenithTheme.textSecondary,
+                                fontWeight = FontWeight.Medium
                             )
                         }
-                        Spacer(modifier = Modifier.height(5.dp))
-                        val barRatio = item.ratio.coerceIn(0f, 1f)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(ZenithTheme.borderColor)
-                        ) {
-                            if (barRatio > 0f) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxHeight()
-                                        .fillMaxWidth(barRatio)
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(statusColor)
-                                )
+                    }
+
+                    Spacer(modifier = Modifier.width(16.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "SPENT OF LIMIT",
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = ZenithTheme.textSecondary,
+                            letterSpacing = 0.8.sp
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (isBalanceHidden) {
+                                "$currencySymbol••••"
+                            } else {
+                                "$currencySymbol${AmountFormatter.formatNumber(totalSpent, 0, numStyle)}"
+                            },
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = ZenithTheme.textPrimary,
+                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (isBalanceHidden) {
+                                "of $currencySymbol•••• limit"
+                            } else {
+                                "of $currencySymbol${AmountFormatter.formatNumber(totalLimit, 0, numStyle)} total limit"
+                            },
+                            fontSize = 11.5.sp,
+                            color = ZenithTheme.textSecondary,
+                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = ZenithTheme.cardVariantSurface.copy(alpha = 0.8f),
+                                border = BorderStroke(0.75.dp, ZenithTheme.borderColor),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                                    Text(
+                                        text = if (totalRemaining >= 0) "Remaining" else "Over by",
+                                        fontSize = 9.sp,
+                                        color = ZenithTheme.textSecondary
+                                    )
+                                    Text(
+                                        text = if (isBalanceHidden) {
+                                            "$currencySymbol•••"
+                                        } else {
+                                            "$currencySymbol${AmountFormatter.formatNumber(kotlin.math.abs(totalRemaining), 0, numStyle)}"
+                                        },
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (totalRemaining >= 0) ZenithTheme.accentGreen else ZenithTheme.accentRed,
+                                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = ZenithTheme.cardVariantSurface.copy(alpha = 0.8f),
+                                border = BorderStroke(0.75.dp, ZenithTheme.borderColor),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                                    Text(
+                                        text = "Safe / day",
+                                        fontSize = 9.sp,
+                                        color = ZenithTheme.textSecondary
+                                    )
+                                    Text(
+                                        text = if (isBalanceHidden) {
+                                            "$currencySymbol•••"
+                                        } else {
+                                            "$currencySymbol${AmountFormatter.formatNumber(safeDailyPace, 0, numStyle)}"
+                                        },
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = ZenithTheme.accentCyan,
+                                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider(color = ZenithTheme.borderColor.copy(alpha = 0.55f))
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Top Category Bars with iOS spring fill
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items.take(3).forEachIndexed { idx, item ->
+                        val statusColor = when {
+                            item.ratio >= 1f -> ZenithTheme.accentRed
+                            item.ratio >= warningRatio -> ZenithTheme.accentAmber
+                            else -> ZenithTheme.accentGreen
+                        }
+                        val barEndColor = when {
+                            item.ratio >= 1f -> Color(0xFFFB7185)
+                            item.ratio >= warningRatio -> Color(0xFFFBBF24)
+                            else -> ZenithTheme.accentCyan
+                        }
+                        val animatedBarRatio by animateFloatAsState(
+                            targetValue = if (ringPlayed) item.ratio.coerceIn(0f, 1f) else 0f,
+                            animationSpec = if (motionSpec.isReduced) {
+                                spring(stiffness = Spring.StiffnessHigh)
+                            } else {
+                                ZenithMotion.iosSmoothSpring
+                            },
+                            label = "budgetBar_$idx"
+                        )
+
+                        Column {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${item.categoryName} • ${item.periodLabel}",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = ZenithTheme.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (isBalanceHidden) {
+                                        "${(item.ratio * 100).toInt()}%"
+                                    } else {
+                                        "$currencySymbol${AmountFormatter.formatNumber(item.spent, 0, numStyle)} / $currencySymbol${AmountFormatter.formatNumber(item.limit, 0, numStyle)}"
+                                    },
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = statusColor,
+                                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(5.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(ZenithTheme.borderColor.copy(alpha = 0.55f))
+                            ) {
+                                if (animatedBarRatio > 0.005f) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .fillMaxWidth(animatedBarRatio)
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(Brush.horizontalGradient(listOf(statusColor, barEndColor)))
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Manage all budgets",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = heroColor
+                    )
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Icon(
+                        Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = heroColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
+    }
+}
+
+fun requestPinVoiceLauncherWidget(context: Context) {
+    val providerClass = "com.zenith.app.widget.ZenithVoiceWidgetProvider"
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+        Toast.makeText(
+            context,
+            "Long-press your Android home screen → Widgets → Zenith Live Voice.",
+            Toast.LENGTH_LONG
+        ).show()
+        return
+    }
+    val manager = AppWidgetManager.getInstance(context)
+    if (!manager.isRequestPinAppWidgetSupported) {
+        Toast.makeText(
+            context,
+            "Your launcher requires adding widgets manually: long-press home screen → Widgets → Zenith Live Voice.",
+            Toast.LENGTH_LONG
+        ).show()
+        return
+    }
+    val requested = runCatching {
+        manager.requestPinAppWidget(ComponentName(context, providerClass), null, null)
+    }.getOrDefault(false)
+    if (!requested) {
+        Toast.makeText(
+            context,
+            "Open your home screen widget picker to add Zenith Live Voice.",
+            Toast.LENGTH_SHORT
+        ).show()
     }
 }
 
@@ -960,6 +1334,16 @@ fun CustomizeHomeWidgetsSheet(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                OutlinedButton(
+                    onClick = { requestPinVoiceLauncherWidget(context) },
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.testTag("pin_launcher_widget_VOICE")
+                ) {
+                    Icon(Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Live Voice Pill", fontSize = 11.5.sp, maxLines = 1, softWrap = false)
+                }
                 HomeWidgetType.entries.forEach { widgetType ->
                     OutlinedButton(
                         onClick = { requestPinZenithLauncherWidget(context, widgetType) },

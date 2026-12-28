@@ -731,7 +731,8 @@ fun AuthScreen(
                                         idToken = result.idToken,
                                         rawNonce = result.rawNonce,
                                         fallbackEmail = result.email,
-                                        fallbackName = result.displayName
+                                        fallbackName = result.displayName,
+                                        fallbackAvatarUrl = result.avatarUrl
                                     ) { res ->
                                         isGoogleLoading = false
                                         res.onSuccess { msg ->

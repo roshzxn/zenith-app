@@ -106,15 +106,28 @@ fun ZenithFloatingNavigationBar(
         label = "liquid_glass_lens_x"
     )
 
-    // Inline floating Liquid Glass bottom dock: sliding lens capsule + detached circular Mic button.
-    Row(
+    // Inline floating Liquid Glass bottom dock with a soft bottom gradient scrim so scrolled cards never peek through.
+    val scrimColor = ZenithTheme.scrimFloor
+    val dockScrimBrush = remember(scrimColor) {
+        Brush.verticalGradient(
+            0f to Color.Transparent,
+            0.35f to scrimColor.copy(alpha = 0.72f),
+            1f to scrimColor.copy(alpha = 0.96f)
+        )
+    }
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .background(dockScrimBrush)
     ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
         // 1. Sliding Liquid Glass Lens Capsule
         Box(
             modifier = Modifier
@@ -270,26 +283,38 @@ fun ZenithFloatingNavigationBar(
                         spotColor = voiceStart.copy(alpha = 0.45f),
                         ambientColor = Color.Black.copy(alpha = 0.25f)
                     )
+                .clip(CircleShape)
+                .background(brush = voiceBgBrush)
+                .border(width = 1.25.dp, brush = VoiceRimBrush, shape = CircleShape)
+                .clickable(
+                    interactionSource = voiceInteraction,
+                    indication = ripple(bounded = true, radius = 29.dp)
+                ) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onVoiceClick()
+                }
+                .testTag("nav_voice_button"),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .padding(3.dp)
                     .clip(CircleShape)
-                    .background(brush = voiceBgBrush)
-                    .border(width = 1.dp, brush = VoiceRimBrush, shape = CircleShape)
-                    .clickable(
-                        interactionSource = voiceInteraction,
-                        indication = ripple(bounded = true, radius = 29.dp)
-                    ) {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onVoiceClick()
-                    }
-                    .testTag("nav_voice_button"),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Mic,
-                    contentDescription = "Voice Assistant",
-                    tint = Color.White,
-                    modifier = Modifier.size(23.dp)
-                )
-            }
+                    .border(
+                        width = 0.8.dp,
+                        color = Color.White.copy(alpha = if (isDark) 0.22f else 0.34f),
+                        shape = CircleShape
+                    )
+            )
+            Icon(
+                imageVector = Icons.Rounded.Mic,
+                contentDescription = "Voice Assistant",
+                tint = Color.White,
+                modifier = Modifier.size(23.dp)
+            )
+        }
+        }
         }
     }
 }

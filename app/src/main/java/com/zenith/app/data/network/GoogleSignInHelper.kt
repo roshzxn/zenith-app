@@ -24,7 +24,8 @@ sealed class GoogleCredentialResult {
         val idToken: String,
         val rawNonce: String,
         val email: String?,
-        val displayName: String?
+        val displayName: String?,
+        val avatarUrl: String? = null
     ) : GoogleCredentialResult()
 
     data object Cancelled : GoogleCredentialResult()
@@ -89,7 +90,8 @@ object GoogleSignInHelper {
                     idToken = googleCred.idToken,
                     rawNonce = rawNonce,
                     email = googleCred.id,
-                    displayName = googleCred.displayName
+                    displayName = googleCred.displayName,
+                    avatarUrl = googleCred.profilePictureUri?.toString()
                 )
             } else {
                 Log.w(TAG, "Unexpected credential type: ${credential.type}")

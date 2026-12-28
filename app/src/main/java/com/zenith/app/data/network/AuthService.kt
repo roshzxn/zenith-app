@@ -8,7 +8,8 @@ import java.util.UUID
 data class AuthUser(
     val id: String,
     val email: String? = null,
-    val fullName: String? = null
+    val fullName: String? = null,
+    val avatarUrl: String? = null
 )
 
 data class AuthResult(
@@ -28,7 +29,8 @@ interface AuthService {
         idToken: String,
         rawNonce: String? = null,
         fallbackEmail: String? = null,
-        fallbackName: String? = null
+        fallbackName: String? = null,
+        fallbackAvatarUrl: String? = null
     ): AuthResult
     suspend fun signInWithGoogleOAuth(): AuthResult
     suspend fun resetPassword(email: String): AuthResult
@@ -76,7 +78,8 @@ class LocalAuthService : AuthService {
         idToken: String,
         rawNonce: String?,
         fallbackEmail: String?,
-        fallbackName: String?
+        fallbackName: String?,
+        fallbackAvatarUrl: String?
     ): AuthResult {
         val cleanEmail = fallbackEmail?.trim().orEmpty()
         if (cleanEmail.isBlank()) {
@@ -85,7 +88,8 @@ class LocalAuthService : AuthService {
         val user = AuthUser(
             id = UUID.nameUUIDFromBytes(cleanEmail.lowercase().toByteArray()).toString(),
             email = cleanEmail,
-            fullName = fallbackName?.ifBlank { null } ?: cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
+            fullName = fallbackName?.ifBlank { null } ?: cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() },
+            avatarUrl = fallbackAvatarUrl?.takeIf { it.isNotBlank() }
         )
         _currentUser.value = user
         return AuthResult(success = true, message = "Signed in with Google (Offline Vault)", isOffline = true, user = user)

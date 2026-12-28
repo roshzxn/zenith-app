@@ -1,6 +1,7 @@
 package com.zenith.app
 
 import android.app.Application
+import com.zenith.app.data.ai.GeminiApiKeyStore
 import com.zenith.app.data.network.SupabaseClientConfig
 import com.zenith.app.data.notifications.ReminderAlertEngine
 import com.zenith.app.data.upi.MerchantCategoryRules
@@ -21,6 +22,7 @@ class ZenithApplication : Application() {
         super.onCreate()
         instance = this
         SupabaseClientConfig.init(this)
+        GeminiApiKeyStore.init(this)
         // Warm non-UI stores & alarm scheduling off the main thread to speed cold start
         appScope.launch {
             AppUpdateService.cleanupAppliedUpdates(this@ZenithApplication)

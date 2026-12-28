@@ -1,6 +1,6 @@
 # Privacy Policy — Zenith Personal & Family Finance
 
-Effective Date: November 27, 2026
+Effective Date: December 28, 2026
 Developer: Arun Roshan (RoshZen) — [https://roshzen.in](https://roshzen.in)
 Contact: [arunroshan1003@gmail.com](mailto:arunroshan1003@gmail.com)
 
@@ -25,9 +25,11 @@ Zenith is an offline-first personal and family finance application for Android. 
 - **On-Device OCR:** Scanning a receipt or QR code uses CameraX and Google ML Kit Text Recognition / Barcode Scanning locally on your device.
 - **Family Invites:** Scanning a Family Invite QR decodes the invite code locally so you can verify the family name before joining.
 
-### 2.4 Voice Entry & Gemini Parsing
-- **User-Initiated Only:** Speech recognition runs only when you hold or trigger the Voice Entry button.
-- **Cloud Structuring:** When natural-language voice or receipt parsing via the Gemini API is configured and triggered, only the spoken transcript or extracted receipt text you submit is sent to Google Gemini to structure the transaction fields (title, amount, category, type).
+### 2.4 Voice Assistant, Live Audio & Bring-Your-Own Gemini API Key
+- **User-Initiated Only:** Neither the real-time Gemini Live Voice Assistant nor offline Voice Entry runs in the background or uses an always-on wake word. Microphone capture starts strictly when you tap the Voice button or Quick Settings Tile.
+- **Bring-Your-Own-Key (BYOK):** Public release builds do not embed a developer Gemini API key. When you optionally enter your own Google AI Studio key in **Settings → Zenith Live Voice & AI**, it is encrypted on your device using Android Keystore (`AES-256-GCM`) and is never uploaded to Zenith/Supabase servers or included in exports/backups.
+- **Real-Time Audio & Tool Calling:** During a live voice session using your key (or an optional ephemeral token), 16 kHz microphone audio streams directly over TLS to Google's Gemini Live API (`BidiGenerateContent`). Tool calls executed on-device expose only aggregated or redacted transaction summaries (no VPAs, UTR reference numbers, receipt paths, or raw notes).
+- **Offline Fallback:** Without a key or internet connection, Zenith continues working locally with on-device speech/fallback transaction parsing.
 
 ## 3. Data Export, Portability & Deletion
 - **Full Ownership:** You can export your ledger anytime in PDF, Excel (`.xlsx`), CSV, or JSON backup formats from **Settings → Data & Privacy**.

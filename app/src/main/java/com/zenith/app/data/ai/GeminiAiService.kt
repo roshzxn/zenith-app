@@ -72,13 +72,15 @@ data class VoiceAssistantResponse(
 
 object GeminiAiService {
 
+    private fun resolveApiKey(): String = GeminiApiKeyStore.resolveActiveApiKey()
+
     /**
      * Parses a spoken or typed financial transaction command in English, Tanglish, or Tamil script.
      * Always outputs Title, Category, Payment Method, and Note strictly in clean English.
      */
     suspend fun parseVoiceCommand(prompt: String): ParsedVoiceExpense = withContext(Dispatchers.IO) {
-        val apiKey = try { BuildConfig.GEMINI_API_KEY } catch (e: Exception) { "" }
-        if (apiKey.isBlank() || apiKey == "MY_GEMINI_API_KEY") {
+        val apiKey = resolveApiKey()
+        if (apiKey.isBlank()) {
             return@withContext fallbackParseVoiceCommand(prompt)
         }
         try {
@@ -209,12 +211,12 @@ object GeminiAiService {
     }
 
     suspend fun parseAudioCommand(audioBase64: String): ParsedVoiceExpense = withContext(Dispatchers.IO) {
-        val apiKey = try { BuildConfig.GEMINI_API_KEY } catch (e: Exception) { "" }
-        if (apiKey.isBlank() || apiKey == "MY_GEMINI_API_KEY") {
+        val apiKey = resolveApiKey()
+        if (apiKey.isBlank()) {
             return@withContext ParsedVoiceExpense(
                 title = "Voice Entry",
                 amount = 0.0,
-                note = "Gemini API key not configured. Enter details manually."
+                note = "Add your Gemini API key in Profile → Zenith Live Voice & AI to enable audio transcription."
             )
         }
         val candidateModels = listOf("gemini-3.5-flash-lite", "gemini-flash-lite-latest")
@@ -336,8 +338,8 @@ object GeminiAiService {
     }
 
     suspend fun parseReceiptOcr(receiptText: String): ParsedReceipt = withContext(Dispatchers.IO) {
-        val apiKey = try { BuildConfig.GEMINI_API_KEY } catch (e: Exception) { "" }
-        if (apiKey.isBlank() || apiKey == "MY_GEMINI_API_KEY") {
+        val apiKey = resolveApiKey()
+        if (apiKey.isBlank()) {
             return@withContext fallbackParseReceipt(receiptText)
         }
         try {
@@ -483,8 +485,8 @@ object GeminiAiService {
         val cleanedLocalTitle = sanitizeMerchantDisplay(title)
         val fallbackCategory = localCategorizeHint("$cleanedLocalTitle $rawDescription ${vpa.orEmpty()}", transactionType, availableCategories)
 
-        val apiKey = try { BuildConfig.GEMINI_API_KEY } catch (_: Exception) { "" }
-        if (apiKey.isBlank() || apiKey == "MY_GEMINI_API_KEY") {
+        val apiKey = resolveApiKey()
+        if (apiKey.isBlank()) {
             return@withContext AnalyzedUpiTransaction(
                 cleanTitle = cleanedLocalTitle.ifBlank { title.ifBlank { "UPI Payment" } },
                 merchantName = cleanedLocalTitle.ifBlank { title },
@@ -600,8 +602,8 @@ object GeminiAiService {
         topExpenseCategory: String,
         currencySymbol: String = "₹"
     ): String = withContext(Dispatchers.IO) {
-        val apiKey = try { BuildConfig.GEMINI_API_KEY } catch (e: Exception) { "" }
-        if (apiKey.isBlank() || apiKey == "MY_GEMINI_API_KEY") {
+        val apiKey = resolveApiKey()
+        if (apiKey.isBlank()) {
             return@withContext "Aim to save at least 20% of your income each month. Keep non-essential expenses in $topExpenseCategory measured to build a strong savings cushion."
         }
         try {

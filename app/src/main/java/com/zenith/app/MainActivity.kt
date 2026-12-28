@@ -62,6 +62,7 @@ import com.zenith.app.data.models.TransactionType
 import com.zenith.app.data.network.GoogleCredentialResult
 import com.zenith.app.data.network.GoogleSignInHelper
 import com.zenith.app.data.network.SupabaseClientConfig
+import com.zenith.app.data.notifications.ReminderAlertEngine
 import com.zenith.app.data.upi.UpiNotificationListenerService
 import io.github.jan.supabase.auth.handleDeeplinks
 import com.zenith.app.ui.components.AddTransactionDialog
@@ -74,6 +75,8 @@ import com.zenith.app.ui.components.UpdateAvailablePopup
 import com.zenith.app.ui.components.UpiPaymentDetectedModal
 import com.zenith.app.ui.components.UpiQrScanModal
 import com.zenith.app.ui.components.VoiceAiModal
+import com.zenith.app.ui.components.live.GeminiApiKeyDialog
+import com.zenith.app.ui.components.live.ZenithLiveAssistantScreen
 import com.zenith.app.ui.components.ZenithFloatingNavigationBar
 import com.zenith.app.ui.components.ZenithLogo
 import com.zenith.app.ui.screens.*
@@ -91,6 +94,7 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: CashFlowViewModel by viewModels()
     private var pendingQuickAction by mutableStateOf<String?>(null)
+    private var pendingVoiceContextPrompt by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -108,6 +112,7 @@ class MainActivity : ComponentActivity() {
             val motionSpec by viewModel.motionSpec.collectAsStateWithLifecycle()
             val cardDensity by viewModel.cardDensity.collectAsStateWithLifecycle()
             val numberFormatStyle by viewModel.numberFormatStyle.collectAsStateWithLifecycle()
+            val fontPreset by viewModel.fontPreset.collectAsStateWithLifecycle()
             val recentsPrivacyEnabled by viewModel.recentsPrivacyEnabled.collectAsStateWithLifecycle()
 
             DisposableEffect(isAppLockEnabled, recentsPrivacyEnabled) {
@@ -149,7 +154,8 @@ class MainActivity : ComponentActivity() {
                 accentPreset = accentPreset,
                 motionSpec = motionSpec,
                 cardDensity = cardDensity,
-                numberFormatStyle = numberFormatStyle
+                numberFormatStyle = numberFormatStyle,
+                fontPreset = fontPreset
             ) {
                 val isAuthenticated by viewModel.isAuthenticated.collectAsStateWithLifecycle()
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -275,7 +281,8 @@ class MainActivity : ComponentActivity() {
                                                         idToken = result.idToken,
                                                         rawNonce = result.rawNonce,
                                                         fallbackEmail = result.email,
-                                                        fallbackName = result.displayName
+                                                        fallbackName = result.displayName,
+                                                        fallbackAvatarUrl = result.avatarUrl
                                                     ) { res ->
                                                         isGoogleSignInLoading = false
                                                         res.onSuccess {
@@ -346,7 +353,11 @@ class MainActivity : ComponentActivity() {
                                 CashFlowMainApp(
                                     viewModel = viewModel,
                                     quickAction = if (isVaultLocked) null else pendingQuickAction,
-                                    onQuickActionConsumed = { pendingQuickAction = null },
+                                    voiceContextPrompt = if (isVaultLocked) null else pendingVoiceContextPrompt,
+                                    onQuickActionConsumed = {
+                                        pendingQuickAction = null
+                                        pendingVoiceContextPrompt = null
+                                    },
                                     isVaultLocked = isVaultLocked,
                                     isColdStartIntroVisible = showColdStartIntro
                                 )
@@ -458,6 +469,16 @@ class MainActivity : ComponentActivity() {
             intent.removeExtra("extra_quick_action")
             if (!action.isNullOrBlank()) {
                 pendingQuickAction = action
+            }
+        }
+        if (intent.hasExtra(ReminderAlertEngine.EXTRA_VOICE_CONTEXT_PROMPT)) {
+            val prompt = intent.getStringExtra(ReminderAlertEngine.EXTRA_VOICE_CONTEXT_PROMPT)
+            intent.removeExtra(ReminderAlertEngine.EXTRA_VOICE_CONTEXT_PROMPT)
+            if (!prompt.isNullOrBlank()) {
+                pendingVoiceContextPrompt = prompt
+                if (pendingQuickAction.isNullOrBlank()) {
+                    pendingQuickAction = "voice"
+                }
             }
         }
         if (intent.data != null) {
@@ -735,6 +756,7 @@ private fun ZenithColdStartIntroOverlay() {
 fun CashFlowMainApp(
     viewModel: CashFlowViewModel,
     quickAction: String? = null,
+    voiceContextPrompt: String? = null,
     onQuickActionConsumed: () -> Unit = {},
     isVaultLocked: Boolean = false,
     isColdStartIntroVisible: Boolean = false
@@ -749,12 +771,21 @@ fun CashFlowMainApp(
     val syncUiState by viewModel.syncUiState.collectAsStateWithLifecycle()
     val appUpdateState by viewModel.appUpdateState.collectAsStateWithLifecycle()
     val showUpdateModal by viewModel.showUpdateModal.collectAsStateWithLifecycle()
+    val isLiveVoiceShowing by viewModel.isLiveVoiceModeShowing.collectAsStateWithLifecycle()
+    val liveVoiceState by viewModel.liveVoiceState.collectAsStateWithLifecycle()
+    val liveShowCaptions by viewModel.liveShowCaptions.collectAsStateWithLifecycle()
+    val showApiKeyDialog by viewModel.showApiKeyDialog.collectAsStateWithLifecycle()
+    val apiKeyDialogFromVoice by viewModel.apiKeyDialogFromVoice.collectAsStateWithLifecycle()
+    val maskedUserGeminiKey by viewModel.maskedUserGeminiKey.collectAsStateWithLifecycle()
+    val activeUserAvatarUrl by viewModel.activeUserAvatarUrl.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.refreshUpdateInstallPermission()
+            } else if (event == Lifecycle.Event.ON_STOP && isLiveVoiceShowing) {
+                viewModel.closeLiveVoiceOverlay()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -781,16 +812,33 @@ fun CashFlowMainApp(
         }
     }
 
-    LaunchedEffect(quickAction) {
+    LaunchedEffect(Unit) {
+        viewModel.prewarmLiveVoiceNetwork()
+    }
+
+    LaunchedEffect(quickAction, voiceContextPrompt) {
         when (quickAction) {
             "add" -> showAddDialog = true
             "upi_pay" -> viewModel.openUpiDialog()
             "scan_qr" -> viewModel.openUpiScanDialog()
-            "voice" -> viewModel.openVoiceDialog()
+            "voice" -> viewModel.openVoiceDialog(contextPrompt = voiceContextPrompt)
             "update" -> viewModel.openUpdateModal()
         }
-        if (quickAction != null) {
+        if (quickAction != null || voiceContextPrompt != null) {
             onQuickActionConsumed()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.liveToolNavigationEvents.collect { tool ->
+            viewModel.closeLiveVoiceOverlay()
+            when (tool) {
+                "manual_add" -> showAddDialog = true
+                "upi_pay" -> viewModel.openUpiDialog()
+                "scan_qr" -> viewModel.openUpiScanDialog()
+                "scan_receipt" -> viewModel.openReceiptDialog()
+                "family_chat" -> if (financialContext.activeFamily != null) showFamilyChatSheet = true
+            }
         }
     }
 
@@ -805,6 +853,8 @@ fun CashFlowMainApp(
         uiState.isUpiScanDialogShowing ||
         uiState.detectedUpiPayment != null ||
         uiState.isVoiceDialogShowing ||
+        isLiveVoiceShowing ||
+        showApiKeyDialog ||
         uiState.isReceiptDialogShowing ||
         uiState.isScannedBarcodeSheetShowing ||
         showUpdateModal
@@ -920,11 +970,24 @@ fun CashFlowMainApp(
             ) {
             val tabStateHolder = rememberSaveableStateHolder()
             val motionSpec = ZenithTheme.motionSpec
-            val tabFadeMs = if (motionSpec.isReduced) 1 else motionSpec.durationMs(110)
-            Crossfade(
+            AnimatedContent(
                 targetState = uiState.selectedTab,
-                animationSpec = tween(tabFadeMs),
-                label = "tab_transition"
+                transitionSpec = {
+                    if (motionSpec.isReduced) {
+                        fadeIn(tween(1)) togetherWith fadeOut(tween(1))
+                    } else {
+                        val forward = targetState > initialState
+                        val slideOffset: (Int) -> Int = { full -> if (forward) full / 16 else -full / 16 }
+                        val exitOffset: (Int) -> Int = { full -> if (forward) -full / 20 else full / 20 }
+                        val dur = motionSpec.durationMs(220)
+                        (slideInHorizontally(tween(dur), initialOffsetX = slideOffset) +
+                            fadeIn(tween(dur)) +
+                            scaleIn(tween(dur), initialScale = 0.985f)) togetherWith
+                            (slideOutHorizontally(tween(dur / 2), targetOffsetX = exitOffset) +
+                                fadeOut(tween(dur / 2)))
+                    }
+                },
+                label = "ios_tab_transition"
             ) { targetTab ->
                 tabStateHolder.SaveableStateProvider(targetTab) {
                     when (targetTab) {
@@ -949,6 +1012,7 @@ fun CashFlowMainApp(
                         onMoveHomeWidget = viewModel::moveHomeWidget,
                         onResetHomeWidgets = viewModel::resetHomeWidgetLayout,
                         currentUserName = viewModel.currentUserName,
+                        currentUserAvatarUrl = activeUserAvatarUrl,
                         syncUiState = syncUiState,
                         onSyncNow = onSyncNow,
                         onToggleHideBalance = onToggleHideBalance,
@@ -1405,6 +1469,56 @@ fun CashFlowMainApp(
                         scopeToFamily = financialContext.isFamilyModeActive
                     )
                 }
+            )
+        }
+
+        val liveReducedMotion = ZenithTheme.motionSpec.isReduced
+        AnimatedVisibility(
+            visible = isLiveVoiceShowing,
+            enter = if (liveReducedMotion) {
+                fadeIn(tween(1))
+            } else {
+                slideInVertically(tween(280)) { it / 10 } +
+                    scaleIn(tween(280), initialScale = 0.96f) +
+                    fadeIn(tween(220))
+            },
+            exit = if (liveReducedMotion) {
+                fadeOut(tween(1))
+            } else {
+                slideOutVertically(tween(220)) { it / 12 } +
+                    scaleOut(tween(220), targetScale = 0.97f) +
+                    fadeOut(tween(180))
+            }
+        ) {
+            ZenithLiveAssistantScreen(
+                state = liveVoiceState,
+                isFamilyMode = financialContext.isFamilyModeActive,
+                showCaptions = liveShowCaptions,
+                onToggleCaptions = viewModel::toggleLiveCaptions,
+                onSelectVoice = viewModel::setLiveVoiceOption,
+                onStartSession = viewModel::startLiveVoiceSession,
+                onToggleMute = viewModel::toggleLiveVoiceMute,
+                onSendText = viewModel::sendLiveVoiceText,
+                onConfirmCard = viewModel::confirmLiveVoiceCard,
+                onUndoLoggedCard = viewModel::undoLiveVoiceCard,
+                onDismissCard = viewModel::dismissLiveVoiceCard,
+                onOpenApiKeySettings = {
+                    viewModel.closeLiveVoiceOverlay()
+                    viewModel.openApiKeyDialog(fromVoiceButton = true)
+                },
+                onSwitchToOffline = viewModel::switchLiveToOfflineVoice,
+                onDismiss = viewModel::closeLiveVoiceOverlay
+            )
+        }
+
+        if (showApiKeyDialog) {
+            GeminiApiKeyDialog(
+                maskedSavedKey = maskedUserGeminiKey,
+                launchedFromVoiceButton = apiKeyDialogFromVoice,
+                onKeySaved = viewModel::saveUserGeminiKey,
+                onKeyRemoved = viewModel::clearUserGeminiKey,
+                onContinueOffline = { viewModel.switchLiveToOfflineVoice() },
+                onDismiss = viewModel::closeApiKeyDialog
             )
         }
 

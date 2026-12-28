@@ -15,8 +15,10 @@
     <string name="widget_weekly_desc">7-day daily spending bar chart with daily average &amp; peak day.</string>
     <string name="widget_recent_label_title">Zenith Recent Activity</string>
     <string name="widget_recent_desc">Latest transactions right on your phone home screen.</string>
-    <string name="widget_budget_label_title">Zenith Budget Progress</string>
-    <string name="widget_budget_desc">Track top spending budgets and remaining caps at a glance.</string>
+    <string name="widget_budget_label_title">Zenith Total Budget</string>
+    <string name="widget_budget_desc">Glowing total budget ring, remaining balance, and category spending bars.</string>
+    <string name="widget_voice_label_title">Zenith Live Voice</string>
+    <string name="widget_voice_desc">One-tap access to Zenith Live AI Voice Assistant from your home screen.</string>
     <string name="shortcut_add_short">Add Entry</string>
     <string name="shortcut_add_long">Add Expense or Income</string>
     <string name="shortcut_upi_short">UPI Pay</string>
@@ -24,6 +26,7 @@
     <string name="shortcut_qr_short">Scan &amp; Pay</string>
     <string name="shortcut_qr_long">Pay via UPI App</string>
     <string name="shortcut_voice_short">Voice AI</string>
-    <string name="shortcut_voice_long">Log Expense by Voice</string>
+    <string name="shortcut_voice_long">Talk to Zenith Live Voice</string>
+    <string name="qs_tile_voice_label">Zenith Voice</string>
 </resources>
 

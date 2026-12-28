@@ -14,8 +14,8 @@ android {
     applicationId = "com.zenith.app"
     minSdk = 24
     targetSdk = 36
-    versionCode = 9
-    versionName = "2.6.0"
+    versionCode = 10
+    versionName = "2.7.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -57,7 +57,23 @@ android {
   }
 
   buildTypes {
+    val devGeminiKey = run {
+      val envFile = rootProject.file(".env")
+      if (envFile.exists()) {
+        envFile.readLines()
+          .firstOrNull { it.trimStart().startsWith("GEMINI_API_KEY=") }
+          ?.substringAfter("=")
+          ?.trim()
+          ?.trim('"')
+          .orEmpty()
+      } else {
+        ""
+      }
+    }
     release {
+      val bundleDevGeminiKey = (findProperty("zenith.bundleDevGeminiKey") as? String)?.toBoolean() == true
+      val releaseKey = if (bundleDevGeminiKey) devGeminiKey.replace("\\", "\\\\").replace("\"", "\\\"") else ""
+      buildConfigField("String", "GEMINI_API_KEY", "\"$releaseKey\"")
       isCrunchPngs = false
       isMinifyEnabled = true
       isShrinkResources = true
@@ -67,7 +83,11 @@ android {
         signingConfig = releaseSigning
       }
     }
-    debug { signingConfig = signingConfigs.getByName("debugConfig") }
+    debug {
+      val safeDevKey = devGeminiKey.replace("\\", "\\\\").replace("\"", "\\\"")
+      buildConfigField("String", "GEMINI_API_KEY", "\"$safeDevKey\"")
+      signingConfig = signingConfigs.getByName("debugConfig")
+    }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
@@ -83,6 +103,7 @@ android {
 secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
+  ignoreList.add("GEMINI_API_KEY")
 }
 
 dependencies {

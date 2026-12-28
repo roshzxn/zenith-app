@@ -6,10 +6,16 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.zenith.app.data.ai.GeminiAiService
+import com.zenith.app.data.ai.GeminiApiKeyStore
 import com.zenith.app.data.ai.ParsedReceipt
 import com.zenith.app.data.ai.ParsedVoiceExpense
 import com.zenith.app.data.ai.VoiceAssistantIntent
 import com.zenith.app.data.ai.VoiceAssistantResponse
+import com.zenith.app.data.ai.live.GeminiLiveTokenProvider
+import com.zenith.app.data.ai.live.LiveVoiceCoordinator
+import com.zenith.app.data.ai.live.LiveVoiceOption
+import com.zenith.app.data.ai.live.LiveVoiceUiState
+import com.zenith.app.data.ai.live.ZenithLiveToolHost
 import com.zenith.app.data.database.CashFlowDatabase
 import com.zenith.app.data.models.*
 import com.zenith.app.data.network.ActiveFamilyBundle
@@ -53,6 +59,7 @@ import com.zenith.app.ui.components.HomeWidgetPrefsStore
 import com.zenith.app.ui.components.HomeWidgetType
 import com.zenith.app.ui.theme.ZenithAccentPreset
 import com.zenith.app.ui.theme.ZenithCardDensity
+import com.zenith.app.ui.theme.ZenithFontPreset
 import com.zenith.app.ui.theme.ZenithMotionSpec
 import com.zenith.app.widget.ZenithWidgetUpdater
 import kotlinx.coroutines.Dispatchers
@@ -156,6 +163,31 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
     private val _selectedTab = MutableStateFlow(prefs.getInt("default_start_tab", 0).coerceIn(0, 3))
 
     private val _voiceDialogShowing = MutableStateFlow(false)
+    private val _isLiveVoiceModeShowing = MutableStateFlow(false)
+    val isLiveVoiceModeShowing: StateFlow<Boolean> = _isLiveVoiceModeShowing.asStateFlow()
+    private val _liveVoiceName = MutableStateFlow(
+        LiveVoiceOption.fromName(prefs.getString("live_voice_name", LiveVoiceOption.ZEPHYR.name))
+    )
+    val liveVoiceName: StateFlow<LiveVoiceOption> = _liveVoiceName.asStateFlow()
+    private val _liveShowCaptions = MutableStateFlow(prefs.getBoolean("live_show_captions", true))
+    val liveShowCaptions: StateFlow<Boolean> = _liveShowCaptions.asStateFlow()
+    private val _liveConfirmThreshold = MutableStateFlow(
+        prefs.getFloat("live_confirm_threshold", 2000f).toDouble()
+    )
+    val liveConfirmThreshold: StateFlow<Double> = _liveConfirmThreshold.asStateFlow()
+    private val _liveAllowDevDirectKey = MutableStateFlow(
+        prefs.getBoolean("live_allow_dev_direct_key", com.zenith.app.BuildConfig.DEBUG)
+    )
+    val liveAllowDevDirectKey: StateFlow<Boolean> = _liveAllowDevDirectKey.asStateFlow()
+    private val _liveToolNavigationEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val liveToolNavigationEvents: SharedFlow<String> = _liveToolNavigationEvents.asSharedFlow()
+    private val _showApiKeyDialog = MutableStateFlow(false)
+    val showApiKeyDialog: StateFlow<Boolean> = _showApiKeyDialog.asStateFlow()
+    private val _apiKeyDialogFromVoice = MutableStateFlow(false)
+    val apiKeyDialogFromVoice: StateFlow<Boolean> = _apiKeyDialogFromVoice.asStateFlow()
+    val hasUserGeminiKey: StateFlow<Boolean> = GeminiApiKeyStore.hasUserKey
+    val maskedUserGeminiKey: StateFlow<String?> = GeminiApiKeyStore.maskedUserKey
+
     private val _voiceProcessing = MutableStateFlow(false)
     private val _parsedVoice = MutableStateFlow<ParsedVoiceExpense?>(null)
     private val _voiceUserEditing = MutableStateFlow(false)
@@ -204,6 +236,9 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
     private val _activeUserName = MutableStateFlow(prefs.getString("user_name", null))
     val activeUserName: StateFlow<String?> = _activeUserName.asStateFlow()
 
+    private val _activeUserAvatarUrl = MutableStateFlow(prefs.getString("user_avatar_url", null))
+    val activeUserAvatarUrl: StateFlow<String?> = _activeUserAvatarUrl.asStateFlow()
+
     private val _isGuestMode = MutableStateFlow(prefs.getBoolean("is_guest_mode", false))
     val isGuestMode: StateFlow<Boolean> = _isGuestMode.asStateFlow()
 
@@ -244,6 +279,11 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
         NumberFormatStyle.fromName(prefs.getString("number_format_style", NumberFormatStyle.INTERNATIONAL.name))
     )
     val numberFormatStyle: StateFlow<NumberFormatStyle> = _numberFormatStyle.asStateFlow()
+
+    private val _fontPreset = MutableStateFlow(
+        ZenithFontPreset.fromName(prefs.getString("font_preset", ZenithFontPreset.ZENITH_SANS.name))
+    )
+    val fontPreset: StateFlow<ZenithFontPreset> = _fontPreset.asStateFlow()
 
     private val _maskBalancesOnLaunch = MutableStateFlow(prefs.getBoolean("mask_balances_on_launch", false))
     val maskBalancesOnLaunch: StateFlow<Boolean> = _maskBalancesOnLaunch.asStateFlow()
@@ -376,7 +416,8 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
                         userId = user.id,
                         email = user.email ?: "",
                         fullName = user.fullName ?: user.email?.substringBefore("@").orEmpty(),
-                        isGuest = false
+                        isGuest = false,
+                        avatarUrl = user.avatarUrl
                     )
                 }
             }
@@ -387,6 +428,12 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
                 SupabaseClientConfig.supabase.auth.sessionStatus.collect { status ->
                     if (status is SessionStatus.Authenticated) {
                         val user = status.session.user
+                        val metaAvatar = user?.userMetadata?.get("avatar_url")?.toString()?.trim('"')?.takeIf { it.startsWith("https://") }
+                            ?: user?.userMetadata?.get("picture")?.toString()?.trim('"')?.takeIf { it.startsWith("https://") }
+                        if (user != null && !metaAvatar.isNullOrBlank() && _activeUserAvatarUrl.value != metaAvatar) {
+                            _activeUserAvatarUrl.value = metaAvatar
+                            prefs.edit().putString("user_avatar_url", metaAvatar).apply()
+                        }
                         if (user != null && (authService.currentUser.value?.id != user.id || _userSupabaseId.value != user.id || _isGuestMode.value)) {
                             val email = user.email.orEmpty()
                             val metaName = user.userMetadata?.get("full_name")?.toString()?.trim('"')?.takeIf { it.isNotBlank() }
@@ -396,7 +443,8 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
                                 userId = user.id,
                                 email = email,
                                 fullName = cleanName,
-                                isGuest = false
+                                isGuest = false,
+                                avatarUrl = metaAvatar
                             )
                         }
                     }
@@ -525,6 +573,7 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
     }
 
     override fun onCleared() {
+        liveVoiceCoordinator.destroy()
         familyRealtimeManager.disconnect()
         super.onCleared()
     }
@@ -1189,6 +1238,11 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
         prefs.edit().putString("number_format_style", style.name).apply()
     }
 
+    fun setFontPreset(preset: ZenithFontPreset) {
+        _fontPreset.value = preset
+        prefs.edit().putString("font_preset", preset.name).apply()
+    }
+
     fun setDefaultStartTab(tabIndex: Int) {
         val safe = tabIndex.coerceIn(0, 3)
         _defaultStartTab.value = safe
@@ -1608,12 +1662,24 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    fun setAuthenticatedUser(email: String, name: String, userId: String? = null, isGuest: Boolean = false) {
+    fun setAuthenticatedUser(
+        email: String,
+        name: String,
+        userId: String? = null,
+        isGuest: Boolean = false,
+        avatarUrl: String? = null
+    ) {
+        val cleanAvatar = avatarUrl?.trim()?.takeIf { it.startsWith("https://") }
         val editor = prefs.edit()
             .putBoolean("is_authenticated", true)
             .putBoolean("is_guest_mode", isGuest)
             .putString("user_email", email)
             .putString("user_name", name)
+        if (cleanAvatar != null) {
+            editor.putString("user_avatar_url", cleanAvatar)
+        } else if (isGuest) {
+            editor.remove("user_avatar_url")
+        }
         if (userId != null) {
             editor.putString("user_supabase_id", userId)
         } else if (isGuest) {
@@ -1625,6 +1691,11 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
         _isGuestMode.value = isGuest
         _activeUserEmail.value = email
         _activeUserName.value = name
+        if (cleanAvatar != null) {
+            _activeUserAvatarUrl.value = cleanAvatar
+        } else if (isGuest) {
+            _activeUserAvatarUrl.value = null
+        }
         if (userId != null) {
             _userSupabaseId.value = userId
         } else if (isGuest) {
@@ -1684,7 +1755,8 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
         userId: String,
         email: String,
         fullName: String,
-        isGuest: Boolean
+        isGuest: Boolean,
+        avatarUrl: String? = null
     ) {
         authSessionSyncMutex.withLock {
             val cleanName = fullName.ifBlank { email.substringBefore("@").ifBlank { "Zenith User" } }
@@ -1695,7 +1767,7 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
             prefs.edit()
                 .putString("last_authenticated_user_id", userId)
                 .apply()
-            setAuthenticatedUser(email, cleanName, userId = userId, isGuest = isGuest)
+            setAuthenticatedUser(email, cleanName, userId = userId, isGuest = isGuest, avatarUrl = avatarUrl)
             if (syncEngine.isValidUuid(userId)) {
                 repository.reassignPersonalTransactionsToUser(userId)
                 restoreAllCloudData(userId)
@@ -1747,6 +1819,7 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
         rawNonce: String? = null,
         fallbackEmail: String? = null,
         fallbackName: String? = null,
+        fallbackAvatarUrl: String? = null,
         onResult: (Result<String>) -> Unit
     ) {
         viewModelScope.launch {
@@ -1754,19 +1827,21 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
                 idToken = idToken,
                 rawNonce = rawNonce,
                 fallbackEmail = fallbackEmail,
-                fallbackName = fallbackName
+                fallbackName = fallbackName,
+                fallbackAvatarUrl = fallbackAvatarUrl
             )
             if (result.success) {
                 val user = result.user ?: authService.currentUser.value
                 val resolvedEmail = (user?.email ?: fallbackEmail.orEmpty()).trim()
+                val resolvedAvatar = user?.avatarUrl ?: fallbackAvatarUrl
                 val cleanName = user?.fullName?.ifBlank { null }
                     ?: fallbackName?.ifBlank { null }
                     ?: resolvedEmail.substringBefore("@").ifBlank { "Zenith User" }
                 val userId = user?.id
                 if (userId != null) {
-                    bindAuthenticatedUserSession(userId, resolvedEmail, cleanName, isGuest = false)
+                    bindAuthenticatedUserSession(userId, resolvedEmail, cleanName, isGuest = false, avatarUrl = resolvedAvatar)
                 } else {
-                    setAuthenticatedUser(resolvedEmail, cleanName, userId = null, isGuest = false)
+                    setAuthenticatedUser(resolvedEmail, cleanName, userId = null, isGuest = false, avatarUrl = resolvedAvatar)
                 }
                 onResult(Result.success(result.message ?: "Signed in with Google!"))
             } else {
@@ -1844,6 +1919,7 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
             .putBoolean("is_guest_mode", false)
             .remove("user_email")
             .remove("user_name")
+            .remove("user_avatar_url")
             .remove("user_supabase_id")
             .remove("last_authenticated_user_id")
             .remove("currency_symbol")
@@ -1860,7 +1936,9 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
         _isGuestMode.value = false
         _activeUserEmail.value = null
         _activeUserName.value = null
+        _activeUserAvatarUrl.value = null
         _userSupabaseId.value = null
+        com.zenith.app.ui.components.GoogleAvatarLoader.clearCache(getApplication())
         _currencySymbol.value = "₹"
         _selectedTab.value = _defaultStartTab.value.coerceIn(0, 3)
         _voiceDialogShowing.value = false
@@ -2657,8 +2735,237 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    // --- VOICE ASSISTANT ---
-    fun openVoiceDialog() {
+    // --- LIVE AI VOICE ASSISTANT (Gemini Live) & OFFLINE FALLBACK ---
+    private val liveToolHost = object : ZenithLiveToolHost {
+        override val currencySymbol: String get() = _currencySymbol.value
+        override val financialContext: FinancialContext get() = _financialContext.value
+        override val allTransactions: List<TransactionEntity> get() = uiState.value.allTransactions
+        override val budgets: List<BudgetEntity> get() = uiState.value.budgets
+        override val savingsGoals: List<SavingsGoalEntity> get() = uiState.value.savingsGoals
+        override val autoPayReminders: List<AutoPayReminderEntity> get() = uiState.value.autoPayReminders
+        override val txAttributionByServerId: Map<String, FamilyTxAttribution>
+            get() = uiState.value.txAttributionByServerId
+        override val confirmThreshold: Double get() = _liveConfirmThreshold.value
+
+        override fun addTransaction(
+            title: String,
+            amount: Double,
+            type: TransactionType,
+            category: String,
+            paymentMethod: String,
+            note: String
+        ) {
+            this@CashFlowViewModel.addTransaction(
+                title = title,
+                amount = amount,
+                type = type,
+                category = category,
+                paymentMethod = paymentMethod,
+                note = note
+            )
+        }
+
+        override fun saveBudget(categoryName: String, limit: Double, periodType: String) {
+            this@CashFlowViewModel.saveBudget(
+                categoryName = categoryName,
+                limit = limit,
+                periodType = periodType
+            )
+        }
+
+        override fun createSavingsGoal(title: String, targetAmount: Double) {
+            this@CashFlowViewModel.saveSavingsGoal(
+                title = title,
+                targetAmount = targetAmount,
+                currentAmount = 0.0
+            )
+        }
+
+        override fun depositSavingsGoal(goal: SavingsGoalEntity, amount: Double) {
+            this@CashFlowViewModel.updateGoalDeposit(goal, amount)
+        }
+
+        override fun addBillReminder(
+            title: String,
+            amount: Double,
+            category: String,
+            dueDayOfMonth: Int,
+            frequency: String,
+            isAutoDebit: Boolean
+        ) {
+            val cal = Calendar.getInstance()
+            val clampedDay = dueDayOfMonth.coerceIn(1, cal.getActualMaximum(Calendar.DAY_OF_MONTH))
+            if (cal.get(Calendar.DAY_OF_MONTH) > clampedDay) {
+                cal.add(Calendar.MONTH, 1)
+            }
+            cal.set(Calendar.DAY_OF_MONTH, clampedDay.coerceIn(1, cal.getActualMaximum(Calendar.DAY_OF_MONTH)))
+            this@CashFlowViewModel.saveAutoPayReminder(
+                title = title,
+                amount = amount,
+                category = category,
+                paymentMethod = _defaultPaymentMethod.value,
+                frequency = frequency,
+                dueDayOfMonth = dueDayOfMonth,
+                nextDueDateMillis = cal.timeInMillis,
+                isAutoDebit = isAutoDebit
+            )
+        }
+
+        override fun markBillPaid(reminder: AutoPayReminderEntity) {
+            this@CashFlowViewModel.markAutoPayPaidAndLogTransaction(reminder)
+        }
+
+        override fun deleteTransaction(tx: TransactionEntity) {
+            this@CashFlowViewModel.deleteTransactionWithReceipt(tx)
+        }
+
+        override fun undoDeleteTransaction(tx: TransactionEntity) {
+            this@CashFlowViewModel.undoDeleteTransaction(tx)
+        }
+
+        override fun navigate(
+            screen: String,
+            filterCategory: String?,
+            filterQuery: String?,
+            filterType: TransactionType?
+        ) {
+            when (screen.lowercase()) {
+                "home" -> setTab(0)
+                "activity", "transactions" -> {
+                    if (filterCategory != null) setFilterCategory(filterCategory)
+                    if (filterQuery != null) setSearchQuery(filterQuery)
+                    if (filterType != null) setFilterType(filterType)
+                    setTab(1)
+                }
+                "budgets", "goals" -> setTab(2)
+                "analytics", "insights" -> setTab(3)
+                "profile", "settings" -> setTab(4)
+                else -> _liveToolNavigationEvents.tryEmit(screen.lowercase())
+            }
+        }
+
+        override fun setBalanceHidden(hidden: Boolean) {
+            if (_isBalanceHidden.value != hidden) {
+                toggleBalanceHidden()
+            }
+        }
+
+        override fun switchMode(mode: FinancialMode): Boolean = selectFinancialMode(mode)
+    }
+
+    private val liveVoiceCoordinator = LiveVoiceCoordinator(
+        context = application,
+        toolHost = liveToolHost,
+        categoriesProvider = { uiState.value.categories.map { it.name } },
+        userNameProvider = { currentUserName },
+        onFallbackToOffline = { switchLiveToOfflineVoice() }
+    )
+    val liveVoiceState: StateFlow<LiveVoiceUiState> = liveVoiceCoordinator.uiState
+
+    fun setLiveVoiceOption(option: LiveVoiceOption) {
+        _liveVoiceName.value = option
+        prefs.edit().putString("live_voice_name", option.name).apply()
+        if (_isLiveVoiceModeShowing.value) {
+            liveVoiceCoordinator.startSession(option, _liveAllowDevDirectKey.value)
+        }
+    }
+
+    fun toggleLiveCaptions() {
+        val next = !_liveShowCaptions.value
+        _liveShowCaptions.value = next
+        prefs.edit().putBoolean("live_show_captions", next).apply()
+    }
+
+    fun setLiveConfirmThreshold(amount: Double) {
+        val safe = amount.coerceAtLeast(0.0)
+        _liveConfirmThreshold.value = safe
+        prefs.edit().putFloat("live_confirm_threshold", safe.toFloat()).apply()
+    }
+
+    fun setLiveAllowDevDirectKey(enabled: Boolean) {
+        _liveAllowDevDirectKey.value = enabled
+        prefs.edit().putBoolean("live_allow_dev_direct_key", enabled).apply()
+    }
+
+    fun getLiveVoiceAuthModeLabel(): String =
+        GeminiLiveTokenProvider.describeAuthMode(getApplication(), _liveAllowDevDirectKey.value)
+
+    fun openApiKeyDialog(fromVoiceButton: Boolean = false) {
+        _apiKeyDialogFromVoice.value = fromVoiceButton
+        _showApiKeyDialog.value = true
+    }
+
+    fun closeApiKeyDialog() {
+        _showApiKeyDialog.value = false
+        _apiKeyDialogFromVoice.value = false
+    }
+
+    fun saveUserGeminiKey(rawKey: String): Boolean {
+        val ok = GeminiApiKeyStore.saveUserApiKey(rawKey)
+        if (ok && _apiKeyDialogFromVoice.value) {
+            _isLiveVoiceModeShowing.value = true
+        }
+        return ok
+    }
+
+    fun clearUserGeminiKey() {
+        GeminiApiKeyStore.clearUserApiKey()
+    }
+
+    private var pendingVoiceContextPrompt: String? = null
+
+    fun prewarmLiveVoiceNetwork() {
+        liveVoiceCoordinator.prewarmNetwork()
+    }
+
+    fun startLiveVoiceSession() {
+        val contextPrompt = pendingVoiceContextPrompt
+        pendingVoiceContextPrompt = null
+        liveVoiceCoordinator.startSession(
+            voice = _liveVoiceName.value,
+            allowDevDirectKey = _liveAllowDevDirectKey.value,
+            initialContextPrompt = contextPrompt
+        )
+    }
+
+    fun toggleLiveVoiceMute() = liveVoiceCoordinator.toggleMute()
+    fun sendLiveVoiceText(text: String) = liveVoiceCoordinator.sendTextTurn(text)
+    fun confirmLiveVoiceCard(cardId: String) = liveVoiceCoordinator.confirmPendingCard(cardId)
+    fun undoLiveVoiceCard(cardId: String) = liveVoiceCoordinator.undoLoggedCard(cardId)
+    fun dismissLiveVoiceCard(cardId: String) = liveVoiceCoordinator.dismissCard(cardId)
+
+    fun switchLiveToOfflineVoice() {
+        liveVoiceCoordinator.stopSession()
+        _isLiveVoiceModeShowing.value = false
+        _voiceDialogShowing.value = true
+        _parsedVoice.value = null
+        _voiceUserEditing.value = false
+        _voiceChatMessages.value = emptyList()
+    }
+
+    fun closeLiveVoiceOverlay() {
+        liveVoiceCoordinator.stopSession()
+        _isLiveVoiceModeShowing.value = false
+    }
+
+    fun openVoiceDialog(contextPrompt: String? = null) {
+        val isOnline = GeminiLiveTokenProvider.isNetworkConnected(getApplication())
+        val isRobolectric = android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
+        if (!isRobolectric && isOnline) {
+            if (GeminiLiveTokenProvider.hasAnyKeyOrTokenCapability(_liveAllowDevDirectKey.value)) {
+                pendingVoiceContextPrompt = contextPrompt?.takeIf { it.isNotBlank() }
+                _voiceDialogShowing.value = false
+                _isLiveVoiceModeShowing.value = true
+                return
+            } else {
+                // Public release / no key yet: invite user to paste their free Gemini key or continue offline
+                pendingVoiceContextPrompt = null
+                openApiKeyDialog(fromVoiceButton = true)
+                return
+            }
+        }
+        pendingVoiceContextPrompt = null
+        _isLiveVoiceModeShowing.value = false
         _voiceDialogShowing.value = true
         _parsedVoice.value = null
         _voiceUserEditing.value = false

@@ -24,7 +24,11 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Widgets
+import com.zenith.app.data.ai.live.LiveVoiceOption
+import com.zenith.app.ui.components.requestPinVoiceLauncherWidget
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -78,11 +82,13 @@ import com.zenith.app.ui.components.ImportDataModal
 import com.zenith.app.ui.components.LiquidGlassIconBadge
 import com.zenith.app.ui.components.NotificationAppSelectorDialog
 import com.zenith.app.ui.components.PaymentMethodDropdown
+import com.zenith.app.ui.components.UserAvatarImage
 import com.zenith.app.ui.components.ZenithFormDialogScaffold
 import com.zenith.app.ui.components.ZenithLogo
 import com.zenith.app.ui.components.bringIntoViewOnFocus
 import com.zenith.app.ui.theme.ZenithAccentPreset
 import com.zenith.app.ui.theme.ZenithCardDensity
+import com.zenith.app.ui.theme.ZenithFontPreset
 import com.zenith.app.ui.theme.ZenithMotionSpec
 import com.zenith.app.ui.theme.ZenithTheme
 import com.zenith.app.ui.theme.ZenithThemeMode
@@ -116,6 +122,7 @@ fun ProfileScreen(
     val isGuestMode by viewModel.isGuestMode.collectAsStateWithLifecycle()
     val activeUserEmail by viewModel.activeUserEmail.collectAsStateWithLifecycle()
     val activeUserName by viewModel.activeUserName.collectAsStateWithLifecycle()
+    val activeUserAvatarUrl by viewModel.activeUserAvatarUrl.collectAsStateWithLifecycle()
     val defaultPaymentMethod by viewModel.defaultPaymentMethod.collectAsStateWithLifecycle()
     val isDarkMode by viewModel.isDarkMode.collectAsStateWithLifecycle()
     val isOledBlack by viewModel.isOledBlack.collectAsStateWithLifecycle()
@@ -128,6 +135,7 @@ fun ProfileScreen(
     val motionSpec by viewModel.motionSpec.collectAsStateWithLifecycle()
     val cardDensity by viewModel.cardDensity.collectAsStateWithLifecycle()
     val numberFormatStyle by viewModel.numberFormatStyle.collectAsStateWithLifecycle()
+    val fontPreset by viewModel.fontPreset.collectAsStateWithLifecycle()
     val defaultStartTab by viewModel.defaultStartTab.collectAsStateWithLifecycle()
     val maskBalancesOnLaunch by viewModel.maskBalancesOnLaunch.collectAsStateWithLifecycle()
     val recentsPrivacyEnabled by viewModel.recentsPrivacyEnabled.collectAsStateWithLifecycle()
@@ -232,6 +240,7 @@ fun ProfileScreen(
             UserProfileGlassHeader(
                 userName = activeUserName ?: viewModel.currentUserName,
                 userEmail = activeUserEmail,
+                userAvatarUrl = activeUserAvatarUrl,
                 isGuest = isGuestMode || !isAuthenticated,
                 onEditNameClick = { showEditNameDialog = true },
                 onSignInClick = {
@@ -374,6 +383,65 @@ fun ProfileScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider(color = ZenithTheme.borderColor)
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                    text = "App Font",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = ZenithTheme.textPrimary
+                )
+                Text(
+                    text = fontPreset.description,
+                    fontSize = 11.sp,
+                    color = ZenithTheme.textSecondary
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ZenithTheme.cardVariantSurface,
+                    border = BorderStroke(0.75.dp, ZenithTheme.borderColor),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "${state.currencySymbol}1,24,850.00  •  ${fontPreset.previewSample}",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ZenithTheme.textPrimary,
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ZenithFontPreset.entries.forEach { preset ->
+                        FilterChip(
+                            selected = fontPreset == preset,
+                            onClick = { viewModel.setFontPreset(preset) },
+                            label = {
+                                Text(
+                                    text = preset.label,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = preset.toFontFamily(),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            },
+                            modifier = Modifier.testTag("font_preset_${preset.name.lowercase()}")
+                        )
                     }
                 }
 
@@ -1219,6 +1287,159 @@ fun ProfileScreen(
             Spacer(modifier = Modifier.height(18.dp))
         }
 
+        // --- 3B. ZENITH LIVE VOICE & AI SETTINGS ---
+        item {
+            val selectedLiveVoice by viewModel.liveVoiceName.collectAsStateWithLifecycle()
+            val showLiveCaptions by viewModel.liveShowCaptions.collectAsStateWithLifecycle()
+            val liveConfirmThreshold by viewModel.liveConfirmThreshold.collectAsStateWithLifecycle()
+            val maskedGeminiKey by viewModel.maskedUserGeminiKey.collectAsStateWithLifecycle()
+            val voiceAuthLabel = remember(selectedLiveVoice, maskedGeminiKey) {
+                viewModel.getLiveVoiceAuthModeLabel()
+            }
+
+            ProfileSectionTitle("Zenith Live Voice & AI")
+            CleanCard(
+                modifier = Modifier.fillMaxWidth(),
+                backgroundColor = ZenithTheme.cardGlassBackground
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(ZenithTheme.accentCyan.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.RecordVoiceOver,
+                            contentDescription = null,
+                            tint = ZenithTheme.accentCyan,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Real-Time Voice Assistant",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = ZenithTheme.textPrimary
+                        )
+                        Text(
+                            text = voiceAuthLabel,
+                            fontSize = 11.5.sp,
+                            color = ZenithTheme.textSecondary
+                        )
+                    }
+                    TextButton(onClick = { viewModel.openVoiceDialog() }) {
+                        Text("Try Live", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.accentCyan)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = ZenithTheme.borderColor)
+                Spacer(modifier = Modifier.height(10.dp))
+
+                PreferenceActionRow(
+                    icon = Icons.Default.Key,
+                    title = "Gemini API Key (BYOK)",
+                    subtitle = if (maskedGeminiKey != null) {
+                        "Active: $maskedGeminiKey • Encrypted on device"
+                    } else {
+                        "Add your free Google AI Studio key to unlock AI"
+                    },
+                    actionLabel = if (maskedGeminiKey != null) "Manage" else "Add Key",
+                    accentColor = if (maskedGeminiKey != null) ZenithTheme.accentGreen else ZenithTheme.accentCyan,
+                    onClick = { viewModel.openApiKeyDialog(fromVoiceButton = false) }
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = ZenithTheme.borderColor)
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Assistant Voice", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = ZenithTheme.textSecondary)
+                    Text(
+                        text = "${selectedLiveVoice.displayLabel} • ${selectedLiveVoice.description}",
+                        fontSize = 11.sp,
+                        color = ZenithTheme.accentCyan,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LiveVoiceOption.entries.forEach { option ->
+                        val selected = selectedLiveVoice == option
+                        FilterChip(
+                            selected = selected,
+                            onClick = { viewModel.setLiveVoiceOption(option) },
+                            label = { Text(option.displayLabel, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                HorizontalDivider(color = ZenithTheme.borderColor)
+                Spacer(modifier = Modifier.height(8.dp))
+
+                PreferenceSwitchRow(
+                    icon = Icons.Default.Subtitles,
+                    title = "Live Streaming Captions",
+                    subtitle = "Show word-by-word transcripts during voice calls",
+                    checked = showLiveCaptions,
+                    onCheckedChange = { viewModel.toggleLiveCaptions() }
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+                HorizontalDivider(color = ZenithTheme.borderColor)
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text("Confirm Expense Logging Above", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = ZenithTheme.textSecondary)
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(0.0 to "Always", 500.0 to "${state.currencySymbol}500", 2000.0 to "${state.currencySymbol}2k", 5000.0 to "${state.currencySymbol}5k", 1000000.0 to "Instant").forEach { (amt, label) ->
+                        FilterChip(
+                            selected = kotlin.math.abs(liveConfirmThreshold - amt) < 1.0,
+                            onClick = { viewModel.setLiveConfirmThreshold(amt) },
+                            label = { Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = ZenithTheme.borderColor)
+                Spacer(modifier = Modifier.height(10.dp))
+
+                PreferenceActionRow(
+                    icon = Icons.Rounded.Widgets,
+                    title = "Home Screen Voice Widget",
+                    subtitle = "Pin a 4×1 Liquid Glass pill to launch Live Voice from anywhere",
+                    actionLabel = "Pin Widget",
+                    accentColor = ZenithTheme.accentCyan,
+                    onClick = { requestPinVoiceLauncherWidget(context) }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+        }
+
         // --- 4. DATA & PRIVACY SECTION ---
         item {
             ProfileSectionTitle("Data & Privacy")
@@ -1803,7 +2024,8 @@ fun ProfileScreen(
                                 idToken = result.idToken,
                                 rawNonce = result.rawNonce,
                                 fallbackEmail = result.email,
-                                fallbackName = result.displayName
+                                fallbackName = result.displayName,
+                                fallbackAvatarUrl = result.avatarUrl
                             ) { res ->
                                 isGoogleAuthLoading = false
                                 res.onSuccess { msg ->
@@ -1923,7 +2145,8 @@ fun UserProfileGlassHeader(
     onCreateAccountClick: () -> Unit,
     onSyncClick: () -> Unit,
     onSignOutClick: () -> Unit,
-    isSyncing: Boolean
+    isSyncing: Boolean,
+    userAvatarUrl: String? = null
 ) {
     val initial = userName.trim().firstOrNull()?.uppercase() ?: "Z"
 
@@ -1956,11 +2179,12 @@ fun UserProfileGlassHeader(
                 contentAlignment = Alignment.Center
             ) {
                 if (!isGuest) {
-                    Text(
-                        text = initial,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Black,
-                        color = Color.White
+                    UserAvatarImage(
+                        avatarUrl = userAvatarUrl,
+                        fallbackInitial = initial,
+                        fallbackFontSize = 24.sp,
+                        fallbackTextColor = Color.White,
+                        contentDescription = "$userName profile photo"
                     )
                 } else {
                     Icon(

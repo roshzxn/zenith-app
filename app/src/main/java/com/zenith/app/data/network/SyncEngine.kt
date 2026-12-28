@@ -155,6 +155,7 @@ class SyncEngine(
                 upiId = localTx.upiId,
                 upiTransactionId = localTx.upiTransactionId,
                 transactionDate = IsoDateUtils.toIsoString(localTx.dateMillis),
+                createdAt = IsoDateUtils.toIsoString(localTx.updatedAt),
                 updatedAt = IsoDateUtils.toIsoString(localTx.updatedAt),
                 isDeleted = false
             )
@@ -352,6 +353,7 @@ class SyncEngine(
                 monthYear = localBudget.monthYear,
                 periodType = localBudget.periodType,
                 customPeriodName = localBudget.customPeriodName,
+                createdAt = IsoDateUtils.toIsoString(localBudget.updatedAt),
                 updatedAt = IsoDateUtils.toIsoString(localBudget.updatedAt),
                 isDeleted = false
             )
@@ -382,6 +384,7 @@ class SyncEngine(
                 monthYear = localBudget.monthYear,
                 periodType = localBudget.periodType,
                 customPeriodName = localBudget.customPeriodName,
+                createdAt = IsoDateUtils.toIsoString(localBudget.updatedAt),
                 updatedAt = IsoDateUtils.toIsoString(localBudget.updatedAt),
                 isDeleted = false
             )
@@ -509,6 +512,7 @@ class SyncEngine(
                 targetDate = IsoDateUtils.toIsoString(localGoal.targetDateMillis),
                 iconName = localGoal.iconName,
                 colorHex = localGoal.colorHex,
+                createdAt = IsoDateUtils.toIsoString(localGoal.updatedAt),
                 updatedAt = IsoDateUtils.toIsoString(localGoal.updatedAt),
                 isDeleted = false
             )
@@ -538,6 +542,7 @@ class SyncEngine(
                 targetDate = IsoDateUtils.toIsoString(localGoal.targetDateMillis),
                 iconName = localGoal.iconName,
                 colorHex = localGoal.colorHex,
+                createdAt = IsoDateUtils.toIsoString(localGoal.updatedAt),
                 updatedAt = IsoDateUtils.toIsoString(localGoal.updatedAt),
                 isDeleted = false
             )
@@ -671,6 +676,7 @@ class SyncEngine(
                 lastPaidDate = local.lastPaidDateMillis?.let { IsoDateUtils.toIsoString(it) },
                 notes = local.notes,
                 isDeleted = false,
+                createdAt = IsoDateUtils.toIsoString(local.updatedAt),
                 updatedAt = IsoDateUtils.toIsoString(local.updatedAt)
             )
             try {
@@ -704,6 +710,7 @@ class SyncEngine(
                 lastPaidDate = local.lastPaidDateMillis?.let { IsoDateUtils.toIsoString(it) },
                 notes = local.notes,
                 isDeleted = false,
+                createdAt = IsoDateUtils.toIsoString(local.updatedAt),
                 updatedAt = IsoDateUtils.toIsoString(local.updatedAt)
             )
             try {

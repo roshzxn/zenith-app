@@ -304,6 +304,7 @@ class FamilyRepository(private val familyDao: FamilyDao) {
                 isDefault = cat.isDefault,
                 createdBy = cat.createdBy,
                 isDeleted = cat.isDeleted,
+                createdAt = epochMillisToIso(cat.updatedAt),
                 updatedAt = epochMillisToIso(cat.updatedAt)
             )
             FamilySupabaseClient.upsertFamilyCategory(dto).onSuccess {
@@ -389,6 +390,7 @@ class FamilyRepository(private val familyDao: FamilyDao) {
                     customPeriodName = budget.customPeriodName,
                     updatedBy = budget.updatedBy,
                     isDeleted = false,
+                    createdAt = epochMillisToIso(budget.updatedAt),
                     updatedAt = epochMillisToIso(budget.updatedAt)
                 )
                 FamilySupabaseClient.upsertFamilyBudget(dto).onSuccess {

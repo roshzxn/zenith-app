@@ -13,6 +13,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -56,12 +57,14 @@ import com.zenith.app.ui.components.MonthlyIncomeExpenseWidgetCard
 import com.zenith.app.ui.components.RollingCounterText
 import com.zenith.app.ui.components.TransactionDetailModal
 import com.zenith.app.ui.components.TransactionItemCard
+import com.zenith.app.ui.components.UserAvatarImage
 import com.zenith.app.ui.components.WeeklySpendingOverviewWidgetCard
 import com.zenith.app.ui.components.computeBudgetProgressItems
 import com.zenith.app.ui.components.computeMonthlyCashflowSummary
 import com.zenith.app.ui.components.computeWeeklySpendingSummary
 import com.zenith.app.ui.components.pressScaleClickable
 import com.zenith.app.ui.theme.ZenithTheme
+import com.zenith.app.ui.theme.iosPressScale
 import com.zenith.app.ui.viewmodel.CashFlowUiState
 import com.zenith.app.ui.viewmodel.SyncUiState
 import java.text.SimpleDateFormat
@@ -85,6 +88,7 @@ fun HomeScreen(
     onNavigateToBudgets: () -> Unit = {},
     onUpdateTransaction: ((TransactionEntity) -> Unit)? = null,
     currentUserName: String = "You",
+    currentUserAvatarUrl: String? = null,
     syncUiState: SyncUiState = SyncUiState.Idle,
     onSyncNow: (() -> Unit)? = null,
     onToggleHideBalance: () -> Unit = {},
@@ -144,16 +148,6 @@ fun HomeScreen(
         }
     }
 
-    val timeBasedGreeting = remember {
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        when (hour) {
-            in 5..11 -> "Good morning"
-            in 12..16 -> "Good afternoon"
-            in 17..21 -> "Good evening"
-            else -> "Welcome back"
-        }
-    }
-
     val formattedTodayDate = remember {
         SimpleDateFormat("EEE, d MMM", Locale.getDefault()).format(Date())
     }
@@ -180,12 +174,22 @@ fun HomeScreen(
             .padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 14.dp, bottom = bottomContentPadding)
     ) {
-        // --- 1. MODERN FINTECH HEADER ---
+        // --- 1. MINIMAL APPLE WALLET HEADER ---
         item(key = "home_header", contentType = "header") {
+            val isCurrentlySyncing = syncUiState is SyncUiState.Syncing
+            val syncDotColor = when (syncUiState) {
+                is SyncUiState.Syncing -> ZenithTheme.accentCyan
+                is SyncUiState.Success, is SyncUiState.Idle -> ZenithTheme.accentGreen
+                is SyncUiState.Error -> ZenithTheme.accentAmber
+            }
+            val searchInteraction = remember { MutableInteractionSource() }
+            val syncInteraction = remember { MutableInteractionSource() }
+            val addInteraction = remember { MutableInteractionSource() }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 6.dp),
+                    .padding(top = 8.dp, bottom = 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -193,18 +197,18 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(18.dp))
                         .clickable { onNavigateToProfile() }
-                        .padding(vertical = 2.dp)
+                        .padding(vertical = 2.dp, horizontal = 2.dp)
                         .testTag("header_user_profile")
                 ) {
                     Box(
-                        modifier = Modifier.size(42.dp),
+                        modifier = Modifier.size(44.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(42.dp)
+                                .size(44.dp)
                                 .clip(CircleShape)
                                 .background(
                                     Brush.sweepGradient(
@@ -225,20 +229,16 @@ fun HomeScreen(
                                     .background(ZenithTheme.cardVariantSurface),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = userInitial,
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.Black,
-                                    color = ZenithTheme.textPrimary
+                                UserAvatarImage(
+                                    avatarUrl = currentUserAvatarUrl,
+                                    fallbackInitial = userInitial,
+                                    fallbackFontSize = 18.sp,
+                                    fallbackTextColor = ZenithTheme.textPrimary,
+                                    contentDescription = "$currentUserName profile photo"
                                 )
                             }
                         }
 
-                        val syncDotColor = when (syncUiState) {
-                            is SyncUiState.Syncing -> ZenithTheme.accentCyan
-                            is SyncUiState.Success, is SyncUiState.Idle -> ZenithTheme.accentGreen
-                            is SyncUiState.Error -> ZenithTheme.accentAmber
-                        }
                         Box(
                             modifier = Modifier
                                 .size(11.dp)
@@ -256,132 +256,128 @@ fun HomeScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "$timeBasedGreeting • $formattedTodayDate",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = ZenithTheme.textSecondary,
+                            text = currentUserName,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.35).sp,
+                            color = ZenithTheme.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = currentUserName,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = (-0.3).sp,
-                            color = ZenithTheme.textPrimary,
+                            text = formattedTodayDate,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = ZenithTheme.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(10.dp))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(13.dp),
-                        color = ZenithTheme.cardSurface,
+                        shape = CircleShape,
+                        color = ZenithTheme.cardGlassBackground,
                         border = BorderStroke(0.75.dp, ZenithTheme.borderColor),
                         modifier = Modifier
                             .size(40.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .clickable { onNavigateToActivity() }
+                            .iosPressScale(searchInteraction, pressedScale = 0.92f)
+                            .clip(CircleShape)
+                            .clickable(interactionSource = searchInteraction, indication = null) { onNavigateToActivity() }
                             .testTag("btn_header_search")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.Search,
                                 contentDescription = "Search Transactions",
-                                tint = ZenithTheme.textSecondary,
-                                modifier = Modifier.size(18.dp)
+                                tint = ZenithTheme.textPrimary,
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
 
-                    val isCurrentlySyncing = syncUiState is SyncUiState.Syncing
-                    Surface(
-                        shape = RoundedCornerShape(13.dp),
-                        color = ZenithTheme.cardSurface,
-                        border = BorderStroke(
-                            0.75.dp,
-                            if (isCurrentlySyncing) ZenithTheme.accentCyan.copy(alpha = 0.5f) else ZenithTheme.borderColor
-                        ),
-                        modifier = Modifier
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .clickable { onSyncNow?.invoke() }
-                            .testTag("btn_header_sync")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                    Box(modifier = Modifier.size(40.dp)) {
+                        Surface(
+                            shape = CircleShape,
+                            color = ZenithTheme.cardGlassBackground,
+                            border = BorderStroke(
+                                0.75.dp,
+                                if (isCurrentlySyncing) ZenithTheme.accentCyan.copy(alpha = 0.55f) else ZenithTheme.borderColor
+                            ),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .iosPressScale(syncInteraction, pressedScale = 0.92f)
+                                .clip(CircleShape)
+                                .clickable(interactionSource = syncInteraction, indication = null) { onSyncNow?.invoke() }
+                                .testTag("btn_header_sync")
                         ) {
-                            if (isCurrentlySyncing) {
-                                SyncSpinningIcon()
-                            } else {
+                            Box(contentAlignment = Alignment.Center) {
+                                if (isCurrentlySyncing) {
+                                    SyncSpinningIcon()
+                                } else {
+                                    Icon(
+                                        imageVector = if (syncUiState is SyncUiState.Error) Icons.Rounded.CloudOff else Icons.Rounded.Sync,
+                                        contentDescription = if (syncUiState is SyncUiState.Error) "Offline — tap to retry sync" else "Sync Now",
+                                        tint = if (syncUiState is SyncUiState.Error) ZenithTheme.accentAmber else ZenithTheme.textPrimary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                        if (!isCurrentlySyncing) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = (-1).dp, y = 1.dp)
+                                    .clip(CircleShape)
+                                    .background(ZenithTheme.scrimFloor)
+                                    .padding(1.5.dp)
+                            ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(7.dp)
+                                        .fillMaxSize()
                                         .clip(CircleShape)
-                                        .background(
-                                            if (syncUiState is SyncUiState.Error) ZenithTheme.accentAmber
-                                            else ZenithTheme.accentGreen
-                                        )
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = if (syncUiState is SyncUiState.Error) "Offline" else "Sync",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = ZenithTheme.textPrimary,
-                                    maxLines = 1
+                                        .background(syncDotColor)
                                 )
                             }
                         }
                     }
 
                     Surface(
-                        shape = RoundedCornerShape(13.dp),
+                        shape = CircleShape,
                         color = ZenithTheme.solidGreen,
+                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.24f)),
                         modifier = Modifier
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .clickable { onOpenAddTransaction() }
+                            .size(40.dp)
+                            .iosPressScale(addInteraction, pressedScale = 0.92f)
+                            .clip(CircleShape)
+                            .clickable(interactionSource = addInteraction, indication = null) { onOpenAddTransaction() }
                             .testTag("btn_add_entry_header")
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.Add,
                                 contentDescription = "Add Expense or Income",
                                 tint = Color.White,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Add",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                maxLines = 1,
-                                softWrap = false
+                                modifier = Modifier.size(21.dp)
                             )
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
         }
 
         if (updateAvailableRelease != null && onOpenUpdatePopup != null) {

@@ -3,7 +3,9 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature
         android:name="android.hardware.camera"
@@ -248,6 +250,29 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/zenith_budget_widget_info" />
         </receiver>
+
+        <receiver
+            android:name="com.zenith.app.widget.ZenithVoiceWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_voice_label_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/zenith_voice_widget_info" />
+        </receiver>
+
+        <service
+            android:name="com.zenith.app.service.ZenithVoiceTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_zenith"
+            android:label="@string/qs_tile_voice_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <activity
             android:name="com.zenith.app.widget.ZenithWidgetConfigActivity"

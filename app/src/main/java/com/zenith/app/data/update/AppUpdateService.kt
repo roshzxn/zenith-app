@@ -82,6 +82,23 @@ private data class GitHubReleaseAssetDto(
 object BundledUpgradeLog {
     val entries: List<AppReleaseEntry> = listOf(
         AppReleaseEntry(
+            tagName = "v2.7.0",
+            title = "Gemini Live Voice, Widgets, Inter Fonts & Receipt UI",
+            publishedDate = "Dec 2026",
+            summaryBullets = listOf(
+                "Real-time bidirectional Gemini Live Voice AI with barge-in, pre-roll instant connect & 16 live ledger tools",
+                "Encrypted Bring-Your-Own-Key (BYOK) Gemini API key setup — zero developer key in public releases",
+                "Proactive 'Ask Zenith' notification actions on bill reminders and budget threshold alerts",
+                "New 4×1 Live Voice launcher pill widget, glowing Total Budget ring widget, and in-app radial budget tracker",
+                "Bundled Inter typography ('Zenith Sans') with App Font picker & smooth iOS-inspired spring animations",
+                "Minimal Apple Wallet Home header, Google Account avatar sync, and redesigned Digital Receipt detail modal",
+                "Fixed Supabase cloud sync created_at constraint on savings goals, budgets, auto-pay, and family records"
+            ),
+            rawBody = "",
+            htmlUrl = "https://github.com/roshzxn/zenith-app/releases",
+            isBundledFallback = true
+        ),
+        AppReleaseEntry(
             tagName = "v2.6.0",
             title = "Google Sign-In, Multilingual Voice & Performance",
             publishedDate = "Dec 2026",

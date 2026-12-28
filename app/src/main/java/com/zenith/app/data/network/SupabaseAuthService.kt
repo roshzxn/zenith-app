@@ -50,10 +50,14 @@ class SupabaseAuthService(
             val user = SupabaseClientConfig.supabase.auth.currentUserOrNull()
             if (user != null) {
                 val email = user.email ?: cachedUser?.email ?: ""
+                val metaAvatar = user.userMetadata?.get("avatar_url")?.toString()?.trim('"')?.takeIf { it.startsWith("https://") }
+                    ?: user.userMetadata?.get("picture")?.toString()?.trim('"')?.takeIf { it.startsWith("https://") }
+                    ?: cachedUser?.avatarUrl
                 val authUser = AuthUser(
                     id = user.id,
                     email = email,
-                    fullName = cachedUser?.fullName ?: email.substringBefore("@").replaceFirstChar { it.uppercase() }
+                    fullName = cachedUser?.fullName ?: email.substringBefore("@").replaceFirstChar { it.uppercase() },
+                    avatarUrl = metaAvatar
                 )
                 _currentUser.value = authUser
                 saveUserToCache(authUser)
@@ -103,10 +107,13 @@ class SupabaseAuthService(
             val user = SupabaseClientConfig.supabase.auth.currentUserOrNull()
             if (user != null) {
                 val metaName = user.userMetadata?.get("full_name")?.toString()?.trim('"')?.takeIf { it.isNotBlank() }
+                val metaAvatar = user.userMetadata?.get("avatar_url")?.toString()?.trim('"')?.takeIf { it.startsWith("https://") }
+                    ?: user.userMetadata?.get("picture")?.toString()?.trim('"')?.takeIf { it.startsWith("https://") }
                 val authUser = AuthUser(
                     id = user.id,
                     email = cleanEmail,
-                    fullName = metaName ?: cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
+                    fullName = metaName ?: cleanEmail.substringBefore("@").replaceFirstChar { it.uppercase() },
+                    avatarUrl = metaAvatar
                 )
                 _currentUser.value = authUser
                 saveUserToCache(authUser)
@@ -267,7 +274,8 @@ class SupabaseAuthService(
         idToken: String,
         rawNonce: String?,
         fallbackEmail: String?,
-        fallbackName: String?
+        fallbackName: String?,
+        fallbackAvatarUrl: String?
     ): AuthResult = withContext(Dispatchers.IO) {
         if (!SupabaseClientConfig.isConfigured) {
             return@withContext AuthResult(
@@ -290,10 +298,14 @@ class SupabaseAuthService(
                     ?: user.userMetadata?.get("name")?.toString()?.trim('"')?.takeIf { it.isNotBlank() }
                     ?: fallbackName?.takeIf { it.isNotBlank() }
                 val resolvedName = metaName ?: resolvedEmail.substringBefore("@").replaceFirstChar { it.uppercase() }
+                val resolvedAvatar = user.userMetadata?.get("avatar_url")?.toString()?.trim('"')?.takeIf { it.startsWith("https://") }
+                    ?: user.userMetadata?.get("picture")?.toString()?.trim('"')?.takeIf { it.startsWith("https://") }
+                    ?: fallbackAvatarUrl?.trim()?.takeIf { it.startsWith("https://") }
                 val authUser = AuthUser(
                     id = user.id,
                     email = resolvedEmail,
-                    fullName = resolvedName
+                    fullName = resolvedName,
+                    avatarUrl = resolvedAvatar
                 )
                 _currentUser.value = authUser
                 saveUserToCache(authUser)
@@ -429,6 +441,7 @@ class SupabaseAuthService(
                 ?.putString(KEY_USER_ID, user.id)
                 ?.putString(KEY_USER_EMAIL, user.email)
                 ?.putString(KEY_USER_NAME, user.fullName)
+                ?.putString(KEY_USER_AVATAR_URL, user.avatarUrl)
                 ?.apply()
         } catch (e: Exception) {
             Log.w(tag, "Failed to save user to cache: ${e.message}")
@@ -440,7 +453,8 @@ class SupabaseAuthService(
         val id = p.getString(KEY_USER_ID, null) ?: return null
         val email = p.getString(KEY_USER_EMAIL, null)
         val name = p.getString(KEY_USER_NAME, null)
-        return AuthUser(id = id, email = email, fullName = name)
+        val avatarUrl = p.getString(KEY_USER_AVATAR_URL, null)
+        return AuthUser(id = id, email = email, fullName = name, avatarUrl = avatarUrl)
     }
 
     private fun clearUserCache() {
@@ -449,6 +463,7 @@ class SupabaseAuthService(
                 ?.remove(KEY_USER_ID)
                 ?.remove(KEY_USER_EMAIL)
                 ?.remove(KEY_USER_NAME)
+                ?.remove(KEY_USER_AVATAR_URL)
                 ?.remove(KEY_CREDENTIAL_VERIFIER)
                 ?.apply()
         } catch (e: Exception) {
@@ -517,6 +532,7 @@ class SupabaseAuthService(
         private const val KEY_USER_ID = "cached_user_id"
         private const val KEY_USER_EMAIL = "cached_user_email"
         private const val KEY_USER_NAME = "cached_user_name"
+        private const val KEY_USER_AVATAR_URL = "cached_user_avatar_url"
         private const val KEY_CREDENTIAL_VERIFIER = "cached_credential_verifier"
     }
 }

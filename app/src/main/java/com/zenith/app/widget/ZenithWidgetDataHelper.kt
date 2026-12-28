@@ -7,14 +7,19 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
 import com.zenith.app.MainActivity
 import com.zenith.app.R
 import com.zenith.app.data.database.CashFlowDatabase
 import com.zenith.app.data.models.FinanceScope
 import com.zenith.app.data.models.TransactionEntity
 import com.zenith.app.data.models.TransactionType
+import com.zenith.app.data.util.AmountFormatter
+import com.zenith.app.data.util.NumberFormatStyle
 import com.zenith.app.ui.components.BudgetProgressWidgetItem
 import com.zenith.app.ui.components.WeeklySpendingSummary
 import com.zenith.app.ui.components.computeBudgetProgressItems
@@ -28,6 +33,7 @@ import kotlin.math.max
 
 data class ZenithWidgetSnapshot(
     val currencySymbol: String,
+    val numberFormatStyle: NumberFormatStyle,
     val hideBalance: Boolean,
     val netBalance: Double,
     val totalIncome: Double,
@@ -39,6 +45,9 @@ data class ZenithWidgetSnapshot(
     val weeklySummary: WeeklySpendingSummary,
     val recentTransactions: List<TransactionEntity>,
     val budgetItems: List<BudgetProgressWidgetItem>,
+    val totalBudgetSpent: Double,
+    val totalBudgetLimit: Double,
+    val totalBudgetRatio: Float,
     val nextBillText: String
 )
 
@@ -48,6 +57,9 @@ object ZenithWidgetDataHelper {
     suspend fun loadSnapshot(context: Context): ZenithWidgetSnapshot {
         val prefs = context.getSharedPreferences("zenith_prefs", Context.MODE_PRIVATE)
         val currency = prefs.getString("currency_symbol", "₹") ?: "₹"
+        val formatStyle = NumberFormatStyle.fromName(
+            prefs.getString("number_format_style", NumberFormatStyle.INTERNATIONAL.name)
+        )
         val hideBalance = prefs.getBoolean("is_balance_hidden", false)
 
         val db = CashFlowDatabase.getDatabase(context)
@@ -64,12 +76,19 @@ object ZenithWidgetDataHelper {
         val monthly = computeMonthlyCashflowSummary(txs)
         val weekly = computeWeeklySpendingSummary(txs)
         val budgetItems = computeBudgetProgressItems(budgets, txs)
+        val overallBudget = budgetItems.firstOrNull {
+            it.categoryName.equals("Overall", ignoreCase = true) ||
+                it.categoryName.equals("All Categories", ignoreCase = true)
+        }
+        val totalBudgetLimit = overallBudget?.limit ?: budgetItems.sumOf { it.limit }
+        val totalBudgetSpent = overallBudget?.spent ?: budgetItems.sumOf { it.spent }
+        val totalBudgetRatio = if (totalBudgetLimit > 0.0) (totalBudgetSpent / totalBudgetLimit).toFloat().coerceAtLeast(0f) else 0f
 
         val nextBill = reminders.filter { !it.isDeleted && !it.isPaused }
             .minByOrNull { it.nextDueDateMillis }
         val billText = if (nextBill != null) {
             val dateStr = SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(nextBill.nextDueDateMillis))
-            val billAmt = if (hideBalance) "$currency•••" else "$currency${String.format(Locale.US, "%,.0f", nextBill.amount)}"
+            val billAmt = if (hideBalance) "$currency•••" else "$currency${AmountFormatter.formatNumber(nextBill.amount, 0, formatStyle)}"
             "Next: ${nextBill.title} • $billAmt ($dateStr)"
         } else {
             context.getString(R.string.widget_no_due_bills)
@@ -77,6 +96,7 @@ object ZenithWidgetDataHelper {
 
         return ZenithWidgetSnapshot(
             currencySymbol = currency,
+            numberFormatStyle = formatStyle,
             hideBalance = hideBalance,
             netBalance = netBalance,
             totalIncome = totalIncome,
@@ -88,6 +108,9 @@ object ZenithWidgetDataHelper {
             weeklySummary = weekly,
             recentTransactions = txs.take(4),
             budgetItems = budgetItems,
+            totalBudgetSpent = totalBudgetSpent,
+            totalBudgetLimit = totalBudgetLimit,
+            totalBudgetRatio = totalBudgetRatio,
             nextBillText = billText
         )
     }
@@ -96,10 +119,11 @@ object ZenithWidgetDataHelper {
         amount: Double,
         currencySymbol: String,
         masked: Boolean,
-        prefix: String = ""
+        prefix: String = "",
+        formatStyle: NumberFormatStyle = NumberFormatStyle.INTERNATIONAL
     ): String {
         if (masked) return "$prefix$currencySymbol••••"
-        return "$prefix$currencySymbol${String.format(Locale.US, "%,.0f", amount)}"
+        return "$prefix$currencySymbol${AmountFormatter.formatNumber(amount, 0, formatStyle)}"
     }
 
     fun buildLaunchPendingIntent(
@@ -119,6 +143,103 @@ object ZenithWidgetDataHelper {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+    }
+
+    fun renderBudgetRingBitmap(
+        ratio: Float,
+        sizePx: Int = 200
+    ): Bitmap {
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val clamped = ratio.coerceIn(0f, 1f)
+        val pct = (ratio * 100f).toInt().coerceAtLeast(0)
+        val stroke = sizePx * 0.115f
+        val pad = stroke / 2f + 10f
+        val arcRect = RectF(pad, pad, sizePx - pad, sizePx - pad)
+
+        val (startColor, endColor, glowColor) = when {
+            ratio >= 1f -> Triple(0xFFE11D48.toInt(), 0xFFFB7185.toInt(), 0x33F43F5E)
+            ratio >= 0.8f -> Triple(0xFFD97706.toInt(), 0xFFFBBF24.toInt(), 0x33F59E0B)
+            else -> Triple(0xFF10B981.toInt(), 0xFF22D3EE.toInt(), 0x3322D3EE)
+        }
+
+        // Track ring
+        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = stroke
+            color = 0x26FFFFFF
+            strokeCap = Paint.Cap.ROUND
+        }
+        canvas.drawArc(arcRect, 0f, 360f, false, trackPaint)
+
+        // Subtle outer halo
+        if (clamped > 0f) {
+            val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = stroke * 1.45f
+                color = glowColor
+                strokeCap = Paint.Cap.ROUND
+            }
+            canvas.drawArc(arcRect, -90f, clamped * 360f, false, glowPaint)
+
+            val progressPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = stroke
+                strokeCap = Paint.Cap.ROUND
+                shader = LinearGradient(
+                    0f,
+                    0f,
+                    sizePx.toFloat(),
+                    sizePx.toFloat(),
+                    startColor,
+                    endColor,
+                    Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawArc(arcRect, -90f, (clamped * 360f).coerceAtLeast(6f), false, progressPaint)
+        }
+
+        // Center percentage label
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFF8FAFC.toInt()
+            textSize = sizePx * 0.24f
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val label = if (pct > 999) "999%" else "$pct%"
+        val textY = sizePx / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
+        canvas.drawText(label, sizePx / 2f, textY, textPaint)
+
+        return bitmap
+    }
+
+    fun renderBudgetBarBitmap(
+        ratio: Float,
+        widthPx: Int = 520,
+        heightPx: Int = 18
+    ): Bitmap {
+        val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val radius = heightPx / 2f
+        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x24FFFFFF
+        }
+        canvas.drawRoundRect(RectF(0f, 0f, widthPx.toFloat(), heightPx.toFloat()), radius, radius, trackPaint)
+
+        val clamped = ratio.coerceIn(0f, 1f)
+        if (clamped > 0f) {
+            val fillWidth = (widthPx * clamped).coerceAtLeast(heightPx.toFloat())
+            val (startColor, endColor) = when {
+                ratio >= 1f -> 0xFFE11D48.toInt() to 0xFFFB7185.toInt()
+                ratio >= 0.8f -> 0xFFD97706.toInt() to 0xFFFBBF24.toInt()
+                else -> 0xFF10B981.toInt() to 0xFF22D3EE.toInt()
+            }
+            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(0f, 0f, fillWidth, 0f, startColor, endColor, Shader.TileMode.CLAMP)
+            }
+            canvas.drawRoundRect(RectF(0f, 0f, fillWidth, heightPx.toFloat()), radius, radius, fillPaint)
+        }
+        return bitmap
     }
 
     fun renderWeeklyChartBitmap(
@@ -234,7 +355,8 @@ object ZenithWidgetUpdater {
         ZenithMonthlyCashflowWidgetProvider::class.java,
         ZenithWeeklySpendWidgetProvider::class.java,
         ZenithRecentTxWidgetProvider::class.java,
-        ZenithBudgetWidgetProvider::class.java
+        ZenithBudgetWidgetProvider::class.java,
+        ZenithVoiceWidgetProvider::class.java
     )
 
     fun requestAllUpdates(context: Context) {

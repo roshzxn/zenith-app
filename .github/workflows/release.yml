@@ -44,15 +44,16 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
         run: |
-          if [ -n "$SUPABASE_URL" ] || [ -n "$SUPABASE_ANON_KEY" ] || [ -n "$GEMINI_API_KEY" ]; then
-            cat > .env <<EOF
+          # Note: Public release APKs intentionally omit GEMINI_API_KEY (users bring their own key in-app,
+          # encrypted via Android Keystore, or use the optional supabase/functions/gemini-live-token endpoint).
+          cat > .env <<EOF
           SUPABASE_URL=${SUPABASE_URL}
           SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}
-          GEMINI_API_KEY=${GEMINI_API_KEY}
+          GOOGLE_WEB_CLIENT_ID=${GOOGLE_WEB_CLIENT_ID}
+          GEMINI_API_KEY=
           EOF
-          fi
 
       - name: Run Unit Tests
         run: ./gradlew testDebugUnitTest --console=plain

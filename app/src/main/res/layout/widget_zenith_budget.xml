@@ -3,10 +3,11 @@
     android:id="@+id/widget_budget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_bg_dark"
+    android:background="@drawable/widget_bg_budget"
     android:orientation="vertical"
     android:padding="14dp">
 
+    <!-- Header -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -18,7 +19,7 @@
             android:layout_height="16dp"
             android:contentDescription="@string/app_name"
             android:src="@drawable/ic_stat_zenith"
-            android:tint="#34D399"
+            android:tint="#818CF8"
             tools:ignore="UseAppTint" />
 
         <TextView
@@ -29,27 +30,112 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="Budget Progress"
+            android:text="Total Budget"
             android:textColor="#F8FAFC"
             android:textSize="12.5sp"
             android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tv_wbg_status_pill"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/widget_pill_green"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="3dp"
+            android:text="On Track"
+            android:textColor="#34D399"
+            android:textSize="9.5sp"
+            android:textStyle="bold"
+            tools:ignore="SmallSp" />
     </LinearLayout>
 
+    <!-- Empty state -->
     <TextView
         android:id="@+id/tv_wbg_empty"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:text="No budgets configured. Tap to set spending limits."
+        android:layout_marginTop="14dp"
+        android:text="No budgets configured yet. Tap to set spending limits."
         android:textColor="#94A3B8"
         android:textSize="11.5sp"
         android:visibility="gone" />
 
+    <!-- Hero Total Budget Summary Row -->
+    <LinearLayout
+        android:id="@+id/layout_wbg_hero"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:id="@+id/iv_wbg_ring"
+            android:layout_width="68dp"
+            android:layout_height="68dp"
+            android:contentDescription="Total budget usage ring"
+            android:scaleType="fitCenter" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:letterSpacing="0.06"
+                android:text="SPENT OF TOTAL LIMIT"
+                android:textColor="#94A3B8"
+                android:textSize="9sp"
+                android:textStyle="bold"
+                tools:ignore="SmallSp" />
+
+            <TextView
+                android:id="@+id/tv_wbg_total_spent"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:ellipsize="end"
+                android:fontFeatureSettings="tnum"
+                android:maxLines="1"
+                android:text="₹0"
+                android:textColor="#F8FAFC"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_wbg_total_meta"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:fontFeatureSettings="tnum"
+                android:maxLines="1"
+                android:text="of ₹0 • ₹0 left"
+                android:textColor="#CBD5E1"
+                android:textSize="10.5sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Hairline Divider -->
+    <ImageView
+        android:id="@+id/div_wbg_hero"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="10dp"
+        android:layout_marginBottom="4dp"
+        android:background="#1FFFFFFF"
+        android:contentDescription="@null" />
+
+    <!-- Top category rows with crisp bitmap gradient bars -->
     <LinearLayout
         android:id="@+id/row_wbg_1"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="5dp"
         android:orientation="vertical">
 
         <LinearLayout
@@ -65,27 +151,26 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="#E2E8F0"
-                android:textSize="11sp"
+                android:textSize="10.5sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/tv_wbg_amt_1"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
                 android:textColor="#34D399"
-                android:textSize="11sp"
+                android:textSize="10.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <ProgressBar
-            android:id="@+id/pb_wbg_1"
-            style="?android:attr/progressBarStyleHorizontal"
+        <ImageView
+            android:id="@+id/iv_wbg_bar_1"
             android:layout_width="match_parent"
             android:layout_height="6dp"
             android:layout_marginTop="3dp"
-            android:max="100"
-            android:progress="0"
-            android:progressTint="#34D399" />
+            android:contentDescription="@null"
+            android:scaleType="fitXY" />
     </LinearLayout>
 
     <LinearLayout
@@ -108,27 +193,26 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="#E2E8F0"
-                android:textSize="11sp"
+                android:textSize="10.5sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/tv_wbg_amt_2"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
                 android:textColor="#818CF8"
-                android:textSize="11sp"
+                android:textSize="10.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <ProgressBar
-            android:id="@+id/pb_wbg_2"
-            style="?android:attr/progressBarStyleHorizontal"
+        <ImageView
+            android:id="@+id/iv_wbg_bar_2"
             android:layout_width="match_parent"
             android:layout_height="6dp"
             android:layout_marginTop="3dp"
-            android:max="100"
-            android:progress="0"
-            android:progressTint="#818CF8" />
+            android:contentDescription="@null"
+            android:scaleType="fitXY" />
     </LinearLayout>
 
     <LinearLayout
@@ -151,26 +235,25 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="#E2E8F0"
-                android:textSize="11sp"
+                android:textSize="10.5sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/tv_wbg_amt_3"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
                 android:textColor="#22D3EE"
-                android:textSize="11sp"
+                android:textSize="10.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <ProgressBar
-            android:id="@+id/pb_wbg_3"
-            style="?android:attr/progressBarStyleHorizontal"
+        <ImageView
+            android:id="@+id/iv_wbg_bar_3"
             android:layout_width="match_parent"
             android:layout_height="6dp"
             android:layout_marginTop="3dp"
-            android:max="100"
-            android:progress="0"
-            android:progressTint="#22D3EE" />
+            android:contentDescription="@null"
+            android:scaleType="fitXY" />
     </LinearLayout>
 </LinearLayout>

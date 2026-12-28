@@ -104,6 +104,7 @@ val LocalAccentPreset = compositionLocalOf { ZenithAccentPreset.INDIGO }
 val LocalMotionSpec = compositionLocalOf { ZenithMotionSpec.FLUID }
 val LocalCardDensity = compositionLocalOf { ZenithCardDensity.COMFORTABLE }
 val LocalNumberFormatStyle = compositionLocalOf { NumberFormatStyle.INTERNATIONAL }
+val LocalFontPreset = compositionLocalOf { ZenithFontPreset.ZENITH_SANS }
 
 private val LightColorScheme =
     lightColorScheme(
@@ -179,6 +180,10 @@ object ZenithTheme {
     val numberFormat: NumberFormatStyle
         @Composable
         get() = LocalNumberFormatStyle.current
+
+    val fontPreset: ZenithFontPreset
+        @Composable
+        get() = LocalFontPreset.current
 
     val isDark: Boolean
         @Composable
@@ -367,13 +372,13 @@ object ZenithTheme {
 }
 
 private val LightNavBarBrush = Brush.verticalGradient(
-    listOf(Color(0xF5FFFFFF), Color(0xDDF1F5F9), Color(0xEBFFFFFF))
+    listOf(Color(0xFAFFFFFF), Color(0xF0F1F5F9), Color(0xF8FFFFFF))
 )
 private val DarkNavBarBrush = Brush.verticalGradient(
-    listOf(Color(0xCC1E293B), Color(0xE00F172A), Color(0xEE0B1120))
+    listOf(Color(0xF0182235), Color(0xF50E1626), Color(0xFA0A101E))
 )
 private val OledNavBarBrush = Brush.verticalGradient(
-    listOf(Color(0xD81A1A26), Color(0xEC09090F))
+    listOf(Color(0xF412121B), Color(0xFA06060B))
 )
 private val LightNavBarBorderBrush = Brush.linearGradient(
     listOf(Color(0xFFFFFFFF), Color(0xFFCBD5E1), Color(0xFFFFFFFF))
@@ -422,6 +427,7 @@ fun CashFlowTheme(
     motionSpec: ZenithMotionSpec = ZenithMotionSpec.FLUID,
     cardDensity: ZenithCardDensity = ZenithCardDensity.COMFORTABLE,
     numberFormatStyle: NumberFormatStyle = NumberFormatStyle.INTERNATIONAL,
+    fontPreset: ZenithFontPreset = ZenithFontPreset.ZENITH_SANS,
     content: @Composable () -> Unit,
 ) {
     val themeMode = when {
@@ -437,17 +443,21 @@ fun CashFlowTheme(
     val colorScheme = baseScheme.copy(
         primary = if (themeMode == ZenithThemeMode.LIGHT) accentPreset.lightAccent else accentPreset.swatchColor
     )
+    val activeTypography = androidx.compose.runtime.remember(fontPreset) {
+        buildZenithTypography(fontPreset)
+    }
 
     CompositionLocalProvider(
         LocalThemeMode provides themeMode,
         LocalAccentPreset provides accentPreset,
         LocalMotionSpec provides motionSpec,
         LocalCardDensity provides cardDensity,
-        LocalNumberFormatStyle provides numberFormatStyle
+        LocalNumberFormatStyle provides numberFormatStyle,
+        LocalFontPreset provides fontPreset
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = Typography,
+            typography = activeTypography,
             content = content
         )
     }

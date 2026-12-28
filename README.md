@@ -13,7 +13,7 @@
 
 <p align="center">
   <a href="#features"><b>Features</b></a> ·
-  <a href="#whats-new-in-v260"><b>What's New</b></a> ·
+  <a href="#whats-new-in-v270"><b>What's New</b></a> ·
   <a href="#get-the-app"><b>Get the app</b></a> ·
   <a href="#setup"><b>Setup</b></a> ·
   <a href="#build-it-yourself"><b>Build</b></a> ·
@@ -68,6 +68,13 @@ Log an expense by typing, speaking, or scanning a receipt, pay through your UPI 
 <p align="center"><img src="docs/readme/use-cases.png" width="720" alt="Zenith use cases"></p>
 </details>
 
+## What's New in v2.7.0
+
+- **Real-Time Gemini Live Voice Assistant:** Full-duplex speech-to-speech conversations with expressive voices (`Zephyr`, `Kore`, `Puck`, `Aoede`, `Charon`), hardware echo cancellation, instant barge-in interruption, and word-by-word live captions
+- **Live Tool Calling:** Ask about balances, spending, budgets, goals, bills, or Family Vault breakdowns — and log entries, set budgets, add reminders, filter Activity, or navigate tabs directly by voice
+- **Bring-Your-Own-Key (BYOK) Security:** Public release builds ship with **no** bundled Gemini API key. Paste your own free Google AI Studio key in **Profile → Zenith Live Voice & AI** (encrypted locally with Android Keystore AES-256-GCM) to unlock Live Voice, OCR, UPI categorization, and AI Coach
+- **Flagship Liquid Glass UI Polish:** Organic dual-harmonic audio-reactive orb, tappable starter prompts, specular action cards with tabular numerals, haptics, and Quick Settings Tile (`Zenith Voice`)
+
 ## What's New in v2.6.0
 
 - **Google Sign-In:** One-tap Credential Manager sign-in with OAuth fallback and reliable session persistence
@@ -83,14 +90,15 @@ Download the latest signed APK from [GitHub Releases](https://github.com/roshzxn
 To verify the download against the attached checksum:
 
 ```bash
-sha256sum -c zenith-v2.6.0-release.apk.sha256
+sha256sum -c zenith-v2.7.0-release.apk.sha256
 ```
 
 ## Setup
 
 1. On the Get Started screen, tap **Continue with Offline Vault (Guest)** to start locally without an account (or **Open Offline Vault (Guest Mode)** from the Sign-In screen), or sign in with Email / Google to sync.
-2. To auto-detect UPI payments, open **Profile → Auto-Track UPI Payments** and grant Notification Access.
-3. To share expenses with family, open **Profile → Family Tracker → Enable Family**, create or join a family (or scan a QR), and share the **Invite QR**.
+2. To enable **Zenith Live Voice & AI**, open **Profile → Zenith Live Voice & AI → Add Key**, tap **Get a free key from Google AI Studio**, paste it, and tap **Test & Save Key**. (Your key stays encrypted on your phone and is never sent to Zenith servers.)
+3. To auto-detect UPI payments, open **Profile → Auto-Track UPI Payments** and grant Notification Access.
+4. To share expenses with family, open **Profile → Family Tracker → Enable Family**, create or join a family (or scan a QR), and share the **Invite QR**.
 
 ## Privacy and Payment Safety
 
@@ -105,7 +113,7 @@ Requirements: **JDK 21**, **Android SDK 36** (`minSdk 24`, `targetSdk 36`), **AG
 git clone https://github.com/roshzxn/zenith-app.git
 cd zenith-app
 cp .env.example .env
-./gradlew testDebugUnitTest   # 204 unit & Compose tests
+./gradlew testDebugUnitTest   # 220+ unit & Compose tests
 ./gradlew assembleDebug
 ```
 
@@ -115,7 +123,7 @@ For a release build, configure `KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_ALIAS`, a
 |---|---|
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY` | Accounts and cloud sync (run [`supabase/schema.sql`](supabase/schema.sql) for fresh projects, or apply [`supabase/migrations/`](supabase/migrations/) to upgrade) |
 | `GOOGLE_WEB_CLIENT_ID` | Google Sign-In |
-| `GEMINI_API_KEY` | Voice AI, receipt parsing, and AI Financial Coach |
+| `GEMINI_API_KEY` | Optional local debug builds only (public release APKs omit it; users enter their own key in-app) |
 
 > [!WARNING]
 > Keys in `.env` are compiled into the APK. Do not distribute a build that contains a private Gemini key. Zenith also runs cleanly in Offline Vault mode without cloud or AI keys.

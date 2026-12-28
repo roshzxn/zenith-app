@@ -136,11 +136,11 @@ fun SplashScreen(
             ),
             OnboardingSlide(
                 type = OnboardingSlideType.VOICE_MULTILINGUAL,
-                badge = "VOICE AI",
-                title = "Speak Tamil, Tanglish or English",
-                description = "Just say what you spent — Zenith converts speech into clean English entries automatically.",
-                accentDark = Color(0xFFFBBF24),
-                accentLight = Color(0xFFB45309)
+                badge = "GEMINI LIVE VOICE",
+                title = "Talk to Your Money Live",
+                description = "Real-time bidirectional voice with instant balance checks, smart budgets, and hands-free logging in English or Tanglish.",
+                accentDark = Color(0xFF22D3EE),
+                accentLight = Color(0xFF0284C7)
             ),
             OnboardingSlide(
                 type = OnboardingSlideType.FAMILY,
@@ -600,10 +600,10 @@ private fun OnboardingGetStartedStep(
                                 .background(ZenithCoral)
                         )
                         Text(
-                            text = "PRIVATE  •  AI-POWERED  •  OFFLINE-FIRST",
+                            text = "LIVE AI VOICE  •  BYOK ENCRYPTED  •  HOME WIDGET",
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.1.sp,
+                            letterSpacing = 0.9.sp,
                             color = ZenithTheme.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -926,13 +926,17 @@ private fun VoiceSlideVisual(accent: Color, isDark: Boolean) {
         ) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(52.dp)
                     .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.18f))
-                    .border(1.2.dp, accent.copy(alpha = 0.48f), CircleShape),
+                    .background(
+                        Brush.linearGradient(
+                            listOf(Color(0xFF22D3EE), Color(0xFF6366F1), Color(0xFFA855F7))
+                        )
+                    )
+                    .border(1.25.dp, Color.White.copy(alpha = 0.48f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.Mic, contentDescription = null, tint = accent, modifier = Modifier.size(24.dp))
+                Icon(Icons.Rounded.Mic, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
             }
             Canvas(modifier = Modifier.weight(1f).height(44.dp)) {
                 val count = barHeights.size
@@ -960,7 +964,7 @@ private fun VoiceSlideVisual(accent: Color, isDark: Boolean) {
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "\"Innaiku movie 250 Google Pay\"",
+                    text = "\"How much did I spend on food this week?\"",
                     fontSize = 12.sp,
                     color = ZenithTheme.textSecondary,
                     fontWeight = FontWeight.Medium
@@ -972,12 +976,12 @@ private fun VoiceSlideVisual(accent: Color, isDark: Boolean) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text("Movie", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.textPrimary)
-                        Text("Entertainment • UPI", fontSize = 11.sp, color = ZenithTheme.textMuted)
+                        Text("Food & Dining • Live", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.textPrimary)
+                        Text("Instant reply • Hands-free", fontSize = 11.sp, color = ZenithTheme.textMuted)
                     }
                     Surface(shape = CircleShape, color = accent.copy(alpha = 0.16f)) {
                         Text(
-                            text = "₹250.00",
+                            text = "₹1,420",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = accent,
