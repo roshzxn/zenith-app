@@ -1,166 +1,97 @@
-# Zenith v2.0 — Personal & Family Expense Tracker
+<p align="center">
+  <img src="docs/readme/banner.png" alt="Zenith: your money and your family's, clear at a glance" width="100%">
+</p>
 
-Zenith is a modern Android personal & shared-family finance application (`com.zenith.app`) built with **Kotlin**, **Jetpack Compose (Material 3)**, **Room**, **Supabase**, **CameraX + ML Kit**, **ZXing**, and **Gemini AI**. It combines an offline-first personal ledger and shared multi-member family workspace with direct UPI app redirection, on-device UPI payment auto-detection, QR invite joining, real-time family chat, receipt OCR, voice logging, budgets, savings goals, and multi-format reporting.
+<h3 align="center">An offline-first expense tracker for you and your family, built for UPI on Android.</h3>
 
-> **Latest Release:** [`Zenith v2.0`](https://github.com/roshzxn/zenith-app/releases/tag/v2.0) (`Zenith-v2.0.apk`)
+<p align="center">
+  <a href="https://github.com/roshzxn/zenith-app/releases/latest"><img src="https://img.shields.io/github/v/release/roshzxn/zenith-app?label=download%20APK&color=E5484D" alt="Download the latest APK"></a>
+  <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 7.0 or newer">
+  <img src="https://img.shields.io/badge/Kotlin-Jetpack_Compose-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin and Jetpack Compose">
+  <a href="https://github.com/roshzxn/zenith-app/stargazers"><img src="https://img.shields.io/github/stars/roshzxn/zenith-app?style=flat&color=E5484D" alt="Stars"></a>
+</p>
 
----
+<p align="center">
+  <a href="#get-the-app"><b>Get the app</b></a> ·
+  <a href="#setup"><b>Setup</b></a> ·
+  <a href="#build-it-yourself"><b>Build</b></a> ·
+  <a href="https://github.com/roshzxn/zenith-app/issues"><b>Issues</b></a>
+</p>
 
-## Screenshots
+<p align="center"><img src="docs/readme/home.png" width="16%" alt="Home dashboard"><img src="docs/readme/voice.png" width="16%" alt="Voice entry"><img src="docs/readme/add.png" width="16%" alt="Add a transaction"><img src="docs/readme/analytics.png" width="16%" alt="Analytics"><img src="docs/readme/budgets.png" width="16%" alt="Budgets and goals"><img src="docs/readme/family.png" width="16%" alt="Family vault"></p>
 
-### Personal Finance & Adaptive Themes
+## Track money the way you spend it
 
-<table>
-  <tr>
-    <td align="center"><b>Home Dashboard (Dark)</b></td>
-    <td align="center"><b>Crisp Light Theme</b></td>
-    <td align="center"><b>Transaction Breakdown</b></td>
-    <td align="center"><b>Budgets, Goals & Auto-Pay</b></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/home_personal_dark.png" width="210" alt="Personal Home Dashboard Dark" /></td>
-    <td><img src="docs/screenshots/home_light_theme.png" width="210" alt="Crisp Light Theme" /></td>
-    <td><img src="docs/screenshots/transaction_detail.png" width="210" alt="Transaction Detail Modal" /></td>
-    <td><img src="docs/screenshots/personal_budgets_goals.png" width="210" alt="Budgets Savings Goals and Auto-Pay" /></td>
-  </tr>
-</table>
-
-### Shared Family Mode & Collaboration (v2.0)
+Log an expense by typing or speaking, pay through your UPI app, and see what is left. Your ledger works offline as a guest, and an account adds cloud sync.
 
 <table>
-  <tr>
-    <td align="center"><b>Family Dashboard</b></td>
-    <td align="center"><b>Family Group Chat</b></td>
-    <td align="center"><b>Shared Family Budgets</b></td>
-    <td align="center"><b>Manage Family & Roles</b></td>
-  </tr>
-  <tr>
-    <td><img src="docs/screenshots/family_dashboard.png" width="210" alt="Shared Family Dashboard" /></td>
-    <td><img src="docs/screenshots/family_chat.png" width="210" alt="Family Group Chat" /></td>
-    <td><img src="docs/screenshots/family_budgets.png" width="210" alt="Shared Family Budgets Tab" /></td>
-    <td><img src="docs/screenshots/family_manage.png" width="210" alt="Manage Family Members and Roles" /></td>
-  </tr>
+<tr><th width="50%">Personal</th><th width="50%">Family</th></tr>
+<tr>
+<td valign="top">
+
+- **Quick entry:** manual, voice (English, Tanglish, Tamil) or receipt scan
+- **UPI:** scan and pay, plus optional on-device payment detection
+- **Planning:** category budgets, savings goals and bill reminders
+- **Insights:** cash flow, category and payment method breakdowns
+- **Privacy:** app lock, hidden balances and screenshot blocking
+
+</td>
+<td valign="top">
+
+- **Separate ledger:** switch between Personal and Family from Home
+- **Invites:** join with a QR code
+- **Roles:** owner, admin and member
+- **Shared budgets:** see spending per member
+- **Chat:** talk about expenses inside the app
+
+</td>
+</tr>
 </table>
 
----
+<details>
+<summary><b>See the use cases</b></summary>
+<br>
+<p align="center"><img src="docs/readme/use-cases.png" width="80%" alt="Zenith use cases"></p>
+</details>
 
-## Key Features
+## Get the app
 
-### Personal Ledger & Activity Explorer
-- **Home Dashboard**: Live net balance ticker with rolling digit odometer (`RollingCounterText`), income/spent cards, privacy balance masking, and quick entry shortcuts (`Scan & Pay`, `UPI Pay`, `Receipt`, `Voice Entry`), plus a Home Screen summary widget (`ZenithSummaryWidgetProvider`).
-- **Unified Activity Feed**: Single smooth-scrolling feed with instant keyword search, transaction type toggles, date-range filters (`All Time`, `Today`, `This Week`, `This Month`), category chips, daily grouped cards, detailed modal editor (`TransactionDetailModal`), and Undo delete support.
+Download the APK from [GitHub Releases](https://github.com/roshzxn/zenith-app/releases/latest). Your phone may ask you to allow installs from your browser.
 
-### Shared Family Expense Tracking (`v2.0`)
-- **Workspace Switcher & Strict Isolation**: Toggle seamlessly between `Personal` and `Family` ledgers right from Home (`FamilyRepository`, `FinancialContext`), keeping Personal Savings Goals and Auto-Pay isolated from shared family expenses.
-- **1-Tap Invite QR Codes, Gallery Scan & Role Controls**: Generate and cache shareable `zenith://join` QR invites (`FamilyQrComponents`), scan from live camera or gallery photos via ML Kit (`FamilyInviteQrScannerDialog`) to join with a 1-tap banner, assign `OWNER` / `ADMIN` / `MEMBER` permissions, and customize family labels, member tags, and avatars (`FamilyManagementModals`).
-- **Real-Time Family Chat (`FamilyChatSheet`)**: Edge-to-edge group chat with a floating frosted-glass capsule composer that tracks keyboard/navigation insets cleanly, transaction attachment picker, live message sync, and quick budget requests from the Budgets tab.
-- **Shared Family Budgets (`BudgetsAndGoalsScreen`)**: Role-gated shared spending limits with live monthly family spend tracking, per-member spend breakdown chips, and double-counting protection across `Overall` + category caps.
+## Setup
 
-### UPI Payments & On-Device Auto-Tracking
-- **Direct UPI App Redirect (`UpiQrScanModal`, `UPIPaySheet`)**: Tapping **Scan & Pay** immediately opens your saved default UPI app or Android's system `upi://pay` chooser (Google Pay, PhonePe, Paytm, BHIM, CRED, Amazon Pay, WhatsApp Pay, MobiKwik, Navi, Freecharge, super.money), copies recipient details when paying directly, and auto-prompts a confirmation/log sheet upon returning to Zenith (`ON_RESUME`).
-- **On-Device Notification Listener (`UpiNotificationListenerService`)**: Parses debit/credit alerts 100% on-device across major Indian UPI apps and banking apps to extract amount, payee name, VPA, and 12-digit UTR with 1-tap notification shade logging and automatic deduplication (`UpiPaymentBus`, `NotificationExpenseActionReceiver`).
-- **Strict State & Security Validation (`UpiService`)**: Separates `SUCCESSFUL`, `PENDING`, `FAILED` (including bank/PSP security declines), `CANCELLED`, and `INITIATED` outcomes so declined, failed, or cancelled attempts cannot be saved as settled expenses. Includes a [`UpiGatewayVerifier`](app/src/main/java/com/zenith/app/data/upi/UpiService.kt) contract so gateway orders require authenticated server-side / webhook verification before settlement.
+1. Choose **Continue with Offline Vault** to try it without an account, or sign in to sync.
+2. To detect UPI payments, open **Profile → Auto-Track UPI Payments** and grant notification access.
+3. To share expenses, enable **Family** in Profile and show the invite QR.
 
-### AI & Smart Automation
-- **Voice Expense Assistant (`VoiceAiModal`)**: Speak natural commands (e.g., *"Spent 250 on biryani via UPI"*) processed via speech recognition and `GeminiAiService`.
-- **Receipt Scanner (`ReceiptScanModal`)**: Capture or pick receipt images for on-device ML Kit OCR + itemized extraction (`ScannedItemEntity`) attached directly to transactions.
-- **Financial Coach (`AnalyticsScreen`)**: Period comparisons (`This Month`, `7 Days`, `30 Days`, `All Time`), Income vs. Expenses flow chart, category breakdown donut chart, payment method breakdown, and AI-powered or local data-driven insights.
+> [!NOTE]
+> Zenith never asks for your UPI PIN, OTP or banking password. Payment notifications are parsed on your device. Some UPI apps may decline payments started from third-party apps.
 
-### Planning, Security & Backups
-- **Budgets, Savings Goals & Auto-Pay (`BudgetsAndGoalsScreen`)**: Monthly/weekly/custom category limits, progress tracking, goal fund deposits, and recurring bill/subscription reminders (`AutoPayReminderDao`).
-- **Adaptive 3-Mode Theme**: **Crisp Light**, **Obsidian Navy Dark**, and **OLED Pure Black (`#000000`)** with accessible contrast tokens (`Color.kt`, `Theme.kt`).
-- **Cloud Sync & Offline Vault**: Full guest offline mode via Room (`v19`), plus Supabase Auth, Postgrest sync, and Realtime updates (`SyncEngine`, `supabase/schema.sql`).
-- **Data Export & Restore (`ExportImportService`)**: Export filtered reports to **PDF, Excel, CSV, or JSON**, import statements, and restore full JSON vault snapshots (`BackupRestoreModal`).
-- **Biometric / PIN App Lock**: Optional device authentication gate (`USE_BIOMETRIC`).
+## Build it yourself
 
----
-
-## Tech Stack
-
-| Layer | Technology |
-|---|---|
-| **Language & Build** | Kotlin `2.2.10`, Android Gradle Plugin `9.1.1`, KSP `2.3.5` |
-| **UI** | Jetpack Compose (`BOM 2024.09.00`), Material 3, Navigation Compose |
-| **Local Storage** | Room `2.7.0` (`CashFlowDatabase`), SharedPreferences |
-| **Cloud Backend** | Supabase (`postgrest-kt`, `auth-kt`, `realtime-kt` `3.0.1`), Ktor `3.0.0` |
-| **Camera & ML** | AndroidX CameraX `1.5.0`, ML Kit Barcode Scanning `17.3.0` & Text Recognition `16.0.1`, ZXing `3.5.3` |
-| **AI Integration** | Gemini API (`GeminiAiService`) |
-| **Testing** | JUnit 4, Robolectric `4.16.1`, Compose UI Test, Kotlinx Coroutines Test `1.10.2` (166 unit tests) |
-
-- **Android SDK**: `minSdk = 24`, `targetSdk = 36`, `compileSdk = 36`
-
----
-
-## Project Structure
-
-```text
-zenith-app/
-├── app/src/main/
-│   ├── AndroidManifest.xml                  # Permissions, deep links (zenith://join), UPI visibility, services & widget
-│   └── java/com/zenith/app/
-│       ├── MainActivity.kt                  # App shell, Crossfade + saved tab state, auth lock, modals
-│       ├── ZenithApplication.kt
-│       ├── data/
-│       │   ├── ai/GeminiAiService.kt        # Voice, OCR & financial coaching prompts
-│       │   ├── dao/                         # CashFlowDao, FamilyDao, AutoPayReminderDao, UserProfileDao
-│       │   ├── database/CashFlowDatabase.kt # Room schema, migrations & category seeding
-│       │   ├── export/ExportImportService.kt# PDF, Excel, CSV & JSON import/export engine
-│       │   ├── models/                      # TransactionEntity, Family*Entity, BudgetEntity, SavingsGoalEntity
-│       │   ├── network/                     # SupabaseAuthService, FamilySupabaseClient, Realtime, SyncEngine
-│       │   ├── repository/                  # CashFlowRepository, FamilyRepository, ScopedMappers
-│       │   ├── upi/                         # UpiService, UpiPaymentBus, NotificationListener & Parser
-│       │   └── util/                        # CategoryIconHelper, DateTimeUtils
-│       ├── domain/                          # FinancialContext, FamilyRole, workspace isolation models
-│       ├── ui/
-│       │   ├── components/                  # FamilyChatSheet, FamilyManagementModals, FamilyQrComponents, UPIPaySheet
-│       │   ├── screens/                     # Home, Transactions (Activity), Budgets, Analytics, Profile, Auth
-│       │   ├── theme/                       # Color tokens, 3-mode ZenithTheme, Typography
-│       │   └── viewmodel/CashFlowViewModel.kt
-│       └── widget/ZenithSummaryWidgetProvider.kt
-├── app/src/test/java/com/zenith/app/        # 166 unit & Robolectric Compose tests
-├── docs/screenshots/                        # Curated app screenshots for README showcase
-├── supabase/                                # schema.sql & migrations (002_family_mode, 003_delete_and_clear_fix)
-├── build.gradle.kts / settings.gradle.kts
-└── .env.example                             # Environment variables template
-```
-
----
-
-## Getting Started
-
-### 1. Prerequisites
-- Android Studio (supporting AGP `9.1.1` / Kotlin `2.2.10`) or CLI with **JDK 21** and **Android SDK 36**.
-
-### 2. Configure Environment Secrets
-Create a `.env` file in the project root from `.env.example` (never commit `.env`):
-
-```properties
-GEMINI_API_KEY=your_api_key_here
-SUPABASE_URL=https://your-project-id.supabase.co
-SUPABASE_ANON_KEY=your_supabase_anon_key_here
-```
-
-- Zenith also supports **Offline Vault Mode** without Supabase credentials, and falls back gracefully on-device if cloud or AI keys are absent.
-
-### 3. Configure Supabase Backend (Optional)
-To enable cloud sync across sessions:
-1. Create a Supabase project.
-2. Execute [`supabase/schema.sql`](supabase/schema.sql) in the Supabase SQL Editor to create tables, columns, triggers, strict owner-isolated RLS policies, and Realtime publications.
-
-### 4. Build & Run Tests
+You need JDK 21 and Android SDK 36.
 
 ```bash
-# Run all local JVM & Robolectric Compose unit tests
-./gradlew testDebugUnitTest
-
-# Build debug APK
+git clone https://github.com/roshzxn/zenith-app.git
+cd zenith-app
+cp .env.example .env
 ./gradlew assembleDebug
+./gradlew testDebugUnitTest
 ```
 
----
+| Key in `.env` | Used for |
+|---|---|
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY` | Accounts and sync (run `supabase/schema.sql` first) |
+| `GOOGLE_WEB_CLIENT_ID` | Google Sign-In |
+| `GEMINI_API_KEY` | AI features |
 
-## Payment Privacy & NPCI Compliance Notes
+> [!WARNING]
+> Keys in `.env` are compiled into the APK. Do not share a build that contains a private Gemini key.
 
-- Zenith **never requests, collects, or stores UPI PINs, OTPs, or banking passwords**.
-- All UPI notification parsing runs **100% on-device**; non-transactional notifications (OTPs, login alerts, promotional messages) are ignored immediately.
-- Under NPCI / PSP intent security policies in India, third-party unsigned P2P `upi://pay` intents can be declined by consumer UPI apps (such as Google Pay or PhonePe). Zenith prevents dead ends by offering a **1-tap direct UPI app redirect + clipboard payee copy** alongside Notification Access auto-tracking, while validating returned response codes before allowing any ledger entry.
+## Tech stack
+
+Kotlin · Jetpack Compose (Material 3) · Room · Supabase · CameraX · ML Kit · ZXing · Gemini
+
+## Feedback
+
+Found a bug or have an idea? [Open an issue](https://github.com/roshzxn/zenith-app/issues).
