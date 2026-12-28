@@ -2,47 +2,61 @@
   <img src="docs/readme/banner.png" alt="Zenith: your money and your family's, clear at a glance" width="100%">
 </p>
 
-<h3 align="center">An offline-first expense tracker for you and your family, built for UPI on Android.</h3>
+<h3 align="center">An offline-first personal & family expense tracker for Android, built for UPI.</h3>
 
 <p align="center">
   <a href="https://github.com/roshzxn/zenith-app/releases/latest"><img src="https://img.shields.io/github/v/release/roshzxn/zenith-app?label=download%20APK&color=E5484D" alt="Download the latest APK"></a>
-  <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 7.0 or newer">
+  <img src="https://img.shields.io/badge/Android-7.0%2B%20(minSdk%2024)-3DDC84?logo=android&logoColor=white" alt="Android 7.0 or newer">
   <img src="https://img.shields.io/badge/Kotlin-Jetpack_Compose-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin and Jetpack Compose">
   <a href="https://github.com/roshzxn/zenith-app/stargazers"><img src="https://img.shields.io/github/stars/roshzxn/zenith-app?style=flat&color=E5484D" alt="Stars"></a>
 </p>
 
 <p align="center">
+  <a href="#features"><b>Features</b></a> ·
+  <a href="#whats-new-in-v260"><b>What's New</b></a> ·
   <a href="#get-the-app"><b>Get the app</b></a> ·
   <a href="#setup"><b>Setup</b></a> ·
   <a href="#build-it-yourself"><b>Build</b></a> ·
+  <a href="#privacy-and-payment-safety"><b>Privacy</b></a> ·
   <a href="https://github.com/roshzxn/zenith-app/issues"><b>Issues</b></a>
 </p>
 
-<p align="center"><img src="docs/readme/home.png" width="16%" alt="Home dashboard"><img src="docs/readme/voice.png" width="16%" alt="Voice entry"><img src="docs/readme/add.png" width="16%" alt="Add a transaction"><img src="docs/readme/analytics.png" width="16%" alt="Analytics"><img src="docs/readme/budgets.png" width="16%" alt="Budgets and goals"><img src="docs/readme/family.png" width="16%" alt="Family vault"></p>
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="docs/readme/home.png" width="230" alt="Home dashboard"><br><sub><b>Home Dashboard</b></sub></td>
+    <td align="center" width="33%"><img src="docs/readme/voice.png" width="230" alt="Voice transaction entry"><br><sub><b>Voice AI Entry</b></sub></td>
+    <td align="center" width="33%"><img src="docs/readme/add.png" width="230" alt="Add a transaction"><br><sub><b>Quick Add Entry</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><img src="docs/readme/analytics.png" width="230" alt="Spending analytics"><br><sub><b>Analytics & Insights</b></sub></td>
+    <td align="center" width="33%"><img src="docs/readme/budgets.png" width="230" alt="Budgets and goals"><br><sub><b>Budgets & Goals</b></sub></td>
+    <td align="center" width="33%"><img src="docs/readme/family.png" width="230" alt="Family vault"><br><sub><b>Family Vault</b></sub></td>
+  </tr>
+</table>
 
-## Track money the way you spend it
+## Features
 
-Log an expense by typing or speaking, pay through your UPI app, and see what is left. Your ledger works offline as a guest, and an account adds cloud sync.
+Log an expense by typing, speaking, or scanning a receipt, pay through your UPI app, and see what is left. Your ledger works offline as a guest, and signing in adds cloud sync across devices.
 
 <table>
 <tr><th width="50%">Personal</th><th width="50%">Family</th></tr>
 <tr>
 <td valign="top">
 
-- **Quick entry:** manual, voice (English, Tanglish, Tamil) or receipt scan
-- **UPI:** scan and pay, plus optional on-device payment detection
-- **Planning:** category budgets, savings goals and bill reminders
-- **Insights:** cash flow, category and payment method breakdowns
-- **Privacy:** app lock, hidden balances and screenshot blocking
+- **Quick entry:** Manual add, Voice AI (speak English, Tanglish, or Tamil — saved in clean English), and Receipt OCR
+- **UPI & price tracking:** Scan & Pay, UPI Pay, optional on-device payment detection, and **Barcode & Price Tracker**
+- **Planning:** Category budgets, savings goals, Auto-Pay bill reminders, and Home Screen summary widget
+- **Insights & exports:** Cash flow, category and payment breakdowns, AI Financial Coach, and **PDF, Excel (`.xlsx`), CSV, and JSON** import/export
+- **Design & privacy:** Liquid Glass navigation, Dark / Light / OLED themes, Biometric / PIN App Lock, hidden balances, and screenshot blocking (`FLAG_SECURE`)
 
 </td>
 <td valign="top">
 
-- **Separate ledger:** switch between Personal and Family from Home
-- **Invites:** join with a QR code
-- **Roles:** owner, admin and member
-- **Shared budgets:** see spending per member
-- **Chat:** talk about expenses inside the app
+- **Separate ledger:** Switch cleanly between Personal and Family right from Home
+- **QR invites:** Create or join a family with a `zenith://join` QR code (camera or gallery scan)
+- **Role controls:** Manage `OWNER`, `ADMIN`, and `MEMBER` permissions, member tags, and avatars
+- **Shared budgets:** Track monthly family spending with per-member breakdowns
+- **Built-in chat:** Real-time family chat with attached transactions and quick budget requests
 
 </td>
 </tr>
@@ -51,42 +65,60 @@ Log an expense by typing or speaking, pay through your UPI app, and see what is 
 <details>
 <summary><b>See the use cases</b></summary>
 <br>
-<p align="center"><img src="docs/readme/use-cases.png" width="80%" alt="Zenith use cases"></p>
+<p align="center"><img src="docs/readme/use-cases.png" width="720" alt="Zenith use cases"></p>
 </details>
+
+## What's New in v2.6.0
+
+- **Google Sign-In:** One-tap Credential Manager sign-in with OAuth fallback and reliable session persistence
+- **Onboarding Tour:** New 4-slide introduction flow leading into a dedicated Get Started screen (Email, Google, Sign In, or Offline Vault)
+- **Improved Voice AI:** Upgraded Tamil and Tanglish recognition that parses numbers, categories, and titles into clean English entries via Gemini (`gemini-3.5-flash-lite`) with offline fallback
+- **Liquid Glass Performance:** Smoother frosted-glass floating navigation bar and faster R8-optimized release builds
+- **In-App Update Prompts:** Automatic signed update checks with a Home popup/banner (`Later` 24h snooze, per-version `Skip`) and Profile update badge
 
 ## Get the app
 
-Download the APK from [GitHub Releases](https://github.com/roshzxn/zenith-app/releases/latest). Your phone may ask you to allow installs from your browser.
+Download the latest signed APK from [GitHub Releases](https://github.com/roshzxn/zenith-app/releases/latest). Your phone may ask you to allow installs from your browser or file manager.
+
+To verify the download against the attached checksum:
+
+```bash
+sha256sum -c zenith-v2.6.0-release.apk.sha256
+```
 
 ## Setup
 
-1. Choose **Continue with Offline Vault** to try it without an account, or sign in to sync.
-2. To detect UPI payments, open **Profile → Auto-Track UPI Payments** and grant notification access.
-3. To share expenses, enable **Family** in Profile and show the invite QR.
+1. On the Get Started screen, tap **Continue with Offline Vault (Guest)** to start locally without an account (or **Open Offline Vault (Guest Mode)** from the Sign-In screen), or sign in with Email / Google to sync.
+2. To auto-detect UPI payments, open **Profile → Auto-Track UPI Payments** and grant Notification Access.
+3. To share expenses with family, open **Profile → Family Tracker → Enable Family**, create or join a family (or scan a QR), and share the **Invite QR**.
+
+## Privacy and Payment Safety
 
 > [!NOTE]
-> Zenith never asks for your UPI PIN, OTP or banking password. Payment notifications are parsed on your device. Some UPI apps may decline payments started from third-party apps.
+> Zenith never asks for your UPI PIN, OTP, or banking password. All UPI notification parsing runs 100% on your device, and non-transactional alerts (OTPs, logins, promos) are ignored. Some UPI apps may decline unsigned third-party `upi://pay` intents; Zenith handles this with direct UPI app redirection and clipboard payee copy.
 
 ## Build it yourself
 
-You need JDK 21 and Android SDK 36.
+Requirements: **JDK 21**, **Android SDK 36** (`minSdk 24`, `targetSdk 36`), **AGP 9.1.1**, and **Kotlin 2.2.10**.
 
 ```bash
 git clone https://github.com/roshzxn/zenith-app.git
 cd zenith-app
 cp .env.example .env
+./gradlew testDebugUnitTest   # 204 unit & Compose tests
 ./gradlew assembleDebug
-./gradlew testDebugUnitTest
 ```
+
+For a release build, configure `KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD` (or pass `-Pzenith.allowDebugReleaseSigning=true` for local verification only).
 
 | Key in `.env` | Used for |
 |---|---|
-| `SUPABASE_URL`, `SUPABASE_ANON_KEY` | Accounts and sync (run `supabase/schema.sql` first) |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY` | Accounts and cloud sync (run [`supabase/schema.sql`](supabase/schema.sql) for fresh projects, or apply [`supabase/migrations/`](supabase/migrations/) to upgrade) |
 | `GOOGLE_WEB_CLIENT_ID` | Google Sign-In |
-| `GEMINI_API_KEY` | AI features |
+| `GEMINI_API_KEY` | Voice AI, receipt parsing, and AI Financial Coach |
 
 > [!WARNING]
-> Keys in `.env` are compiled into the APK. Do not share a build that contains a private Gemini key.
+> Keys in `.env` are compiled into the APK. Do not distribute a build that contains a private Gemini key. Zenith also runs cleanly in Offline Vault mode without cloud or AI keys.
 
 ## Tech stack
 
