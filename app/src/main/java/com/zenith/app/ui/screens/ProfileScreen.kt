@@ -211,6 +211,27 @@ fun ProfileScreen(
     }
 
     val listState = rememberLazyListState()
+    val pendingProfileModal by viewModel.pendingProfileModal.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingProfileModal) {
+        when (pendingProfileModal) {
+            "widgets" -> showCustomizeWidgetsDialog = true
+            "export" -> showExportModal = true
+            "backup" -> showBackupModal = true
+            "close" -> {
+                showCustomizeWidgetsDialog = false
+                showExportModal = false
+                showBackupModal = false
+                showUpiSettingsDialog = false
+                showHelpDialog = false
+                showAboutDialog = false
+                showAuthDialog = false
+                showEditNameDialog = false
+            }
+        }
+        if (pendingProfileModal != null) {
+            viewModel.consumePendingProfileModal()
+        }
+    }
     LazyColumn(
         state = listState,
         modifier = Modifier

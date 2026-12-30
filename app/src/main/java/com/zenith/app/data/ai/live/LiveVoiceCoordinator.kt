@@ -4,7 +4,6 @@ import android.content.Context
 import android.media.AudioManager
 import android.media.ToneGenerator
 import androidx.compose.runtime.Immutable
-import com.zenith.app.data.ai.GeminiAiService
 import com.zenith.app.data.models.TransactionType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +28,7 @@ data class LiveVoiceUiState(
     val modelAudioLevel: Float = 0f,
     val isMicMuted: Boolean = false,
     val isMicSilenced: Boolean = false,
+    val detectedLanguage: LiveDetectedLanguage = LiveDetectedLanguage.AUTO,
     val liveUserCaption: String = "",
     val liveAssistantCaption: String = "",
     val transcriptHistory: List<LiveTranscriptEntry> = emptyList(),
@@ -39,17 +39,20 @@ data class LiveVoiceUiState(
 )
 
 /**
- * Orchestrates the real-time Gemini Live session with zero-latency instant connect:
- * - Starts AudioRecord immediately in parallel with WebSocket handshake using a 2.5s pre-roll PCM buffer.
- * - Flushes pre-roll frames and queued text/starter-chip prompts the moment SetupComplete arrives.
- * - Progressive connecting status + 8s timeout + mic-busy detection + subtle ready chime.
+ * Orchestrates the real-time Gemini Live session with:
+ * - Zero-latency 2.5s pre-roll PCM capture in parallel with handshake.
+ * - Whole-buffer Tamil -> Romanized Tanglish caption transliteration (zero Tamil script in UI).
+ * - Auto-detected language indicator (AUTO / EN / TAMIL).
+ * - Graceful 3-level exit (close modal, end voice after farewell, or exit full app).
+ * - Reversible 1-tap Undo for setting and transaction edits + confirmation-gated deletions.
  */
 class LiveVoiceCoordinator(
     private val context: Context,
     private val toolHost: ZenithLiveToolHost,
     private val categoriesProvider: () -> List<String>,
     private val userNameProvider: () -> String,
-    private val onFallbackToOffline: () -> Unit
+    private val onFallbackToOffline: () -> Unit,
+    private val onEndSessionRequested: (closeApp: Boolean) -> Unit = { _ -> }
 ) {
     private val client = GeminiLiveClient()
     private val audioEngine = LiveAudioEngine(context)
@@ -60,12 +63,14 @@ class LiveVoiceCoordinator(
     private var micForwardJob: Job? = null
     private var levelCollectorJob: Job? = null
     private var connectProgressJob: Job? = null
+    private var closingFallbackJob: Job? = null
 
     private val _uiState = MutableStateFlow(LiveVoiceUiState())
     val uiState: StateFlow<LiveVoiceUiState> = _uiState.asStateFlow()
 
-    private val userCaptionBuffer = StringBuilder()
-    private val assistantCaptionBuffer = StringBuilder()
+    // Raw streaming buffers transliterated as whole buffers to avoid split Tamil vowel signs
+    private val userRawCaptionBuffer = StringBuilder()
+    private val assistantRawCaptionBuffer = StringBuilder()
 
     // Bounded 2.5s pre-roll ring buffer (~64 frames x 40ms @ 16kHz PCM)
     private val preRollLock = Any()
@@ -74,10 +79,51 @@ class LiveVoiceCoordinator(
 
     @Volatile
     private var isSetupComplete: Boolean = false
+    @Volatile
+    private var pendingEndSession: Boolean = false
+    @Volatile
+    private var pendingCloseFullApp: Boolean = false
     private val pendingTextQueue = ArrayDeque<String>()
 
     fun prewarmNetwork() {
         client.prewarm()
+    }
+
+    fun requestGracefulExit(closeApp: Boolean, reason: String = "bye") {
+        if (pendingEndSession) return
+        pendingEndSession = true
+        pendingCloseFullApp = closeApp
+        val isTamil = _uiState.value.detectedLanguage == LiveDetectedLanguage.TAMIL
+        val farewell = when {
+            closeApp && isTamil -> "Zenith close panren, paarkalam!"
+            closeApp -> "Closing Zenith. See you soon!"
+            isTamil -> "Sari, paarkalam!"
+            else -> "Bye! See you soon."
+        }
+        _uiState.update {
+            it.copy(
+                sessionState = LiveSessionState.Closing(farewellText = farewell, closeApp = closeApp),
+                liveUserCaption = "",
+                liveAssistantCaption = ""
+            )
+        }
+        closingFallbackJob?.cancel()
+        closingFallbackJob = scope.launch {
+            delay(4_000L)
+            if (pendingEndSession) {
+                finalizeGracefulExit()
+            }
+        }
+    }
+
+    private fun finalizeGracefulExit() {
+        val shouldCloseApp = pendingCloseFullApp
+        pendingEndSession = false
+        pendingCloseFullApp = false
+        closingFallbackJob?.cancel()
+        closingFallbackJob = null
+        stopSession()
+        onEndSessionRequested(shouldCloseApp)
     }
 
     fun startSession(
@@ -86,11 +132,13 @@ class LiveVoiceCoordinator(
         initialContextPrompt: String? = null
     ) {
         stopSession()
-        userCaptionBuffer.clear()
-        assistantCaptionBuffer.clear()
+        userRawCaptionBuffer.clear()
+        assistantRawCaptionBuffer.clear()
         synchronized(preRollLock) { preRollBuffer.clear() }
         pendingTextQueue.clear()
         isSetupComplete = false
+        pendingEndSession = false
+        pendingCloseFullApp = false
 
         if (!initialContextPrompt.isNullOrBlank()) {
             pendingTextQueue.addLast(initialContextPrompt.trim())
@@ -104,7 +152,6 @@ class LiveVoiceCoordinator(
             authModeLabel = GeminiLiveTokenProvider.describeAuthMode(context, allowDevDirectKey)
         )
 
-        // Start mic capture immediately so first words are captured in the pre-roll buffer!
         observeAudioLevels()
         startMicCapture()
         startConnectProgressTimer()
@@ -153,21 +200,21 @@ class LiveVoiceCoordinator(
         if (!_uiState.value.isActive) return
         val ok = audioEngine.start()
         if (!ok) {
-            // Do not kill live session if mic is busy — user can still type seamlessly!
             _uiState.update { it.copy(isMicSilenced = true) }
             return
         }
         micForwardJob?.cancel()
         micForwardJob = scope.launch(Dispatchers.IO) {
-            audioEngine.micFrames.collect { frame ->
+            audioEngine.micFrames.collect { chunk ->
+                if (_uiState.value.isMicMuted || pendingEndSession) return@collect
                 if (isSetupComplete) {
-                    client.sendAudioChunk(frame)
+                    client.sendAudioChunk(chunk)
                 } else {
                     synchronized(preRollLock) {
                         if (preRollBuffer.size >= maxPreRollFrames) {
                             preRollBuffer.removeFirst()
                         }
-                        preRollBuffer.addLast(frame)
+                        preRollBuffer.addLast(chunk)
                     }
                 }
             }
@@ -176,7 +223,6 @@ class LiveVoiceCoordinator(
 
     fun toggleMute() {
         val next = !_uiState.value.isMicMuted
-        audioEngine.setMicMuted(next)
         _uiState.update {
             it.copy(
                 isMicMuted = next,
@@ -192,16 +238,38 @@ class LiveVoiceCoordinator(
     fun sendTextTurn(text: String) {
         val clean = text.trim()
         if (clean.isBlank()) return
+        val normalized = clean.lowercase().replace(Regex("[.!?]+$"), "").trim()
+
+        // Fast-path exact standalone farewells for instant, zero-lag closing
+        if (normalized in FULL_APP_EXIT_PHRASES) {
+            requestGracefulExit(closeApp = true, reason = "close_app")
+            scope.launch {
+                delay(650L)
+                if (pendingEndSession) finalizeGracefulExit()
+            }
+            return
+        }
+        if (normalized in VOICE_EXIT_PHRASES) {
+            requestGracefulExit(closeApp = false, reason = "bye")
+            scope.launch {
+                delay(650L)
+                if (pendingEndSession) finalizeGracefulExit()
+            }
+            return
+        }
+
+        val displayClean = TamilTransliterator.sanitizeCaptionForUi(clean).ifBlank { clean }
         audioEngine.flushPlayback()
         _uiState.update {
             it.copy(
                 sessionState = if (isSetupComplete) LiveSessionState.Thinking else it.sessionState,
-                liveUserCaption = clean,
+                liveUserCaption = displayClean,
                 liveAssistantCaption = "",
-                transcriptHistory = it.transcriptHistory + LiveTranscriptEntry(isUser = true, text = clean)
+                detectedLanguage = detectLanguageFromRaw(clean, it.detectedLanguage),
+                transcriptHistory = it.transcriptHistory + LiveTranscriptEntry(isUser = true, text = displayClean)
             )
         }
-        assistantCaptionBuffer.clear()
+        assistantRawCaptionBuffer.clear()
         if (!isSetupComplete) {
             pendingTextQueue.addLast(clean)
             return
@@ -231,11 +299,35 @@ class LiveVoiceCoordinator(
                     "Saved"
                 } else "Invalid amount"
             }
-            PendingConfirmKind.UNDO_TRANSACTION -> {
+            PendingConfirmKind.UNDO_TRANSACTION, PendingConfirmKind.DELETE_TRANSACTION -> {
                 val txId = payload.optLong("tx_id", -1L)
                 val tx = toolHost.allTransactions.firstOrNull { it.id == txId && !it.isDeleted }
                 if (tx != null) {
                     toolHost.deleteTransaction(tx)
+                    "Deleted"
+                } else "Already removed"
+            }
+            PendingConfirmKind.DELETE_BUDGET -> {
+                val budgetId = payload.optLong("budget_id", -1L)
+                val budget = toolHost.budgets.firstOrNull { it.id == budgetId && !it.isDeleted }
+                if (budget != null) {
+                    toolHost.deleteBudget(budget)
+                    "Deleted"
+                } else "Already removed"
+            }
+            PendingConfirmKind.DELETE_GOAL -> {
+                val goalId = payload.optLong("goal_id", -1L)
+                val goal = toolHost.savingsGoals.firstOrNull { it.id == goalId && !it.isDeleted }
+                if (goal != null) {
+                    toolHost.deleteSavingsGoal(goal)
+                    "Deleted"
+                } else "Already removed"
+            }
+            PendingConfirmKind.DELETE_BILL -> {
+                val remId = payload.optLong("reminder_id", -1L)
+                val rem = toolHost.autoPayReminders.firstOrNull { it.id == remId && !it.isDeleted }
+                if (rem != null) {
+                    toolHost.deleteBill(rem)
                     "Deleted"
                 } else "Already removed"
             }
@@ -256,6 +348,44 @@ class LiveVoiceCoordinator(
                     if (c is LiveActionCard.PendingConfirmation && c.cardId == cardId) {
                         c.copy(isResolved = true, resolutionLabel = resolutionLabel)
                     } else c
+                }
+            )
+        }
+    }
+
+    fun undoSettingCard(cardId: String) {
+        val card = _uiState.value.activeActionCards
+            .filterIsInstance<LiveActionCard.SettingChanged>()
+            .firstOrNull { it.cardId == cardId && !it.isUndone }
+            ?: return
+        val payload = runCatching { JSONObject(card.undoPayloadJson) }.getOrDefault(JSONObject())
+        if (card.settingKey.startsWith("tx_edit_")) {
+            val txId = payload.optLong("tx_id", -1L)
+            val existing = toolHost.allTransactions.firstOrNull { it.id == txId && !it.isDeleted }
+            if (existing != null) {
+                toolHost.updateTransaction(
+                    existing.copy(
+                        title = payload.optString("title", existing.title),
+                        amount = payload.optDouble("amount", existing.amount),
+                        category = payload.optString("category", existing.category),
+                        paymentMethod = payload.optString("payment_method", existing.paymentMethod),
+                        type = if (payload.optString("type") == "INCOME") TransactionType.INCOME else TransactionType.EXPENSE,
+                        note = payload.optString("note", existing.note),
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
+            }
+        } else {
+            val key = payload.optString("key", card.settingKey)
+            val rawOld = payload.optString("raw_old_value", "")
+            if (key.isNotBlank() && rawOld.isNotBlank()) {
+                toolHost.applySetting(key, rawOld)
+            }
+        }
+        _uiState.update { state ->
+            state.copy(
+                activeActionCards = state.activeActionCards.map { c ->
+                    if (c is LiveActionCard.SettingChanged && c.cardId == cardId) c.copy(isUndone = true) else c
                 }
             )
         }
@@ -290,22 +420,26 @@ class LiveVoiceCoordinator(
     }
 
     fun stopSession() {
+        closingFallbackJob?.cancel()
         connectProgressJob?.cancel()
         eventCollectorJob?.cancel()
         micForwardJob?.cancel()
         levelCollectorJob?.cancel()
+        closingFallbackJob = null
         connectProgressJob = null
         eventCollectorJob = null
         micForwardJob = null
         levelCollectorJob = null
         isSetupComplete = false
+        pendingEndSession = false
+        pendingCloseFullApp = false
         synchronized(preRollLock) { preRollBuffer.clear() }
         pendingTextQueue.clear()
 
         audioEngine.stop()
         client.disconnect()
-        userCaptionBuffer.clear()
-        assistantCaptionBuffer.clear()
+        userRawCaptionBuffer.clear()
+        assistantRawCaptionBuffer.clear()
 
         _uiState.update {
             it.copy(
@@ -409,7 +543,6 @@ class LiveVoiceCoordinator(
                         }
                         playSoftReadyChime()
 
-                        // Flush buffered pre-roll speech frames so first words are never dropped!
                         val framesToFlush = synchronized(preRollLock) {
                             val list = preRollBuffer.toList()
                             preRollBuffer.clear()
@@ -429,27 +562,43 @@ class LiveVoiceCoordinator(
                     }
                     is LiveServerEvent.AudioChunk -> {
                         audioEngine.enqueuePlayback(event.pcm24kHz)
-                        _uiState.update { it.copy(sessionState = LiveSessionState.Speaking) }
+                        if (!pendingEndSession) {
+                            _uiState.update { it.copy(sessionState = LiveSessionState.Speaking) }
+                        }
                     }
                     is LiveServerEvent.InputTranscript -> {
-                        val clean = GeminiAiService.sanitizeToEnglishText(event.text, "")
-                        if (clean.isNotBlank()) {
-                            userCaptionBuffer.append(if (userCaptionBuffer.isNotEmpty()) " " else "").append(clean)
-                            _uiState.update { it.copy(liveUserCaption = userCaptionBuffer.toString()) }
+                        TamilTransliterator.appendChunk(userRawCaptionBuffer, event.text)
+                        val rawFull = userRawCaptionBuffer.toString()
+                        val display = TamilTransliterator.sanitizeCaptionForUi(rawFull)
+                        if (display.isNotBlank()) {
+                            _uiState.update {
+                                it.copy(
+                                    liveUserCaption = display,
+                                    detectedLanguage = detectLanguageFromRaw(rawFull, it.detectedLanguage)
+                                )
+                            }
                         }
                     }
                     is LiveServerEvent.OutputTranscript -> {
                         commitUserCaptionIfPending()
-                        val clean = GeminiAiService.sanitizeToEnglishText(event.text, "")
-                        if (clean.isNotBlank()) {
-                            assistantCaptionBuffer.append(if (assistantCaptionBuffer.isNotEmpty()) " " else "").append(clean)
-                            _uiState.update { it.copy(liveAssistantCaption = assistantCaptionBuffer.toString()) }
+                        TamilTransliterator.appendChunk(assistantRawCaptionBuffer, event.text)
+                        val rawFull = assistantRawCaptionBuffer.toString()
+                        val display = TamilTransliterator.sanitizeCaptionForUi(rawFull)
+                        if (display.isNotBlank()) {
+                            _uiState.update {
+                                it.copy(
+                                    liveAssistantCaption = display,
+                                    detectedLanguage = detectLanguageFromRaw(rawFull, it.detectedLanguage)
+                                )
+                            }
                         }
                     }
                     is LiveServerEvent.ToolCalls -> {
                         commitUserCaptionIfPending()
                         val label = ZenithLiveToolRegistry.humanLabelForTool(event.calls.first().name)
-                        _uiState.update { it.copy(sessionState = LiveSessionState.ToolCalling(label)) }
+                        if (!pendingEndSession) {
+                            _uiState.update { it.copy(sessionState = LiveSessionState.ToolCalling(label)) }
+                        }
 
                         val responses = mutableListOf<LiveToolResponse>()
                         val newCards = mutableListOf<LiveActionCard>()
@@ -460,7 +609,7 @@ class LiveVoiceCoordinator(
                         }
                         if (newCards.isNotEmpty()) {
                             _uiState.update { state ->
-                                state.copy(activeActionCards = (newCards + state.activeActionCards).take(3))
+                                state.copy(activeActionCards = (newCards + state.activeActionCards).take(4))
                             }
                         }
                         scope.launch(Dispatchers.IO) {
@@ -470,23 +619,34 @@ class LiveVoiceCoordinator(
                     is LiveServerEvent.Interrupted -> {
                         audioEngine.flushPlayback()
                         commitAssistantCaptionIfPending()
-                        _uiState.update {
-                            it.copy(
-                                sessionState = if (it.isMicMuted) LiveSessionState.Muted else LiveSessionState.Listening
-                            )
+                        if (!pendingEndSession) {
+                            _uiState.update {
+                                it.copy(
+                                    sessionState = if (it.isMicMuted) LiveSessionState.Muted else LiveSessionState.Listening
+                                )
+                            }
                         }
                     }
                     is LiveServerEvent.TurnComplete -> {
                         commitUserCaptionIfPending()
                         commitAssistantCaptionIfPending()
-                        _uiState.update {
-                            it.copy(
-                                sessionState = if (it.isMicMuted) LiveSessionState.Muted else LiveSessionState.Listening
-                            )
+                        if (pendingEndSession) {
+                            scope.launch {
+                                delay(450L)
+                                if (pendingEndSession) finalizeGracefulExit()
+                            }
+                        } else {
+                            _uiState.update {
+                                it.copy(
+                                    sessionState = if (it.isMicMuted) LiveSessionState.Muted else LiveSessionState.Listening
+                                )
+                            }
                         }
                     }
                     is LiveServerEvent.GoAway -> {
-                        _uiState.update { it.copy(sessionState = LiveSessionState.Reconnecting) }
+                        if (!pendingEndSession) {
+                            _uiState.update { it.copy(sessionState = LiveSessionState.Reconnecting) }
+                        }
                     }
                     is LiveServerEvent.SessionResumptionUpdate -> Unit
                     is LiveServerEvent.Error -> {
@@ -504,23 +664,46 @@ class LiveVoiceCoordinator(
         }
     }
 
+    private fun detectLanguageFromRaw(raw: String, current: LiveDetectedLanguage): LiveDetectedLanguage {
+        if (TamilTransliterator.containsTamilScript(raw)) return LiveDetectedLanguage.TAMIL
+        val asciiLetters = raw.count { it in 'a'..'z' || it in 'A'..'Z' }
+        return if (asciiLetters >= 4) LiveDetectedLanguage.ENGLISH else current
+    }
+
     private fun commitUserCaptionIfPending() {
-        val text = userCaptionBuffer.toString().trim()
-        if (text.isNotBlank()) {
-            userCaptionBuffer.clear()
-            _uiState.update {
-                it.copy(transcriptHistory = it.transcriptHistory + LiveTranscriptEntry(isUser = true, text = text))
+        val raw = userRawCaptionBuffer.toString().trim()
+        if (raw.isNotBlank()) {
+            userRawCaptionBuffer.clear()
+            val latin = TamilTransliterator.sanitizeCaptionForUi(raw)
+            if (latin.isNotBlank()) {
+                _uiState.update {
+                    it.copy(transcriptHistory = it.transcriptHistory + LiveTranscriptEntry(isUser = true, text = latin))
+                }
             }
         }
     }
 
     private fun commitAssistantCaptionIfPending() {
-        val text = assistantCaptionBuffer.toString().trim()
-        if (text.isNotBlank()) {
-            assistantCaptionBuffer.clear()
-            _uiState.update {
-                it.copy(transcriptHistory = it.transcriptHistory + LiveTranscriptEntry(isUser = false, text = text))
+        val raw = assistantRawCaptionBuffer.toString().trim()
+        if (raw.isNotBlank()) {
+            assistantRawCaptionBuffer.clear()
+            val latin = TamilTransliterator.sanitizeCaptionForUi(raw)
+            if (latin.isNotBlank()) {
+                _uiState.update {
+                    it.copy(transcriptHistory = it.transcriptHistory + LiveTranscriptEntry(isUser = false, text = latin))
+                }
             }
         }
+    }
+
+    companion object {
+        private val VOICE_EXIT_PHRASES = setOf(
+            "bye", "goodbye", "good bye", "see you", "exit", "close",
+            "close voice", "stop", "stop listening", "poitu varen", "mudichikalam"
+        )
+        private val FULL_APP_EXIT_PHRASES = setOf(
+            "close app", "close the app", "exit app", "exit zenith",
+            "close zenith", "app close pannu", "quit app"
+        )
     }
 }

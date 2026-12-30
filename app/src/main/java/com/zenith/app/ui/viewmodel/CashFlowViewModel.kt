@@ -165,6 +165,12 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
     private val _voiceDialogShowing = MutableStateFlow(false)
     private val _isLiveVoiceModeShowing = MutableStateFlow(false)
     val isLiveVoiceModeShowing: StateFlow<Boolean> = _isLiveVoiceModeShowing.asStateFlow()
+    private val _isLiveVoiceMinimized = MutableStateFlow(false)
+    val isLiveVoiceMinimized: StateFlow<Boolean> = _isLiveVoiceMinimized.asStateFlow()
+    private val _pendingProfileModal = MutableStateFlow<String?>(null)
+    val pendingProfileModal: StateFlow<String?> = _pendingProfileModal.asStateFlow()
+    private val _exitAppEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val exitAppEvents: SharedFlow<Unit> = _exitAppEvents.asSharedFlow()
     private val _liveVoiceName = MutableStateFlow(
         LiveVoiceOption.fromName(prefs.getString("live_voice_name", LiveVoiceOption.ZEPHYR.name))
     )
@@ -2851,14 +2857,384 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
         }
 
         override fun switchMode(mode: FinancialMode): Boolean = selectFinancialMode(mode)
+
+        override fun updateTransaction(updated: TransactionEntity) {
+            this@CashFlowViewModel.updateTransaction(updated)
+        }
+
+        override fun deleteBudget(budget: BudgetEntity) {
+            this@CashFlowViewModel.deleteBudget(budget)
+        }
+
+        override fun updateSavingsGoalTarget(goal: SavingsGoalEntity, newTarget: Double) {
+            this@CashFlowViewModel.saveSavingsGoalEntity(
+                goal.copy(
+                    targetAmount = newTarget,
+                    updatedAt = System.currentTimeMillis(),
+                    syncStatus = if (goal.serverId != null) "PENDING_UPDATE" else "PENDING_CREATE"
+                )
+            )
+        }
+
+        override fun deleteSavingsGoal(goal: SavingsGoalEntity) {
+            this@CashFlowViewModel.deleteSavingsGoal(goal)
+        }
+
+        override fun togglePauseBill(reminder: AutoPayReminderEntity, paused: Boolean) {
+            if (reminder.isPaused != paused) {
+                this@CashFlowViewModel.togglePauseAutoPayReminder(reminder)
+            }
+        }
+
+        override fun deleteBill(reminder: AutoPayReminderEntity) {
+            this@CashFlowViewModel.deleteAutoPayReminder(reminder)
+        }
+
+        override fun createCategory(name: String, colorHex: String) {
+            this@CashFlowViewModel.addCategory(name, colorHex)
+        }
+
+        override fun getSettingsSnapshot(): Map<String, String> = mapOf(
+            "theme_mode" to when {
+                !_isDarkMode.value -> "LIGHT"
+                _isOledBlack.value -> "OLED_BLACK"
+                else -> "OBSIDIAN_NAVY"
+            },
+            "accent_color" to _accentPreset.value.name,
+            "font_preset" to _fontPreset.value.name,
+            "motion_speed" to _motionSpec.value.name,
+            "card_density" to _cardDensity.value.name,
+            "currency" to _currencySymbol.value,
+            "number_format" to _numberFormatStyle.value.name,
+            "default_start_tab" to _defaultStartTab.value.toString(),
+            "default_payment_method" to _defaultPaymentMethod.value,
+            "budget_alert_threshold_pct" to _budgetAlertThresholdPct.value.toString(),
+            "haptics_enabled" to _isHapticsEnabled.value.toString(),
+            "notifications_enabled" to _isNotificationsEnabled.value.toString(),
+            "mask_balances_on_launch" to _maskBalancesOnLaunch.value.toString(),
+            "recents_privacy_enabled" to _recentsPrivacyEnabled.value.toString(),
+            "upi_auto_detection_enabled" to _isUpiAutoDetectionEnabled.value.toString(),
+            "upi_instant_auto_save_enabled" to _isUpiInstantAutoSaveEnabled.value.toString(),
+            "family_feature_enabled" to _financialContext.value.isFamilyEnabled.toString(),
+            "live_voice_persona" to _liveVoiceName.value.name,
+            "live_captions_enabled" to _liveShowCaptions.value.toString(),
+            "live_confirm_threshold" to _liveConfirmThreshold.value.toLong().toString(),
+            "balance_hidden" to _isBalanceHidden.value.toString(),
+            "display_name" to currentUserName
+        )
+
+        override fun applySetting(key: String, rawValue: String): com.zenith.app.data.ai.live.SettingChangeOutcome? {
+            val clean = rawValue.trim()
+            val asBool = when (clean.lowercase()) {
+                "true", "on", "yes", "enable", "enabled", "1" -> true
+                "false", "off", "no", "disable", "disabled", "0" -> false
+                else -> null
+            }
+            return when (key.lowercase()) {
+                "theme_mode" -> {
+                    val oldRaw = when {
+                        !_isDarkMode.value -> "LIGHT"
+                        _isOledBlack.value -> "OLED_BLACK"
+                        else -> "OBSIDIAN_NAVY"
+                    }
+                    val target = when (clean.uppercase()) {
+                        "LIGHT", "DAY", "WHITE" -> "LIGHT"
+                        "OLED", "OLED_BLACK", "BLACK", "PURE_BLACK" -> "OLED_BLACK"
+                        "DARK", "OBSIDIAN", "OBSIDIAN_NAVY", "NAVY" -> "OBSIDIAN_NAVY"
+                        else -> return null
+                    }
+                    when (target) {
+                        "LIGHT" -> setDarkMode(false)
+                        "OLED_BLACK" -> { setDarkMode(true); setOledBlack(true) }
+                        else -> { setDarkMode(true); setOledBlack(false) }
+                    }
+                    com.zenith.app.data.ai.live.SettingChangeOutcome("Theme", oldRaw, target, oldRaw)
+                }
+                "accent_color" -> {
+                    val old = _accentPreset.value
+                    val next = com.zenith.app.ui.theme.ZenithAccentPreset.entries.firstOrNull {
+                        it.name.equals(clean, true) || it.displayName.equals(clean, true)
+                    } ?: return null
+                    setAccentPreset(next)
+                    com.zenith.app.data.ai.live.SettingChangeOutcome("Accent Color", old.displayName, next.displayName, old.name)
+                }
+                "font_preset" -> {
+                    val old = _fontPreset.value
+                    val next = ZenithFontPreset.entries.firstOrNull {
+                        it.name.equals(clean, true) || it.label.equals(clean, true)
+                    } ?: when (clean.lowercase()) {
+                        "inter", "sans" -> ZenithFontPreset.ZENITH_SANS
+                        "mono", "monospace", "code" -> ZenithFontPreset.TECHNICAL
+                        "serif", "classic" -> ZenithFontPreset.EDITORIAL
+                        else -> return null
+                    }
+                    setFontPreset(next)
+                    com.zenith.app.data.ai.live.SettingChangeOutcome("App Font", old.label, next.label, old.name)
+                }
+                "motion_speed" -> {
+                    val old = _motionSpec.value
+                    val next = ZenithMotionSpec.entries.firstOrNull {
+                        it.name.equals(clean, true) || it.label.equals(clean, true)
+                    } ?: return null
+                    setMotionSpec(next)
+                    com.zenith.app.data.ai.live.SettingChangeOutcome("Motion", old.label, next.label, old.name)
+                }
+                "card_density" -> {
+                    val old = _cardDensity.value
+                    val next = ZenithCardDensity.entries.firstOrNull {
+                        it.name.equals(clean, true) || it.label.equals(clean, true)
+                    } ?: return null
+                    setCardDensity(next)
+                    com.zenith.app.data.ai.live.SettingChangeOutcome("Card Density", old.label, next.label, old.name)
+                }
+                "currency" -> {
+                    val old = _currencySymbol.value
+                    val next = when (clean.uppercase()) {
+                        "INR", "RUPEE", "RUPEES", "₹" -> "₹"
+                        "USD", "DOLLAR", "DOLLARS", "$" -> "$"
+                        "EUR", "EURO", "EUROS", "€" -> "€"
+                        "GBP", "POUND", "POUNDS", "£" -> "£"
+                        "JPY", "YEN", "¥" -> "¥"
+                        else -> return null
+                    }
+                    setCurrency(next)
+                    com.zenith.app.data.ai.live.SettingChangeOutcome("Currency", old, next, old)
+                }
+                "number_format" -> {
+                    val old = _numberFormatStyle.value
+                    val next = when (clean.uppercase()) {
+                        "INDIAN", "LAKHS", "CRORES", "IN" -> NumberFormatStyle.INDIAN
+                        "INTERNATIONAL", "GLOBAL", "US", "STANDARD" -> NumberFormatStyle.INTERNATIONAL
+                        else -> return null
+                    }
+                    setNumberFormatStyle(next)
+                    com.zenith.app.data.ai.live.SettingChangeOutcome("Number Format", old.name, next.name, old.name)
+                }
+                "default_start_tab" -> {
+                    val names = listOf("Home", "Activity", "Budgets", "Analytics")
+                    val oldIdx = _defaultStartTab.value.coerceIn(0, 3)
+                    val nextIdx = when (clean.lowercase()) {
+                        "0", "home" -> 0
+                        "1", "activity", "transactions" -> 1
+                        "2", "budgets", "goals" -> 2
+                        "3", "analytics", "insights" -> 3
+                        else -> return null
+                    }
+                    setDefaultStartTab(nextIdx)
+                    com.zenith.app.data.ai.live.SettingChangeOutcome("Start Tab", names[oldIdx], names[nextIdx], oldIdx.toString())
+                }
+                "default_payment_method" -> {
+                    val old = _defaultPaymentMethod.value
+                    val next = when (clean.lowercase()) {
+                        "upi", "gpay", "phonepe", "paytm" -> "UPI"
+                        "cash" -> "Cash"
+                        "credit card", "credit" -> "Credit Card"
+                        "debit card", "debit" -> "Debit Card"
+                        "bank transfer", "bank" -> "Bank Transfer"
+                        else -> clean
+                    }
+                    setDefaultPaymentMethod(next)
+                    com.zenith.app.data.ai.live.SettingChangeOutcome("Payment Method", old, next, old)
+                }
+                "budget_alert_threshold_pct" -> {
+                    val old = _budgetAlertThresholdPct.value
+                    val next = clean.removeSuffix("%").toIntOrNull()?.coerceIn(50, 100) ?: return null
+                    setBudgetAlertThresholdPct(next)
+                    com.zenith.app.data.ai.live.SettingChangeOutcome("Alert Threshold", "$old%", "$next%", old.toString())
+                }
+                "haptics_enabled" -> {
+                    val v = asBool ?: return null
+                    val old = _isHapticsEnabled.value
+                    setHapticsEnabled(v)
+                    com.zenith.app.data.ai.live.SettingChangeOutcome("Haptics", if (old) "On" else "Off", if (v) "On" else "Off", old.toString())
+                }
+                "notifications_enabled" -> {
+                    val v = asBool ?: return null
+                    val old = _isNotificationsEnabled.value
+                    setNotificationsEnabled(v)
+                    com.zenith.app.data.ai.live.SettingChangeOutcome("Notifications", if (old) "On" else "Off", if (v) "On" else "Off", old.toString())
+                }
+                "mask_balances_on_launch" -> {
+                    val v = asBool ?: return null
+                    val old = _maskBalancesOnLaunch.value
+                    setMaskBalancesOnLaunch(v)
+                    com.zenith.app.data.ai.live.SettingChangeOutcome("Mask on Launch", if (old) "On" else "Off", if (v) "On" else "Off", old.toString())
+                }
+                "recents_privacy_enabled" -> {
+                    val v = asBool ?: return null
+                    val old = _recentsPrivacyEnabled.value
+                    setRecentsPrivacyEnabled(v)
+                    com.zenith.app.data.ai.live.SettingChangeOutcome("Recents Blur", if (old) "On" else "Off", if (v) "On" else "Off", old.toString())
+                }
+                "upi_auto_detection_enabled" -> {
+                    val v = asBool ?: return null
+                    val old = _isUpiAutoDetectionEnabled.value
+                    setUpiAutoDetectionEnabled(v)
+                    com.zenith.app.data.ai.live.SettingChangeOutcome("UPI Detection", if (old) "On" else "Off", if (v) "On" else "Off", old.toString())
+                }
+                "upi_instant_auto_save_enabled" -> {
+                    val v = asBool ?: return null
+                    val old = _isUpiInstantAutoSaveEnabled.value
+                    setUpiInstantAutoSaveEnabled(v)
+                    com.zenith.app.data.ai.live.SettingChangeOutcome("UPI Auto-Save", if (old) "On" else "Off", if (v) "On" else "Off", old.toString())
+                }
+                "family_feature_enabled" -> {
+                    val v = asBool ?: return null
+                    val old = _financialContext.value.isFamilyEnabled
+                    setFamilyFeatureEnabled(v)
+                    com.zenith.app.data.ai.live.SettingChangeOutcome("Family Feature", if (old) "On" else "Off", if (v) "On" else "Off", old.toString())
+                }
+                "live_voice_persona" -> {
+                    val old = _liveVoiceName.value
+                    val next = LiveVoiceOption.fromName(clean)
+                    _liveVoiceName.value = next
+                    prefs.edit().putString("live_voice_name", next.name).apply()
+                    com.zenith.app.data.ai.live.SettingChangeOutcome("Voice Persona", old.displayLabel, next.displayLabel, old.name)
+                }
+                "live_captions_enabled" -> {
+                    val v = asBool ?: return null
+                    val old = _liveShowCaptions.value
+                    if (old != v) toggleLiveCaptions()
+                    com.zenith.app.data.ai.live.SettingChangeOutcome("Live Captions", if (old) "On" else "Off", if (v) "On" else "Off", old.toString())
+                }
+                "live_confirm_threshold" -> {
+                    val old = _liveConfirmThreshold.value
+                    val next = clean.toDoubleOrNull()?.coerceAtLeast(0.0) ?: return null
+                    setLiveConfirmThreshold(next)
+                    com.zenith.app.data.ai.live.SettingChangeOutcome("Confirm Above", "${_currencySymbol.value}${old.toLong()}", "${_currencySymbol.value}${next.toLong()}", old.toString())
+                }
+                "balance_hidden" -> {
+                    val v = asBool ?: return null
+                    val old = _isBalanceHidden.value
+                    if (old != v) toggleBalanceHidden()
+                    com.zenith.app.data.ai.live.SettingChangeOutcome("Balance Privacy", if (old) "Hidden" else "Visible", if (v) "Hidden" else "Visible", old.toString())
+                }
+                "display_name" -> {
+                    if (clean.isBlank()) return null
+                    val old = currentUserName
+                    updateUserDisplayName(clean)
+                    com.zenith.app.data.ai.live.SettingChangeOutcome("Display Name", old, clean, old)
+                }
+                else -> null
+            }
+        }
+
+        override fun manageHomeWidget(action: String, widgetName: String?): String? {
+            return when (action.uppercase()) {
+                "RESET" -> {
+                    resetHomeWidgetLayout()
+                    "Reset all Home widgets to default"
+                }
+                "SHOW", "HIDE", "MOVE_UP", "MOVE_DOWN" -> {
+                    val type = HomeWidgetType.entries.firstOrNull {
+                        it.name.equals(widgetName, true) || it.title.equals(widgetName, true)
+                    } ?: return null
+                    when (action.uppercase()) {
+                        "SHOW" -> { setHomeWidgetVisibility(type, true); "Shown ${type.title}" }
+                        "HIDE" -> { setHomeWidgetVisibility(type, false); "Hidden ${type.title}" }
+                        "MOVE_UP" -> { moveHomeWidget(type, -1); "Moved ${type.title} up" }
+                        else -> { moveHomeWidget(type, 1); "Moved ${type.title} down" }
+                    }
+                }
+                else -> null
+            }
+        }
+
+        override fun runAppAction(action: String): String? {
+            return when (action.lowercase()) {
+                "sync_now" -> {
+                    syncNow()
+                    "Cloud sync started"
+                }
+                "clear_filters" -> {
+                    setSearchQuery("")
+                    setFilterCategory(null)
+                    setFilterType(null)
+                    setFilterLabel(null)
+                    setFilterMemberId(null)
+                    "Cleared all filters"
+                }
+                "generate_ai_advice" -> {
+                    val txs = uiState.value.allTransactions.filter { !it.isDeleted }
+                    val inc = txs.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
+                    val exp = txs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+                    val topCat = txs.filter { it.type == TransactionType.EXPENSE }
+                        .groupBy { it.category }
+                        .maxByOrNull { it.value.sumOf { t -> t.amount } }?.key ?: "Other"
+                    generateAiCoachAdvice(inc, exp, topCat)
+                    setTab(3)
+                    "Generating AI Coach advice"
+                }
+                "check_updates" -> {
+                    openUpdateModal()
+                    "Checking for updates"
+                }
+                "open_widget_customizer" -> {
+                    _pendingProfileModal.value = "widgets"
+                    setTab(4)
+                    "Opened widget customizer"
+                }
+                "open_export" -> {
+                    _pendingProfileModal.value = "export"
+                    setTab(4)
+                    "Opened Export Data"
+                }
+                "open_backup" -> {
+                    _pendingProfileModal.value = "backup"
+                    setTab(4)
+                    "Opened Backup & Restore"
+                }
+                "open_family_manage" -> {
+                    _liveToolNavigationEvents.tryEmit("family_manage")
+                    "Opened Family Manage"
+                }
+                "open_family_chat" -> {
+                    _liveToolNavigationEvents.tryEmit("family_chat")
+                    "Opened Family Chat"
+                }
+                "open_api_key_settings" -> {
+                    openApiKeyDialog(fromVoiceButton = false)
+                    "Opened API Key settings"
+                }
+                "pin_voice_widget" -> {
+                    com.zenith.app.ui.components.requestPinVoiceLauncherWidget(getApplication())
+                    "Opened widget pin prompt"
+                }
+                "minimize_voice" -> {
+                    minimizeLiveVoiceOverlay()
+                    "Minimized Voice Assistant"
+                }
+                "close_current_modal" -> {
+                    _pendingProfileModal.value = "close"
+                    _liveToolNavigationEvents.tryEmit("close_current_modal")
+                    "Closed open modal"
+                }
+                else -> null
+            }
+        }
+
+        override fun onNavigateRedirect() {
+            minimizeLiveVoiceOverlay()
+        }
+
+        override fun onRequestEndSession(closeApp: Boolean, reason: String) {
+            liveVoiceCoordinator.requestGracefulExit(closeApp = closeApp, reason = reason)
+        }
     }
 
-    private val liveVoiceCoordinator = LiveVoiceCoordinator(
+    private val liveVoiceCoordinator: LiveVoiceCoordinator = LiveVoiceCoordinator(
         context = application,
         toolHost = liveToolHost,
         categoriesProvider = { uiState.value.categories.map { it.name } },
         userNameProvider = { currentUserName },
-        onFallbackToOffline = { switchLiveToOfflineVoice() }
+        onFallbackToOffline = { switchLiveToOfflineVoice() },
+        onEndSessionRequested = { closeApp ->
+            _isLiveVoiceModeShowing.value = false
+            _isLiveVoiceMinimized.value = false
+            if (closeApp) {
+                _exitAppEvents.tryEmit(Unit)
+            }
+        }
     )
     val liveVoiceState: StateFlow<LiveVoiceUiState> = liveVoiceCoordinator.uiState
 
@@ -2932,11 +3308,26 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
     fun sendLiveVoiceText(text: String) = liveVoiceCoordinator.sendTextTurn(text)
     fun confirmLiveVoiceCard(cardId: String) = liveVoiceCoordinator.confirmPendingCard(cardId)
     fun undoLiveVoiceCard(cardId: String) = liveVoiceCoordinator.undoLoggedCard(cardId)
+    fun undoLiveSettingCard(cardId: String) = liveVoiceCoordinator.undoSettingCard(cardId)
     fun dismissLiveVoiceCard(cardId: String) = liveVoiceCoordinator.dismissCard(cardId)
+    fun consumePendingProfileModal() { _pendingProfileModal.value = null }
+
+    fun minimizeLiveVoiceOverlay() {
+        if (_isLiveVoiceModeShowing.value) {
+            _isLiveVoiceMinimized.value = true
+        }
+    }
+
+    fun expandLiveVoiceOverlay() {
+        if (_isLiveVoiceModeShowing.value) {
+            _isLiveVoiceMinimized.value = false
+        }
+    }
 
     fun switchLiveToOfflineVoice() {
         liveVoiceCoordinator.stopSession()
         _isLiveVoiceModeShowing.value = false
+        _isLiveVoiceMinimized.value = false
         _voiceDialogShowing.value = true
         _parsedVoice.value = null
         _voiceUserEditing.value = false
@@ -2946,15 +3337,24 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
     fun closeLiveVoiceOverlay() {
         liveVoiceCoordinator.stopSession()
         _isLiveVoiceModeShowing.value = false
+        _isLiveVoiceMinimized.value = false
     }
 
     fun openVoiceDialog(contextPrompt: String? = null) {
+        if (_isLiveVoiceModeShowing.value && _isLiveVoiceMinimized.value) {
+            _isLiveVoiceMinimized.value = false
+            if (!contextPrompt.isNullOrBlank()) {
+                liveVoiceCoordinator.sendTextTurn(contextPrompt.trim())
+            }
+            return
+        }
         val isOnline = GeminiLiveTokenProvider.isNetworkConnected(getApplication())
         val isRobolectric = android.os.Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
         if (!isRobolectric && isOnline) {
             if (GeminiLiveTokenProvider.hasAnyKeyOrTokenCapability(_liveAllowDevDirectKey.value)) {
                 pendingVoiceContextPrompt = contextPrompt?.takeIf { it.isNotBlank() }
                 _voiceDialogShowing.value = false
+                _isLiveVoiceMinimized.value = false
                 _isLiveVoiceModeShowing.value = true
                 return
             } else {

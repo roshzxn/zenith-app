@@ -9,11 +9,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -28,8 +30,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,8 +44,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -54,22 +52,38 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.ClosedCaptionOff
+import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Fastfood
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.OfflineBolt
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PieChart
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -86,6 +100,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -102,22 +117,68 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.zenith.app.data.ai.live.LiveDetectedLanguage
 import com.zenith.app.data.ai.live.LiveSessionState
 import com.zenith.app.data.ai.live.LiveVoiceOption
 import com.zenith.app.data.ai.live.LiveVoiceUiState
 import com.zenith.app.ui.theme.ZenithTheme
+import com.zenith.app.ui.theme.iosPressScale
 
-private val StarterPrompts = listOf(
-    "Monthly summary",
-    "Food spend",
-    "Upcoming bills",
-    "Log ₹250 lunch"
+private data class GuidePromptItem(
+    val prompt: String,
+    val hint: String,
+    val icon: ImageVector,
+    val accent: Color
 )
 
+private enum class VoiceGuideCategory(val label: String, val items: List<GuidePromptItem>) {
+    MONEY(
+        "Money",
+        listOf(
+            GuidePromptItem("Monthly summary", "Balance & flow", Icons.Rounded.PieChart, Color(0xFF06B6D4)),
+            GuidePromptItem("Food spend", "Category chart", Icons.Rounded.Fastfood, Color(0xFFF59E0B)),
+            GuidePromptItem("Upcoming bills", "Due & auto-debit", Icons.AutoMirrored.Rounded.ReceiptLong, Color(0xFF6366F1)),
+            GuidePromptItem("Log ₹250 lunch", "Instant save + Undo", Icons.Rounded.AddCircleOutline, Color(0xFF10B981))
+        )
+    ),
+    SETTINGS(
+        "Settings",
+        listOf(
+            GuidePromptItem("Turn on OLED dark mode", "Pure black theme", Icons.Rounded.DarkMode, Color(0xFF818CF8)),
+            GuidePromptItem("Switch accent to ocean", "Color preset", Icons.Rounded.Palette, Color(0xFF06B6D4)),
+            GuidePromptItem("Hide my balance", "Privacy mask", Icons.Rounded.VisibilityOff, Color(0xFFF59E0B)),
+            GuidePromptItem("Sync to cloud", "Supabase sync", Icons.Rounded.CloudSync, Color(0xFF10B981))
+        )
+    ),
+    TAMIL(
+        "Tamil",
+        listOf(
+            GuidePromptItem("Indha maasam evlo selavu?", "Monthly spend", Icons.Rounded.Translate, Color(0xFF10B981)),
+            GuidePromptItem("Tea 30 rubai add pannu", "Quick log", Icons.Rounded.AddCircleOutline, Color(0xFF06B6D4)),
+            GuidePromptItem("En budget kaattu", "Budget ring", Icons.Rounded.AccountBalanceWallet, Color(0xFF6366F1)),
+            GuidePromptItem("Bye", "Exit voice cleanly", Icons.Rounded.PowerSettingsNew, Color(0xFFEF4444))
+        )
+    ),
+    NAVIGATE(
+        "Navigate",
+        listOf(
+            GuidePromptItem("Open budgets", "Budgets & goals", Icons.Rounded.AccountBalanceWallet, Color(0xFF6366F1)),
+            GuidePromptItem("Show my goals", "Savings progress", Icons.Rounded.Savings, Color(0xFF10B981)),
+            GuidePromptItem("Open family mode", "Shared ledger", Icons.Rounded.Group, Color(0xFF06B6D4)),
+            GuidePromptItem("Show widgets", "Customize home", Icons.Rounded.Widgets, Color(0xFFF59E0B))
+        )
+    )
+}
+
 /**
- * Full-screen Gemini Live style real-time voice assistant overlay.
- * Features an organic dual-harmonic orb, live status dot, streaming captions,
- * tappable starter chips, inline action cards, haptics, and call-style controls.
+ * Flagship full-screen AI voice assistant inspired by Gemini Live & Apple Intelligence:
+ * - Atmospheric reactive aurora backdrop
+ * - Multi-layer Plasma Glass orb with 48-bar circular audio spectrum
+ * - Minimal 2-zone frosted header + dynamic EN / Tamil glow pill
+ * - Streaming speaker-attributed captions (YOU / ZENITH)
+ * - 2x2 icon-led Command Deck when idle
+ * - Frosted bottom Card Tray sheet
+ * - Unified Liquid Glass Command Dock with live Mic equalizer
  */
 @Composable
 fun ZenithLiveAssistantScreen(
@@ -132,16 +193,22 @@ fun ZenithLiveAssistantScreen(
     onConfirmCard: (String) -> Unit,
     onUndoLoggedCard: (String) -> Unit,
     onDismissCard: (String) -> Unit,
+    onUndoSettingCard: (String) -> Unit = {},
+    onOpenTransaction: (Long) -> Unit = {},
+    onMinimize: () -> Unit = {},
     onOpenApiKeySettings: (() -> Unit)? = null,
     onSwitchToOffline: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val reducedMotion = ZenithTheme.motionSpec.isReduced
+    val isDark = ZenithTheme.isDark
     var showTypeBar by remember { mutableStateOf(false) }
     var typedQuery by remember { mutableStateOf("") }
     var showTranscriptDrawer by remember { mutableStateOf(false) }
     var showVoicePicker by remember { mutableStateOf(false) }
+    var selectedGuideTab by remember { mutableStateOf(VoiceGuideCategory.MONEY) }
     val typeFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(showTypeBar) {
@@ -183,478 +250,750 @@ fun ZenithLiveAssistantScreen(
         state.sessionState is LiveSessionState.Thinking ||
         state.sessionState is LiveSessionState.ToolCalling
 
-    val liveDotAlpha = if (isLiveConnected && !ZenithTheme.motionSpec.isReduced) {
+    val activeAudioLevel = when (state.sessionState) {
+        is LiveSessionState.Speaking -> state.modelAudioLevel
+        is LiveSessionState.Listening -> state.userAudioLevel
+        else -> 0f
+    }
+
+    val liveDotAlpha = if (isLiveConnected && !reducedMotion) {
         val transition = rememberInfiniteTransition(label = "live_dot")
         transition.animateFloat(
-            initialValue = 0.4f,
+            initialValue = 0.42f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
             label = "live_dot_alpha"
         ).value
-    } else if (isLiveConnected) 1f else 0.35f
+    } else if (isLiveConnected) 1f else 0.38f
 
-    // Full-screen in-Activity overlay (avoids Android 16 Dialog inset clipping behind gesture bar)
     BackHandler(onBack = onDismiss)
 
     val swallowTouch = remember { MutableInteractionSource() }
+    val glassFill = if (isDark) Color(0xFF0E172A).copy(alpha = 0.68f) else ZenithTheme.cardSurface.copy(alpha = 0.86f)
+    val glassBorder = Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = if (isDark) 0.22f else 0.90f),
+            ZenithTheme.borderColor.copy(alpha = 0.55f)
+        )
+    )
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .clickable(interactionSource = swallowTouch, indication = null, onClick = {})
-            .background(
-                Brush.verticalGradient(
-                    colors = if (ZenithTheme.isOled) {
-                        listOf(Color.Black, Color(0xFF060A14), Color.Black)
-                    } else if (ZenithTheme.isDark) {
-                        listOf(Color(0xFF060B16), Color(0xFF0D172B), Color(0xFF060B16))
-                    } else {
-                        listOf(Color(0xFFF2F6FD), Color(0xFFE5EDF9), Color(0xFFF8FAFF))
-                    }
-                )
-            )
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding()
     ) {
+        // Layer 0: Full-bleed edge-to-edge atmospheric reactive aurora
+        ZenithLiveAuroraBackdrop(
+            sessionState = state.sessionState,
+            audioLevel = activeAudioLevel
+        )
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 18.dp),
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 18.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-                // --- TOP BAR ---
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val scopeAccent = if (isFamilyMode) ZenithTheme.accentGreen else ZenithTheme.accentPreset.swatchColor
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = scopeAccent.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, scopeAccent.copy(alpha = 0.36f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .alpha(liveDotAlpha)
-                                        .clip(CircleShape)
-                                        .background(if (isLiveConnected) ZenithTheme.accentGreen else ZenithTheme.accentAmber)
-                                )
-                                Text(
-                                    text = if (isFamilyMode) "Family Live" else "Personal Live",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = scopeAccent
-                                )
-                            }
+            // --- LAYER 1: MINIMAL 2-ZONE GLASS HEADER ---
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box {
+                    val scopeAccent = if (isFamilyMode) ZenithTheme.accentGreen else ZenithTheme.accentPreset.swatchColor
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = glassFill,
+                        border = BorderStroke(
+                            1.dp,
+                            Brush.linearGradient(
+                                listOf(scopeAccent.copy(alpha = 0.55f), Color.White.copy(alpha = if (isDark) 0.16f else 0.7f))
+                            )
+                        ),
+                        modifier = Modifier.clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showVoicePicker = true
                         }
-
-                        Box {
-                            Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = ZenithTheme.cardSurface.copy(alpha = 0.78f),
-                                border = BorderStroke(1.dp, ZenithTheme.borderColor),
-                                modifier = Modifier.clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    showVoicePicker = true
-                                }
-                            ) {
-                                Text(
-                                    text = "${state.activeVoice.displayLabel} ▾",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = ZenithTheme.textPrimary,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.5.dp)
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = showVoicePicker,
-                                onDismissRequest = { showVoicePicker = false }
-                            ) {
-                                LiveVoiceOption.entries.forEach { option ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Column {
-                                                Text(option.displayLabel, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                                Text(option.description, fontSize = 11.sp, color = ZenithTheme.textSecondary)
-                                            }
-                                        },
-                                        onClick = {
-                                            showVoicePicker = false
-                                            onSelectVoice(option)
-                                        }
-                                    )
-                                }
-                            }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .alpha(liveDotAlpha)
+                                    .clip(CircleShape)
+                                    .background(if (isLiveConnected) ZenithTheme.accentGreen else ZenithTheme.accentAmber)
+                            )
+                            Text(
+                                text = if (isFamilyMode) "Family" else "Personal",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = scopeAccent,
+                                maxLines = 1
+                            )
+                            Text("•", fontSize = 11.sp, color = ZenithTheme.textSecondary)
+                            Text(
+                                text = "${state.activeVoice.displayLabel} ▾",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ZenithTheme.textPrimary,
+                                maxLines = 1
+                            )
                         }
                     }
 
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        IconButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onToggleCaptions()
-                            },
-                            modifier = Modifier.size(38.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (showCaptions) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionOff,
-                                contentDescription = "Toggle Captions",
-                                tint = if (showCaptions) ZenithTheme.accentCyan else ZenithTheme.textSecondary
+                    DropdownMenu(
+                        expanded = showVoicePicker,
+                        onDismissRequest = { showVoicePicker = false }
+                    ) {
+                        LiveVoiceOption.entries.forEach { option ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(
+                                            text = option.displayLabel,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                            color = if (option == state.activeVoice) ZenithTheme.accentCyan else ZenithTheme.textPrimary
+                                        )
+                                        Text(option.description, fontSize = 11.sp, color = ZenithTheme.textSecondary)
+                                    }
+                                },
+                                onClick = {
+                                    showVoicePicker = false
+                                    onSelectVoice(option)
+                                }
                             )
                         }
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = ZenithTheme.cardSurface.copy(alpha = 0.78f),
-                            border = BorderStroke(1.dp, ZenithTheme.borderColor),
-                            modifier = Modifier
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onSwitchToOffline()
-                                }
-                                .testTag("live_switch_offline_btn")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Rounded.OfflineBolt, contentDescription = null, tint = ZenithTheme.accentAmber, modifier = Modifier.size(14.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Quick", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = ZenithTheme.textPrimary)
+                        if (state.authModeLabel.isNotBlank() || onOpenApiKeySettings != null) {
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                            if (state.authModeLabel.isNotBlank()) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = state.authModeLabel,
+                                            fontSize = 11.sp,
+                                            color = ZenithTheme.textSecondary
+                                        )
+                                    },
+                                    enabled = false,
+                                    onClick = {}
+                                )
+                            }
+                            if (onOpenApiKeySettings != null) {
+                                DropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.Key, contentDescription = null, tint = ZenithTheme.accentCyan, modifier = Modifier.size(16.dp))
+                                    },
+                                    text = { Text("Manage API Key", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold) },
+                                    onClick = {
+                                        showVoicePicker = false
+                                        onOpenApiKeySettings()
+                                    }
+                                )
                             }
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = buildString {
-                        append("EN • Tanglish • Tamil → English")
-                        if (state.authModeLabel.isNotBlank()) append("  |  ${state.authModeLabel}")
-                    },
-                    fontSize = 10.5.sp,
-                    color = ZenithTheme.textSecondary
-                )
-
-                // --- CENTER STAGE (ORB + STATUS + CAPTIONS + STARTERS) ---
-                val orbSize by animateDpAsState(
-                    targetValue = if (showTypeBar) 128.dp else 200.dp,
-                    animationSpec = tween(if (ZenithTheme.motionSpec.isReduced) 1 else 220),
-                    label = "live_orb_size"
-                )
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(bottom = if (showTypeBar) 12.dp else 0.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    if (!hasMicPermission) {
-                        Text(
-                            text = "Microphone access is needed for live voice conversations.",
-                            fontSize = 14.sp,
-                            color = ZenithTheme.textPrimary,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 24.dp)
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Button(
-                            onClick = { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.accentPreset.solidFill)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    HeaderGlassIconButton(
+                        icon = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = "Minimize Voice Assistant",
+                        tint = ZenithTheme.textPrimary,
+                        fill = glassFill,
+                        border = glassBorder,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onMinimize()
+                        },
+                        testTag = "live_minimize_btn"
+                    )
+                    HeaderGlassIconButton(
+                        icon = if (showCaptions) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionOff,
+                        contentDescription = "Toggle Captions",
+                        tint = if (showCaptions) ZenithTheme.accentCyan else ZenithTheme.textSecondary,
+                        fill = glassFill,
+                        border = glassBorder,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onToggleCaptions()
+                        },
+                        testTag = "live_captions_btn"
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = glassFill,
+                        border = BorderStroke(1.dp, glassBorder),
+                        modifier = Modifier
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSwitchToOffline()
+                            }
+                            .testTag("live_switch_offline_btn")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Text("Grant Microphone Permission", color = Color.White, fontWeight = FontWeight.Bold)
+                            Icon(Icons.Rounded.OfflineBolt, contentDescription = null, tint = ZenithTheme.accentAmber, modifier = Modifier.size(14.dp))
+                            Text("Quick", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = ZenithTheme.textPrimary)
                         }
-                    } else {
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Centered glowing Language Status micro-pill
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+            ) {
+                Text(
+                    text = "Auto • EN / Tanglish / Tamil",
+                    fontSize = 10.5.sp,
+                    lineHeight = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = ZenithTheme.textSecondary.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (state.detectedLanguage != LiveDetectedLanguage.AUTO) {
+                    val isTamil = state.detectedLanguage == LiveDetectedLanguage.TAMIL
+                    val langColor = if (isTamil) ZenithTheme.accentGreen else ZenithTheme.accentCyan
+                    Surface(
+                        shape = RoundedCornerShape(9.dp),
+                        color = langColor.copy(alpha = 0.18f),
+                        border = BorderStroke(1.dp, langColor.copy(alpha = 0.48f)),
+                        modifier = Modifier.testTag("live_detected_lang_badge")
+                    ) {
+                        Text(
+                            text = state.detectedLanguage.badgeLabel,
+                            fontSize = 9.5.sp,
+                            lineHeight = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = langColor,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+
+            // --- LAYER 2: LIVING AI STAGE ---
+            val compactOrb = state.activeActionCards.isNotEmpty() || showTypeBar
+            val orbSize by animateDpAsState(
+                targetValue = if (compactOrb) 108.dp else 216.dp,
+                animationSpec = if (reducedMotion) tween(1) else spring(dampingRatio = 0.78f, stiffness = 260f),
+                label = "live_orb_size"
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = if (showTypeBar || state.activeActionCards.isNotEmpty()) 6.dp else 0.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                if (!hasMicPermission) {
+                    Icon(
+                        imageVector = Icons.Rounded.MicOff,
+                        contentDescription = null,
+                        tint = ZenithTheme.accentCyan,
+                        modifier = Modifier.size(44.dp)
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = "Microphone access is needed for live voice conversations.",
+                        fontSize = 14.sp,
+                        color = ZenithTheme.textPrimary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 24.dp)
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Button(
+                        onClick = { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.accentPreset.solidFill)
+                    ) {
+                        Text("Grant Microphone Permission", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                } else {
                     ZenithLiveOrb(
                         sessionState = state.sessionState,
                         userAudioLevel = state.userAudioLevel,
                         modelAudioLevel = state.modelAudioLevel,
-                        size = orbSize
+                        size = orbSize,
+                        showSpectrum = true
                     )
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(if (compactOrb) 8.dp else 14.dp))
 
-                        val statusText = when (val s = state.sessionState) {
-                            is LiveSessionState.Connecting -> state.connectingHint
-                            is LiveSessionState.Listening -> if (state.isMicSilenced) {
-                                "Mic in use by another app — type below"
-                            } else {
-                                "Listening… speak naturally"
-                            }
-                            is LiveSessionState.Thinking -> "Thinking…"
-                            is LiveSessionState.ToolCalling -> s.label
-                            is LiveSessionState.Speaking -> "Speaking • interrupt anytime"
-                            is LiveSessionState.Muted -> "Microphone muted"
-                            is LiveSessionState.Reconnecting -> "Reconnecting…"
-                            is LiveSessionState.Error -> sanitizeErrorMessage(s.message)
-                            is LiveSessionState.Idle -> "Ready"
+                    val isClosing = state.sessionState is LiveSessionState.Closing
+                    val isToolCalling = state.sessionState is LiveSessionState.ToolCalling
+                    val isWaveformState = state.sessionState is LiveSessionState.Speaking ||
+                        (state.sessionState is LiveSessionState.Listening && !state.isMicMuted && !state.isMicSilenced)
+
+                    val statusAccent = when (state.sessionState) {
+                        is LiveSessionState.Speaking -> ZenithTheme.accentCyan
+                        is LiveSessionState.Listening -> ZenithTheme.accentGreen
+                        is LiveSessionState.ToolCalling, is LiveSessionState.Thinking -> ZenithTheme.accentPreset.swatchColor
+                        is LiveSessionState.Closing -> ZenithTheme.accentCyan
+                        is LiveSessionState.Error -> ZenithTheme.accentRed
+                        else -> ZenithTheme.textSecondary
+                    }
+                    val statusText = when (val s = state.sessionState) {
+                        is LiveSessionState.Connecting -> state.connectingHint
+                        is LiveSessionState.Listening -> if (state.isMicSilenced) {
+                            "Mic in use by another app — type below"
+                        } else {
+                            "Listening… speak naturally"
                         }
-                        AnimatedContent(
-                            targetState = statusText,
-                            transitionSpec = { fadeIn() togetherWith fadeOut() },
-                            label = "live_status_label"
-                        ) { label ->
-                            Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = ZenithTheme.cardSurface.copy(alpha = 0.80f),
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (state.sessionState is LiveSessionState.Error) ZenithTheme.accentRed.copy(alpha = 0.45f)
-                                    else ZenithTheme.borderColor
-                                )
+                        is LiveSessionState.Thinking -> "Thinking…"
+                        is LiveSessionState.ToolCalling -> s.label
+                        is LiveSessionState.Speaking -> {
+                            if (state.detectedLanguage == LiveDetectedLanguage.TAMIL) {
+                                "Speaking Tamil • interrupt anytime"
+                            } else {
+                                "Speaking • interrupt anytime"
+                            }
+                        }
+                        is LiveSessionState.Muted -> "Microphone muted"
+                        is LiveSessionState.Reconnecting -> "Reconnecting…"
+                        is LiveSessionState.Closing -> s.farewellText
+                        is LiveSessionState.Error -> sanitizeErrorMessage(s.message)
+                        is LiveSessionState.Idle -> "Ready"
+                    }
+                    AnimatedContent(
+                        targetState = statusText,
+                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        label = "live_status_label"
+                    ) { label ->
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = when {
+                                isClosing -> ZenithTheme.accentCyan.copy(alpha = 0.18f)
+                                isToolCalling -> ZenithTheme.accentPreset.swatchColor.copy(alpha = 0.18f)
+                                else -> glassFill
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                when {
+                                    state.sessionState is LiveSessionState.Error -> ZenithTheme.accentRed.copy(alpha = 0.55f)
+                                    isClosing -> ZenithTheme.accentCyan.copy(alpha = 0.58f)
+                                    isToolCalling -> ZenithTheme.accentPreset.swatchColor.copy(alpha = 0.58f)
+                                    else -> statusAccent.copy(alpha = 0.34f)
+                                }
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 15.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                if (isWaveformState) {
+                                    ZenithMiniWaveform(
+                                        active = true,
+                                        level = activeAudioLevel,
+                                        color = statusAccent,
+                                        barCount = 4,
+                                        width = 16.dp,
+                                        height = 12.dp
+                                    )
+                                } else if (isToolCalling) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .alpha(liveDotAlpha)
+                                            .clip(CircleShape)
+                                            .background(ZenithTheme.accentCyan)
+                                    )
+                                }
                                 Text(
                                     text = label,
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (state.sessionState is LiveSessionState.Error) ZenithTheme.accentRed else ZenithTheme.textPrimary,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+                                    color = when {
+                                        state.sessionState is LiveSessionState.Error -> ZenithTheme.accentRed
+                                        isClosing -> ZenithTheme.accentCyan
+                                        else -> ZenithTheme.textPrimary
+                                    },
                                     textAlign = TextAlign.Center
                                 )
                             }
                         }
+                    }
 
-                        if (state.sessionState is LiveSessionState.Error) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onStartSession()
-                                    },
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.accentPreset.solidFill)
-                                ) {
-                                    Text("Retry", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                }
-                                if (onOpenApiKeySettings != null) {
-                                    OutlinedButton(
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onOpenApiKeySettings()
-                                        },
-                                        shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(1.dp, ZenithTheme.borderColor)
-                                    ) {
-                                        Icon(Icons.Rounded.Key, contentDescription = null, tint = ZenithTheme.accentCyan, modifier = Modifier.size(14.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("API Key", color = ZenithTheme.textPrimary, fontSize = 12.sp)
-                                    }
-                                }
+                    if (state.sessionState is LiveSessionState.Error) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onStartSession()
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.accentPreset.solidFill)
+                            ) {
+                                Text("Retry", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                            if (onOpenApiKeySettings != null) {
                                 OutlinedButton(
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onSwitchToOffline()
+                                        onOpenApiKeySettings()
                                     },
                                     shape = RoundedCornerShape(12.dp),
                                     border = BorderStroke(1.dp, ZenithTheme.borderColor)
                                 ) {
-                                    Text("Offline", color = ZenithTheme.textSecondary, fontSize = 12.sp)
+                                    Icon(Icons.Rounded.Key, contentDescription = null, tint = ZenithTheme.accentCyan, modifier = Modifier.size(14.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("API Key", color = ZenithTheme.textPrimary, fontSize = 12.sp)
                                 }
                             }
+                            OutlinedButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSwitchToOffline()
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, ZenithTheme.borderColor)
+                            ) {
+                                Text("Offline", color = ZenithTheme.textSecondary, fontSize = 12.sp)
+                            }
                         }
+                    }
 
-                        if (showCaptions) {
-                            Spacer(modifier = Modifier.height(16.dp))
-                            val hasLiveText = state.liveAssistantCaption.isNotBlank() || state.liveUserCaption.isNotBlank()
-                            if (hasLiveText) {
+                    if (showCaptions) {
+                        Spacer(modifier = Modifier.height(if (compactOrb) 10.dp else 18.dp))
+                        val hasLiveText = state.liveAssistantCaption.isNotBlank() || state.liveUserCaption.isNotBlank()
+                        if (hasLiveText) {
+                            val showingAssistant = state.liveAssistantCaption.isNotBlank()
+                            val isDimmedPriorReply = showingAssistant && state.sessionState is LiveSessionState.Listening
+                            val speakerColor = if (showingAssistant) ZenithTheme.accentCyan else ZenithTheme.accentGreen
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp)
+                                    .animateContentSize(
+                                        animationSpec = if (reducedMotion) tween(1) else spring(stiffness = 380f, dampingRatio = 0.85f)
+                                    )
+                                    .alpha(if (isDimmedPriorReply) 0.65f else 1f)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    modifier = Modifier.testTag("live_caption_speaker_label")
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(5.dp)
+                                            .clip(CircleShape)
+                                            .background(speakerColor)
+                                    )
+                                    Text(
+                                        text = if (showingAssistant) "ZENITH" else "YOU",
+                                        fontSize = 9.5.sp,
+                                        lineHeight = 11.sp,
+                                        letterSpacing = 1.2.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = speakerColor
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = state.liveAssistantCaption.ifBlank { "\"${state.liveUserCaption}\"" },
-                                    fontSize = if (showTypeBar) 13.5.sp else 15.sp,
-                                    fontWeight = if (state.liveAssistantCaption.isNotBlank()) FontWeight.Medium else FontWeight.Normal,
+                                    text = if (showingAssistant) state.liveAssistantCaption else "\"${state.liveUserCaption}\"",
+                                    fontSize = when {
+                                        isDimmedPriorReply -> 13.5.sp
+                                        compactOrb -> 13.5.sp
+                                        else -> 15.5.sp
+                                    },
+                                    fontWeight = if (showingAssistant && !isDimmedPriorReply) FontWeight.Medium else FontWeight.Normal,
                                     color = ZenithTheme.textPrimary,
                                     textAlign = TextAlign.Center,
-                                    lineHeight = if (showTypeBar) 19.sp else 22.sp,
-                                    maxLines = if (showTypeBar) 2 else 4,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp)
+                                    lineHeight = if (compactOrb || isDimmedPriorReply) 19.sp else 23.sp,
+                                    maxLines = if (compactOrb) 3 else 6,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                            } else if (state.transcriptHistory.isEmpty() && state.sessionState !is LiveSessionState.Error) {
-                                @OptIn(ExperimentalLayoutApi::class)
-                                FlowRow(
+                            }
+                        } else if (
+                            state.transcriptHistory.isEmpty() &&
+                            state.activeActionCards.isEmpty() &&
+                            state.sessionState !is LiveSessionState.Error &&
+                            state.sessionState !is LiveSessionState.Closing
+                        ) {
+                            // Sleek Segmented Glass Guide Bar + 2x2 Icon-Led Command Deck
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = glassFill,
+                                border = BorderStroke(1.dp, glassBorder),
+                                modifier = Modifier.padding(horizontal = 4.dp)
+                            ) {
+                                Row(
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
-                                    StarterPrompts.forEach { prompt ->
+                                    VoiceGuideCategory.entries.forEach { cat ->
+                                        val selected = cat == selectedGuideTab
                                         Surface(
-                                            shape = RoundedCornerShape(16.dp),
-                                            color = ZenithTheme.cardSurface.copy(alpha = 0.80f),
-                                            border = BorderStroke(1.dp, ZenithTheme.borderColor),
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = if (selected) ZenithTheme.accentCyan.copy(alpha = 0.22f) else Color.Transparent,
+                                            border = if (selected) BorderStroke(1.dp, ZenithTheme.accentCyan.copy(alpha = 0.55f)) else null,
                                             modifier = Modifier
                                                 .clickable {
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    onSendText(prompt)
+                                                    selectedGuideTab = cat
                                                 }
-                                                .testTag("starter_chip_${prompt.lowercase().replace(' ', '_').replace("₹", "")}")
+                                                .testTag("guide_tab_${cat.name.lowercase()}")
                                         ) {
                                             Text(
-                                                text = prompt,
-                                                fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                color = ZenithTheme.textPrimary,
-                                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
+                                                text = cat.label,
+                                                fontSize = 11.sp,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (selected) ZenithTheme.accentCyan else ZenithTheme.textSecondary,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                             )
                                         }
                                     }
                                 }
                             }
-                        }
-                    }
-                }
 
-                // --- EXPANDABLE TRANSCRIPT DRAWER ---
-                AnimatedVisibility(visible = showTranscriptDrawer && state.transcriptHistory.isNotEmpty()) {
-                    val listState = rememberLazyListState()
-                    LaunchedEffect(state.transcriptHistory.size) {
-                        if (state.transcriptHistory.isNotEmpty()) {
-                            listState.animateScrollToItem(state.transcriptHistory.lastIndex)
-                        }
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = ZenithTheme.cardSurface.copy(alpha = 0.90f),
-                        border = BorderStroke(1.dp, ZenithTheme.borderColor),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 180.dp)
-                            .padding(bottom = 10.dp)
-                    ) {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items(state.transcriptHistory, key = { it.id }) { entry ->
-                                Row(
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            AnimatedContent(
+                                targetState = selectedGuideTab,
+                                transitionSpec = { fadeIn(tween(if (reducedMotion) 1 else 180)) togetherWith fadeOut(tween(if (reducedMotion) 1 else 120)) },
+                                label = "guide_deck_content"
+                            ) { tab ->
+                                Column(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = if (entry.isUser) Arrangement.End else Arrangement.Start
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = if (entry.isUser) ZenithTheme.accentPreset.swatchColor.copy(alpha = 0.2f) else ZenithTheme.cardVariantSurface
-                                    ) {
-                                        Text(
-                                            text = entry.text,
-                                            fontSize = 12.5.sp,
-                                            color = ZenithTheme.textPrimary,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                        )
+                                    tab.items.chunked(2).forEach { pair ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            pair.forEach { item ->
+                                                CommandDeckCard(
+                                                    item = item,
+                                                    glassFill = glassFill,
+                                                    onClick = {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        onSendText(item.prompt)
+                                                    },
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
+            }
 
-                // --- DYNAMIC ACTION CARDS ---
-                AnimatedVisibility(
-                    visible = state.activeActionCards.isNotEmpty(),
-                    enter = fadeIn() + slideInVertically { it / 2 },
-                    exit = fadeOut() + slideOutVertically { it / 2 }
+            // --- EXPANDABLE TRANSCRIPT DRAWER ---
+            AnimatedVisibility(visible = showTranscriptDrawer && state.transcriptHistory.isNotEmpty()) {
+                val listState = rememberLazyListState()
+                LaunchedEffect(state.transcriptHistory.size) {
+                    if (state.transcriptHistory.isNotEmpty()) {
+                        listState.animateScrollToItem(state.transcriptHistory.lastIndex)
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = glassFill,
+                    border = BorderStroke(1.dp, glassBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 190.dp)
+                        .padding(bottom = 10.dp)
+                ) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(state.transcriptHistory, key = { it.id }) { entry ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = if (entry.isUser) Arrangement.End else Arrangement.Start
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (entry.isUser) {
+                                        ZenithTheme.accentPreset.swatchColor.copy(alpha = 0.24f)
+                                    } else {
+                                        ZenithTheme.cardVariantSurface.copy(alpha = 0.92f)
+                                    }
+                                ) {
+                                    Text(
+                                        text = entry.text,
+                                        fontSize = 12.5.sp,
+                                        color = ZenithTheme.textPrimary,
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // --- LAYER 3: FROSTED BOTTOM CARD TRAY SHEET ---
+            AnimatedVisibility(
+                visible = state.activeActionCards.isNotEmpty(),
+                enter = if (reducedMotion) fadeIn(tween(1)) else fadeIn(tween(200)) + slideInVertically(tween(260)) { it / 2 },
+                exit = if (reducedMotion) fadeOut(tween(1)) else fadeOut(tween(160)) + slideOutVertically(tween(200)) { it / 2 }
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
+                    color = if (isDark) Color(0xFF0A1120).copy(alpha = 0.78f) else ZenithTheme.cardSurface.copy(alpha = 0.88f),
+                    border = BorderStroke(1.dp, glassBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp)
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 220.dp)
-                            .verticalScroll(rememberScrollState())
-                            .padding(bottom = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        state.activeActionCards.take(3).forEach { card ->
-                            ZenithLiveActionCardItem(
-                                card = card,
-                                onConfirmPending = onConfirmCard,
-                                onUndoLogged = onUndoLoggedCard,
-                                onDismiss = onDismissCard
-                            )
-                        }
-                    }
-                }
-
-                // --- OPTIONAL INLINE TEXT BAR ---
-                AnimatedVisibility(visible = showTypeBar) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = typedQuery,
-                            onValueChange = { typedQuery = it },
-                            placeholder = { Text("Ask Zenith anything…", fontSize = 13.sp, color = ZenithTheme.textSecondary) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(24.dp),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                            keyboardActions = KeyboardActions(
-                                onSend = {
-                                    if (typedQuery.isNotBlank()) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onSendText(typedQuery)
-                                        typedQuery = ""
-                                    }
-                                }
-                            ),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = ZenithTheme.accentCyan,
-                                unfocusedBorderColor = ZenithTheme.borderColor,
-                                focusedContainerColor = ZenithTheme.cardSurface.copy(alpha = 0.96f),
-                                unfocusedContainerColor = ZenithTheme.cardSurface.copy(alpha = 0.94f),
-                                focusedTextColor = ZenithTheme.textPrimary,
-                                unfocusedTextColor = ZenithTheme.textPrimary
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .focusRequester(typeFocusRequester)
-                        )
                         Box(
                             modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(ZenithTheme.accentPreset.solidFill)
-                                .clickable {
-                                    if (typedQuery.isNotBlank()) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onSendText(typedQuery)
-                                        typedQuery = ""
-                                    }
-                                },
-                            contentAlignment = Alignment.Center
+                                .size(width = 34.dp, height = 4.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(Color.White.copy(alpha = if (isDark) 0.22f else 0.65f))
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 320.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send", tint = Color.White, modifier = Modifier.size(20.dp))
+                            state.activeActionCards.take(4).forEach { card ->
+                                ZenithLiveActionCardItem(
+                                    card = card,
+                                    onConfirmPending = onConfirmCard,
+                                    onUndoLogged = onUndoLoggedCard,
+                                    onDismiss = onDismissCard,
+                                    onUndoSetting = onUndoSettingCard,
+                                    onOpenTransaction = onOpenTransaction
+                                )
+                            }
                         }
                     }
                 }
+            }
 
-                // --- BOTTOM CALL-STYLE CONTROLS (Gemini Live Dock) ---
+            // --- OPTIONAL INLINE TEXT BAR ---
+            AnimatedVisibility(visible = showTypeBar) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp, bottom = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                        .padding(bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = typedQuery,
+                        onValueChange = { typedQuery = it },
+                        placeholder = { Text("Ask Zenith anything…", fontSize = 13.sp, color = ZenithTheme.textSecondary) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(24.dp),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(
+                            onSend = {
+                                if (typedQuery.isNotBlank()) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSendText(typedQuery)
+                                    typedQuery = ""
+                                }
+                            }
+                        ),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = ZenithTheme.accentCyan,
+                            unfocusedBorderColor = ZenithTheme.borderColor,
+                            focusedContainerColor = if (isDark) Color(0xFF0C1526) else ZenithTheme.cardSurface,
+                            unfocusedContainerColor = if (isDark) Color(0xFF0A1120).copy(alpha = 0.94f) else ZenithTheme.cardSurface.copy(alpha = 0.94f),
+                            focusedTextColor = ZenithTheme.textPrimary,
+                            unfocusedTextColor = ZenithTheme.textPrimary
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .focusRequester(typeFocusRequester)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(ZenithTheme.accentCyan, ZenithTheme.accentPreset.solidFill)
+                                )
+                            )
+                            .clickable {
+                                if (typedQuery.isNotBlank()) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSendText(typedQuery)
+                                    typedQuery = ""
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send", tint = Color.White, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+
+            // --- LAYER 4: UNIFIED LIQUID GLASS COMMAND DOCK ---
+            Surface(
+                shape = RoundedCornerShape(34.dp),
+                color = if (isDark) Color(0xFF0B1324).copy(alpha = 0.88f) else ZenithTheme.cardSurface.copy(alpha = 0.94f),
+                border = BorderStroke(1.dp, glassBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .shadow(
+                        elevation = 20.dp,
+                        shape = RoundedCornerShape(34.dp),
+                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.55f else 0.16f),
+                        spotColor = ZenithTheme.accentCyan.copy(alpha = if (isDark) 0.22f else 0.10f)
+                    )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    LiveControlCircle(
+                    val micActiveListening = !state.isMicMuted && !state.isMicSilenced && state.sessionState is LiveSessionState.Listening
+                    DockControlButton(
                         icon = if (state.isMicMuted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
                         contentDescription = if (state.isMicMuted) "Unmute Mic" else "Mute Mic",
-                        isActive = state.isMicMuted,
-                        activeColor = ZenithTheme.accentAmber,
+                        isActive = state.isMicMuted || micActiveListening,
+                        activeColor = if (state.isMicMuted) ZenithTheme.accentAmber else ZenithTheme.accentGreen,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onToggleMute()
@@ -662,7 +1001,7 @@ fun ZenithLiveAssistantScreen(
                         testTag = "live_mute_btn"
                     )
 
-                    LiveControlCircle(
+                    DockControlButton(
                         icon = Icons.Rounded.Keyboard,
                         contentDescription = "Type message",
                         isActive = showTypeBar,
@@ -674,7 +1013,7 @@ fun ZenithLiveAssistantScreen(
                         testTag = "live_type_btn"
                     )
 
-                    LiveControlCircle(
+                    DockControlButton(
                         icon = Icons.Rounded.Forum,
                         contentDescription = "Transcript",
                         isActive = showTranscriptDrawer,
@@ -686,23 +1025,161 @@ fun ZenithLiveAssistantScreen(
                         testTag = "live_transcript_btn"
                     )
 
+                    val endInteraction = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
-                            .size(width = 74.dp, height = 58.dp)
-                            .clip(RoundedCornerShape(29.dp))
-                            .background(ZenithTheme.accentRed)
-                            .clickable {
+                            .size(width = 86.dp, height = 52.dp)
+                            .iosPressScale(endInteraction, pressedScale = 0.92f)
+                            .clip(RoundedCornerShape(26.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(Color(0xFFEF4444), Color(0xFFBE123C))
+                                )
+                            )
+                            .clickable(interactionSource = endInteraction, indication = null) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onDismiss()
                             }
                             .testTag("close_voice_modal"),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "End Live Voice", tint = Color.White, modifier = Modifier.size(26.dp))
+                        Icon(Icons.Rounded.Close, contentDescription = "End Live Voice", tint = Color.White, modifier = Modifier.size(24.dp))
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CommandDeckCard(
+    item: GuidePromptItem,
+    glassFill: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val chipTag = "starter_chip_${
+        item.prompt.lowercase()
+            .replace(' ', '_')
+            .replace("₹", "")
+            .replace("?", "")
+    }"
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = glassFill,
+        border = BorderStroke(
+            width = 1.dp,
+            brush = Brush.verticalGradient(
+                listOf(
+                    item.accent.copy(alpha = 0.42f),
+                    ZenithTheme.borderColor.copy(alpha = 0.50f)
+                )
+            )
+        ),
+        modifier = modifier
+            .iosPressScale(interaction, pressedScale = 0.96f)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .testTag(chipTag)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 11.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(item.accent.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = item.icon,
+                    contentDescription = null,
+                    tint = item.accent,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.prompt,
+                    fontSize = 11.5.sp,
+                    lineHeight = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = ZenithTheme.textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(1.dp))
+                Text(
+                    text = item.hint,
+                    fontSize = 9.5.sp,
+                    lineHeight = 12.sp,
+                    color = ZenithTheme.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeaderGlassIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    tint: Color,
+    fill: Color,
+    border: Brush,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    Surface(
+        shape = CircleShape,
+        color = fill,
+        border = BorderStroke(1.dp, border),
+        modifier = Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .testTag(testTag)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(imageVector = icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(19.dp))
+        }
+    }
+}
+
+@Composable
+private fun DockControlButton(
+    icon: ImageVector,
+    contentDescription: String,
+    isActive: Boolean,
+    activeColor: Color,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val bgColor = if (isActive) activeColor.copy(alpha = 0.22f) else Color.White.copy(alpha = if (ZenithTheme.isDark) 0.06f else 0.45f)
+    val iconTint = if (isActive) activeColor else ZenithTheme.textPrimary
+    Surface(
+        modifier = Modifier
+            .size(52.dp)
+            .iosPressScale(interaction, pressedScale = 0.92f)
+            .clip(CircleShape)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .testTag(testTag),
+        shape = CircleShape,
+        color = bgColor,
+        border = if (isActive) BorderStroke(1.dp, activeColor.copy(alpha = 0.58f)) else null
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(imageVector = icon, contentDescription = contentDescription, tint = iconTint, modifier = Modifier.size(22.dp))
+        }
+    }
 }
 
 private fun sanitizeErrorMessage(raw: String): String {
@@ -716,42 +1193,5 @@ private fun sanitizeErrorMessage(raw: String): String {
             "No internet connection. Switch to Offline Quick Voice."
         clean.length > 90 -> "Connection interrupted. Tap Retry or use Offline mode."
         else -> clean.ifBlank { "Live voice connection lost." }
-    }
-}
-
-@Composable
-private fun LiveControlCircle(
-    icon: ImageVector,
-    contentDescription: String,
-    isActive: Boolean,
-    activeColor: Color,
-    onClick: () -> Unit,
-    testTag: String
-) {
-    val bgColor = if (isActive) activeColor.copy(alpha = 0.22f) else ZenithTheme.cardSurface.copy(alpha = 0.92f)
-    val iconTint = if (isActive) activeColor else ZenithTheme.textPrimary
-    val borderBrush = if (isActive) {
-        Brush.linearGradient(listOf(activeColor.copy(alpha = 0.72f), activeColor.copy(alpha = 0.35f)))
-    } else {
-        Brush.linearGradient(
-            colors = listOf(
-                Color.White.copy(alpha = if (ZenithTheme.isDark) 0.18f else 0.72f),
-                ZenithTheme.borderColor
-            )
-        )
-    }
-    Surface(
-        modifier = Modifier
-            .size(58.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick)
-            .testTag(testTag),
-        shape = CircleShape,
-        color = bgColor,
-        border = BorderStroke(width = if (isActive) 1.3.dp else 1.dp, brush = borderBrush)
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(imageVector = icon, contentDescription = contentDescription, tint = iconTint, modifier = Modifier.size(23.dp))
-        }
     }
 }

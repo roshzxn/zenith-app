@@ -1,14 +1,14 @@
 package com.zenith.app.data.ai.live
 
 import com.zenith.app.data.ai.GeminiAiService
-import com.zenith.app.data.util.AmountFormatter
-import com.zenith.app.data.util.NumberFormatStyle
 import com.zenith.app.data.models.AutoPayReminderEntity
 import com.zenith.app.data.models.BudgetEntity
 import com.zenith.app.data.models.SavingsGoalEntity
 import com.zenith.app.data.models.TransactionEntity
 import com.zenith.app.data.models.TransactionType
 import com.zenith.app.data.repository.FamilyTxAttribution
+import com.zenith.app.data.util.AmountFormatter
+import com.zenith.app.data.util.NumberFormatStyle
 import com.zenith.app.domain.FinancialContext
 import com.zenith.app.domain.FinancialMode
 import org.json.JSONArray
@@ -20,7 +20,8 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Pure abstraction over Zenith's data & UI actions so ZenithLiveToolExecutor is 100% JVM unit-testable.
+ * Pure abstraction over Zenith's data, settings & UI actions so ZenithLiveToolExecutor is 100% JVM unit-testable.
+ * Default implementations keep existing unit-test fakes concise and backward-compatible.
  */
 interface ZenithLiveToolHost {
     val currencySymbol: String
@@ -63,7 +64,33 @@ interface ZenithLiveToolHost {
     )
     fun setBalanceHidden(hidden: Boolean)
     fun switchMode(mode: FinancialMode): Boolean
+
+    // --- Full-App Control Extensions (with safe defaults) ---
+    fun updateTransaction(updated: TransactionEntity) {}
+    fun deleteBudget(budget: BudgetEntity) {}
+    fun updateSavingsGoalTarget(goal: SavingsGoalEntity, newTarget: Double) {}
+    fun deleteSavingsGoal(goal: SavingsGoalEntity) {}
+    fun togglePauseBill(reminder: AutoPayReminderEntity, paused: Boolean) {}
+    fun deleteBill(reminder: AutoPayReminderEntity) {}
+    fun createCategory(name: String, colorHex: String) {}
+    fun getSettingsSnapshot(): Map<String, String> = emptyMap()
+    /**
+     * Applies a setting change and returns Triple(humanLabel, oldDisplayValue, newDisplayValue)
+     * plus raw old value in a Pair? or null if unsupported/rejected.
+     */
+    fun applySetting(key: String, rawValue: String): SettingChangeOutcome? = null
+    fun manageHomeWidget(action: String, widgetName: String?): String? = null
+    fun runAppAction(action: String): String? = null
+    fun onNavigateRedirect() {}
+    fun onRequestEndSession(closeApp: Boolean, reason: String) {}
 }
+
+data class SettingChangeOutcome(
+    val label: String,
+    val oldDisplayValue: String,
+    val newDisplayValue: String,
+    val rawOldValue: String
+)
 
 data class ToolExecutionResult(
     val toolResponse: LiveToolResponse,
@@ -82,14 +109,23 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
             "get_upcoming_bills" -> handleGetUpcomingBills(call.args)
             "get_family_breakdown" -> handleGetFamilyBreakdown(call.args)
             "log_transaction" -> handleLogTransaction(call.args)
+            "edit_transaction" -> handleEditTransaction(call.args)
+            "delete_transaction" -> handleDeleteTransaction(call.args)
             "set_budget" -> handleSetBudget(call.args)
             "manage_savings_goal" -> handleManageSavingsGoal(call.args)
             "add_bill_reminder" -> handleAddBillReminder(call.args)
+            "update_bill_reminder" -> handleUpdateBillReminder(call.args)
             "mark_bill_paid" -> handleMarkBillPaid(call.args)
+            "manage_category" -> handleManageCategory(call.args)
+            "get_app_settings" -> handleGetAppSettings()
+            "update_app_setting" -> handleUpdateAppSetting(call.args)
+            "manage_home_widgets" -> handleManageHomeWidgets(call.args)
             "undo_last_transaction" -> handleUndoLastTransaction()
             "navigate_app" -> handleNavigateApp(call.args)
+            "run_app_action" -> handleRunAppAction(call.args)
             "set_balance_privacy" -> handleSetBalancePrivacy(call.args)
             "switch_ledger_mode" -> handleSwitchLedgerMode(call.args)
+            "end_voice_session" -> handleEndVoiceSession(call.args)
             else -> JSONObject().put("error", "Unknown tool: ${call.name}") to null
         }
 
@@ -135,8 +171,8 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
             heading = label,
             metrics = listOf(
                 "Balance" to "$sym${formatCompact(netAll)}",
-                "Income" to "$sym${formatCompact(totalIncome)}",
-                "Spent" to "$sym${formatCompact(totalExpense)}"
+                "Income" to "+$sym${formatCompact(totalIncome)}",
+                "Spent" to "-$sym${formatCompact(totalExpense)}"
             )
         )
         return json to card
@@ -147,6 +183,7 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
         val targetCat = args.optString("category", "").trim()
         val expenses = filterByPeriod(activeNonDeletedTransactions(), period)
             .filter { it.type == TransactionType.EXPENSE }
+        val totalSpent = expenses.sumOf { it.amount }
         val grouped = expenses.groupBy { safeEnglish(it.category, "Other") }
             .mapValues { (_, list) -> list.sumOf { it.amount } }
             .toList()
@@ -181,15 +218,32 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
         }
 
         val categoriesArr = JSONArray()
-        grouped.take(8).forEach { (cat, amt) ->
-            categoriesArr.put(JSONObject().put("category", cat).put("amount", round2(amt)))
+        val chartItems = mutableListOf<ChartBarItem>()
+        grouped.take(8).forEachIndexed { idx, (cat, amt) ->
+            val pct = if (totalSpent > 0.0) ((amt / totalSpent) * 100.0).roundToInt() else 0
+            categoriesArr.put(JSONObject().put("category", cat).put("amount", round2(amt)).put("percent", pct))
+            if (idx < 5) {
+                chartItems.add(ChartBarItem(label = cat, amount = amt, percent = pct, colorIndex = idx))
+            }
         }
-        json.put("total_expense", round2(expenses.sumOf { it.amount }))
+        json.put("total_expense", round2(totalSpent))
             .put("categories", categoriesArr)
 
-        val metrics = grouped.take(3).map { (cat, amt) -> cat to "$sym${formatCompact(amt)}" }
-        val card = if (metrics.isNotEmpty()) {
-            LiveActionCard.MetricSummary(heading = "Top Categories", metrics = metrics)
+        val periodLabel = when (period) {
+            "today" -> "Today"
+            "week" -> "This Week"
+            "last_month" -> "Last Month"
+            "all" -> "All Time"
+            else -> "This Month"
+        }
+        val card = if (chartItems.isNotEmpty()) {
+            LiveActionCard.CategoryChart(
+                heading = "Spending Breakdown",
+                periodLabel = periodLabel,
+                items = chartItems,
+                totalAmount = totalSpent,
+                currencySymbol = sym
+            )
         } else {
             null
         }
@@ -200,7 +254,7 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
         val query = args.optString("query", "").trim()
         val category = args.optString("category", "").trim()
         val typeStr = args.optString("type", "").trim().uppercase()
-        val limit = args.optInt("limit", 5).coerceIn(1, 10)
+        val limit = args.optInt("limit", 6).coerceIn(1, 10)
 
         val matches = activeNonDeletedTransactions()
             .sortedByDescending { it.dateMillis }
@@ -214,16 +268,33 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
 
         val fmt = SimpleDateFormat("dd MMM", Locale.US)
         val arr = JSONArray()
+        val previewItems = mutableListOf<TransactionPreviewItem>()
         // Explicitly redact PII: omit upiId, upiTransactionId, receiptImageUri, and raw note
         matches.forEach { tx ->
+            val cleanTitle = safeEnglish(tx.title, "Entry")
+            val cleanCategory = safeEnglish(tx.category, "Other")
+            val cleanMethod = safeEnglish(tx.paymentMethod, "UPI")
+            val dateLabel = fmt.format(Date(tx.dateMillis))
             arr.put(
                 JSONObject()
-                    .put("title", safeEnglish(tx.title, "Entry"))
+                    .put("title", cleanTitle)
                     .put("amount", round2(tx.amount))
                     .put("type", tx.type.name)
-                    .put("category", safeEnglish(tx.category, "Other"))
-                    .put("payment_method", safeEnglish(tx.paymentMethod, "UPI"))
-                    .put("date", fmt.format(Date(tx.dateMillis)))
+                    .put("category", cleanCategory)
+                    .put("payment_method", cleanMethod)
+                    .put("date", dateLabel)
+            )
+            previewItems.add(
+                TransactionPreviewItem(
+                    txId = tx.id,
+                    title = cleanTitle,
+                    category = cleanCategory,
+                    paymentMethod = cleanMethod,
+                    dateLabel = dateLabel,
+                    amount = tx.amount,
+                    isIncome = tx.type == TransactionType.INCOME,
+                    currencySymbol = host.currencySymbol
+                )
             )
         }
 
@@ -231,7 +302,23 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
             .put("currency", host.currencySymbol)
             .put("count", matches.size)
             .put("transactions", arr)
-        return json to null
+
+        val heading = when {
+            query.isNotBlank() -> "Results for \"${safeEnglish(query, query)}\""
+            category.isNotBlank() -> safeEnglish(category, "Transactions")
+            else -> "Recent Transactions"
+        }
+        val card = if (previewItems.isNotEmpty()) {
+            LiveActionCard.TransactionList(heading = heading, items = previewItems)
+        } else {
+            LiveActionCard.QuickStatus(
+                title = "No matching entries",
+                subtitle = "Try another keyword or category",
+                iconKind = "FILTER",
+                accentKind = "INDIGO"
+            )
+        }
+        return json to card
     }
 
     private fun handleGetBudgetsStatus(): Pair<JSONObject, LiveActionCard?> {
@@ -240,7 +327,7 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
             .filter { it.type == TransactionType.EXPENSE }
         val sym = host.currencySymbol
         val arr = JSONArray()
-        var firstCard: LiveActionCard.BudgetStatus? = null
+        val items = mutableListOf<LiveActionCard.BudgetStatus>()
 
         activeBudgets.forEach { b ->
             val spent = if (b.categoryName.equals("Overall", ignoreCase = true)) {
@@ -258,28 +345,51 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
                     .put("remaining", round2((b.monthlyLimit - spent).coerceAtLeast(0.0)))
                     .put("percent_used", pct)
             )
-            if (firstCard == null) {
-                firstCard = LiveActionCard.BudgetStatus(
+            items.add(
+                LiveActionCard.BudgetStatus(
                     category = cat,
                     spent = spent,
                     limit = b.monthlyLimit,
                     currencySymbol = sym
                 )
-            }
+            )
         }
+
+        val overall = items.firstOrNull { it.category.equals("Overall", ignoreCase = true) }
+        val totalLimit = overall?.limit ?: items.sumOf { it.limit }
+        val totalSpent = overall?.spent ?: items.sumOf { it.spent }
 
         val json = JSONObject()
             .put("currency", sym)
             .put("count", activeBudgets.size)
+            .put("total_limit", round2(totalLimit))
+            .put("total_spent", round2(totalSpent))
             .put("budgets", arr)
-        return json to firstCard
+
+        val card = if (items.isNotEmpty()) {
+            LiveActionCard.BudgetsOverview(
+                heading = "Budgets Overview",
+                totalSpent = totalSpent,
+                totalLimit = totalLimit,
+                currencySymbol = sym,
+                items = items.take(4)
+            )
+        } else {
+            LiveActionCard.QuickStatus(
+                title = "No active budgets",
+                subtitle = "Say \"Set food budget to 5000\" to create one",
+                iconKind = "DONE",
+                accentKind = "INDIGO"
+            )
+        }
+        return json to card
     }
 
     private fun handleGetSavingsGoals(): Pair<JSONObject, LiveActionCard?> {
         val goals = host.savingsGoals.filter { !it.isDeleted }
         val sym = host.currencySymbol
         val arr = JSONArray()
-        var firstCard: LiveActionCard.GoalStatus? = null
+        val items = mutableListOf<LiveActionCard.GoalStatus>()
 
         goals.forEach { g ->
             val pct = if (g.targetAmount > 0) ((g.currentAmount / g.targetAmount) * 100).roundToInt() else 0
@@ -291,26 +401,30 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
                     .put("target", round2(g.targetAmount))
                     .put("percent_complete", pct)
             )
-            if (firstCard == null) {
-                firstCard = LiveActionCard.GoalStatus(
+            items.add(
+                LiveActionCard.GoalStatus(
                     title = cleanTitle,
                     current = g.currentAmount,
                     target = g.targetAmount,
                     currencySymbol = sym
                 )
-            }
+            )
         }
 
         val json = JSONObject()
             .put("currency", sym)
             .put("count", goals.size)
             .put("goals", arr)
-        return json to firstCard
+        val card = if (items.isNotEmpty()) {
+            LiveActionCard.GoalsOverview(heading = "Savings Goals", items = items.take(4))
+        } else null
+        return json to card
     }
 
     private fun handleGetUpcomingBills(args: JSONObject): Pair<JSONObject, LiveActionCard?> {
         val daysAhead = args.optInt("days_ahead", 14).coerceIn(1, 90)
         val now = System.currentTimeMillis()
+        val startOfToday = startOfDayMillis(now)
         val cutoff = now + (daysAhead.toLong() * 24L * 3600L * 1000L)
         val fmt = SimpleDateFormat("dd MMM", Locale.US)
         val sym = host.currencySymbol
@@ -321,9 +435,17 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
 
         val arr = JSONArray()
         val cardItems = mutableListOf<String>()
+        val structured = mutableListOf<BillPreviewItem>()
         upcoming.forEach { r ->
             val cleanTitle = safeEnglish(r.title, "Bill")
             val dueStr = fmt.format(Date(r.nextDueDateMillis))
+            val daysDiff = ((startOfDayMillis(r.nextDueDateMillis) - startOfToday) / (24L * 3600L * 1000L)).toInt()
+            val (urgency, dueBadge) = when {
+                daysDiff < 0 -> "OVERDUE" to "Overdue"
+                daysDiff == 0 -> "TODAY" to "Today"
+                daysDiff == 1 -> "TODAY" to "Tomorrow"
+                else -> "UPCOMING" to "Due $dueStr"
+            }
             arr.put(
                 JSONObject()
                     .put("title", cleanTitle)
@@ -333,7 +455,17 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
                     .put("is_auto_debit", r.isAutoDebit)
             )
             if (cardItems.size < 4) {
-                cardItems.add("$cleanTitle - $sym${formatCompact(r.amount)} (due $dueStr)")
+                val amtStr = "$sym${formatCompact(r.amount)}"
+                cardItems.add("$cleanTitle - $amtStr (due $dueStr)")
+                structured.add(
+                    BillPreviewItem(
+                        title = cleanTitle,
+                        amountLabel = amtStr,
+                        dueLabel = dueBadge,
+                        urgency = urgency,
+                        isAutoDebit = r.isAutoDebit
+                    )
+                )
             }
         }
 
@@ -342,8 +474,8 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
             .put("days_ahead", daysAhead)
             .put("count", upcoming.size)
             .put("bills", arr)
-        val card = if (cardItems.isNotEmpty()) {
-            LiveActionCard.BillsList(heading = "Upcoming Bills", items = cardItems)
+        val card = if (structured.isNotEmpty()) {
+            LiveActionCard.BillsList(heading = "Upcoming Bills", items = cardItems, structuredItems = structured)
         } else null
         return json to card
     }
@@ -355,6 +487,7 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
         val period = args.optString("period", "this_month").lowercase()
         val expenses = filterByPeriod(activeNonDeletedTransactions(), period)
             .filter { it.type == TransactionType.EXPENSE }
+        val total = expenses.sumOf { it.amount }
 
         val byMember = mutableMapOf<String, Double>()
         expenses.forEach { tx ->
@@ -366,19 +499,27 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
         val sorted = byMember.toList().sortedByDescending { it.second }
         val sym = host.currencySymbol
         val arr = JSONArray()
-        sorted.forEach { (name, amt) ->
-            arr.put(JSONObject().put("member", name).put("spent", round2(amt)))
+        val chartItems = mutableListOf<ChartBarItem>()
+        sorted.forEachIndexed { idx, (name, amt) ->
+            val pct = if (total > 0.0) ((amt / total) * 100.0).roundToInt() else 0
+            arr.put(JSONObject().put("member", name).put("spent", round2(amt)).put("percent", pct))
+            if (idx < 5) {
+                chartItems.add(ChartBarItem(label = name, amount = amt, percent = pct, colorIndex = idx))
+            }
         }
         val json = JSONObject()
             .put("family_name", safeEnglish(host.financialContext.activeFamily?.name ?: "Family", "Family"))
             .put("period", period)
             .put("currency", sym)
+            .put("total_spent", round2(total))
             .put("members", arr)
 
-        val card = if (sorted.isNotEmpty()) {
-            LiveActionCard.MetricSummary(
+        val card = if (chartItems.isNotEmpty()) {
+            LiveActionCard.FamilyChart(
                 heading = "Family Spending",
-                metrics = sorted.take(3).map { (name, amt) -> name to "$sym${formatCompact(amt)}" }
+                items = chartItems,
+                totalAmount = total,
+                currencySymbol = sym
             )
         } else null
         return json to card
@@ -441,12 +582,106 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
             .put("payment_method", paymentMethod) to card
     }
 
+    private fun handleEditTransaction(args: JSONObject): Pair<JSONObject, LiveActionCard?> {
+        val matchQuery = args.optString("match_query", "latest").trim()
+        val target = findTransactionByQuery(matchQuery)
+            ?: return JSONObject().put("error", "No transaction found matching \"$matchQuery\".") to null
+
+        val newTitle = args.optString("new_title", "").trim().takeIf { it.isNotBlank() }?.let { safeEnglish(it, target.title) } ?: target.title
+        val rawAmt = if (args.has("new_amount")) args.optDouble("new_amount", -1.0) else target.amount
+        if (!rawAmt.isFinite() || rawAmt <= 0.0) {
+            return JSONObject().put("error", "New amount must be greater than zero.") to null
+        }
+        val newCategory = args.optString("new_category", "").trim().takeIf { it.isNotBlank() }?.let { safeEnglish(it, target.category) } ?: target.category
+        val newMethod = args.optString("new_payment_method", "").trim().takeIf { it.isNotBlank() }?.let { safeEnglish(it, target.paymentMethod) } ?: target.paymentMethod
+        val newType = args.optString("new_type", "").trim().uppercase().let {
+            when (it) {
+                "INCOME" -> TransactionType.INCOME
+                "EXPENSE" -> TransactionType.EXPENSE
+                else -> target.type
+            }
+        }
+        val newNote = if (args.has("new_note")) safeEnglish(args.optString("new_note", ""), "") else target.note
+
+        val updated = target.copy(
+            title = newTitle,
+            amount = rawAmt,
+            category = newCategory,
+            paymentMethod = newMethod,
+            type = newType,
+            note = newNote,
+            updatedAt = System.currentTimeMillis()
+        )
+        host.updateTransaction(updated)
+
+        val sym = host.currencySymbol
+        val undoPayload = JSONObject()
+            .put("tx_id", target.id)
+            .put("title", target.title)
+            .put("amount", target.amount)
+            .put("category", target.category)
+            .put("payment_method", target.paymentMethod)
+            .put("type", target.type.name)
+            .put("note", target.note)
+            .toString()
+
+        val card = LiveActionCard.SettingChanged(
+            settingKey = "tx_edit_${target.id}",
+            settingLabel = "Updated Transaction",
+            oldValue = "${safeEnglish(target.title, "Entry")} $sym${formatCompact(target.amount)}",
+            newValue = "$newTitle $sym${formatCompact(rawAmt)}",
+            undoPayloadJson = undoPayload
+        )
+        return JSONObject()
+            .put("status", "updated")
+            .put("title", newTitle)
+            .put("amount", round2(rawAmt))
+            .put("category", newCategory) to card
+    }
+
+    private fun handleDeleteTransaction(args: JSONObject): Pair<JSONObject, LiveActionCard?> {
+        val matchQuery = args.optString("match_query", "latest").trim()
+        val target = findTransactionByQuery(matchQuery)
+            ?: return JSONObject().put("error", "No transaction found matching \"$matchQuery\".") to null
+        val cleanTitle = safeEnglish(target.title, "Transaction")
+        val payload = JSONObject().put("tx_id", target.id).put("title", cleanTitle).toString()
+        val card = LiveActionCard.PendingConfirmation(
+            kind = PendingConfirmKind.DELETE_TRANSACTION,
+            title = "Delete Transaction?",
+            subtitle = "$cleanTitle • ${host.currencySymbol}${formatCompact(target.amount)} (${safeEnglish(target.category, "Other")})",
+            confirmLabel = "Delete",
+            payloadJson = payload
+        )
+        return JSONObject()
+            .put("status", "pending_confirmation")
+            .put("title", cleanTitle)
+            .put("amount", round2(target.amount))
+            .put("reason", "Ask the user to confirm deletion on screen.") to card
+    }
+
     private fun handleSetBudget(args: JSONObject): Pair<JSONObject, LiveActionCard?> {
         val ctx = host.financialContext
         if (ctx.isFamilyModeActive && ctx.membershipRole?.canAdmin() != true) {
             return JSONObject().put("error", "Only family owners or admins can update family budgets.") to null
         }
+        val action = args.optString("action", "UPSERT").uppercase()
         val category = safeEnglish(args.optString("category", "Overall"), "Overall")
+
+        if (action == "DELETE") {
+            val match = host.budgets.firstOrNull { !it.isDeleted && it.categoryName.equals(category, ignoreCase = true) }
+                ?: host.budgets.firstOrNull { !it.isDeleted && it.categoryName.contains(category, ignoreCase = true) }
+                ?: return JSONObject().put("error", "No budget found for \"$category\".") to null
+            val payload = JSONObject().put("budget_id", match.id).put("category", safeEnglish(match.categoryName, category)).toString()
+            return JSONObject().put("status", "pending_confirmation").put("category", match.categoryName) to
+                LiveActionCard.PendingConfirmation(
+                    kind = PendingConfirmKind.DELETE_BUDGET,
+                    title = "Delete Budget?",
+                    subtitle = "${safeEnglish(match.categoryName, category)} • ${host.currencySymbol}${formatCompact(match.monthlyLimit)}",
+                    confirmLabel = "Delete",
+                    payloadJson = payload
+                )
+        }
+
         val limit = args.optDouble("limit", 0.0)
         if (!limit.isFinite() || limit <= 0.0) {
             return JSONObject().put("error", "Budget limit must be greater than zero.") to null
@@ -477,11 +712,43 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
     private fun handleManageSavingsGoal(args: JSONObject): Pair<JSONObject, LiveActionCard?> {
         val action = args.optString("action", "CREATE").uppercase()
         val title = safeEnglish(args.optString("title", "Savings Goal"), "Savings Goal")
+        val sym = host.currencySymbol
+
+        if (action == "DELETE") {
+            val match = host.savingsGoals.firstOrNull { !it.isDeleted && it.title.equals(title, ignoreCase = true) }
+                ?: host.savingsGoals.firstOrNull { !it.isDeleted && it.title.contains(title, ignoreCase = true) }
+                ?: return JSONObject().put("error", "No matching savings goal found for \"$title\".") to null
+            val payload = JSONObject().put("goal_id", match.id).put("title", safeEnglish(match.title, title)).toString()
+            return JSONObject().put("status", "pending_confirmation").put("title", match.title) to
+                LiveActionCard.PendingConfirmation(
+                    kind = PendingConfirmKind.DELETE_GOAL,
+                    title = "Delete Savings Goal?",
+                    subtitle = "${safeEnglish(match.title, title)} • $sym${formatCompact(match.currentAmount)} / $sym${formatCompact(match.targetAmount)}",
+                    confirmLabel = "Delete",
+                    payloadJson = payload
+                )
+        }
+
         val amount = args.optDouble("amount", 0.0)
         if (!amount.isFinite() || amount <= 0.0) {
             return JSONObject().put("error", "Amount must be greater than zero.") to null
         }
-        val sym = host.currencySymbol
+
+        if (action == "UPDATE_TARGET") {
+            val match = host.savingsGoals.firstOrNull { !it.isDeleted && it.title.equals(title, ignoreCase = true) }
+                ?: host.savingsGoals.firstOrNull { !it.isDeleted && it.title.contains(title, ignoreCase = true) }
+                ?: return JSONObject().put("error", "No matching savings goal found for \"$title\".") to null
+            host.updateSavingsGoalTarget(match, amount)
+            return JSONObject()
+                .put("status", "updated")
+                .put("title", safeEnglish(match.title, title))
+                .put("new_target", round2(amount)) to LiveActionCard.GoalStatus(
+                title = safeEnglish(match.title, title),
+                current = match.currentAmount,
+                target = amount,
+                currencySymbol = sym
+            )
+        }
 
         if (action == "DEPOSIT") {
             val match = host.savingsGoals.firstOrNull { !it.isDeleted && it.title.equals(title, ignoreCase = true) }
@@ -526,9 +793,19 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
         val isAutoDebit = args.optBoolean("is_auto_debit", true)
 
         host.addBillReminder(title, amount, category, dueDay, frequency, isAutoDebit)
+        val amtStr = "${host.currencySymbol}${formatCompact(amount)}"
         val card = LiveActionCard.BillsList(
             heading = "Reminder Added",
-            items = listOf("$title - ${host.currencySymbol}${formatCompact(amount)} on day $dueDay ($frequency)")
+            items = listOf("$title - $amtStr on day $dueDay ($frequency)"),
+            structuredItems = listOf(
+                BillPreviewItem(
+                    title = title,
+                    amountLabel = amtStr,
+                    dueLabel = "Day $dueDay",
+                    urgency = "UPCOMING",
+                    isAutoDebit = isAutoDebit
+                )
+            )
         )
         return JSONObject()
             .put("status", "created")
@@ -536,6 +813,40 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
             .put("amount", round2(amount))
             .put("due_day", dueDay)
             .put("frequency", frequency) to card
+    }
+
+    private fun handleUpdateBillReminder(args: JSONObject): Pair<JSONObject, LiveActionCard?> {
+        val action = args.optString("action", "PAUSE").uppercase()
+        val titleQuery = args.optString("reminder_title", "").trim()
+        val match = host.autoPayReminders.firstOrNull { !it.isDeleted && it.title.equals(titleQuery, ignoreCase = true) }
+            ?: host.autoPayReminders.firstOrNull { !it.isDeleted && it.title.contains(titleQuery, ignoreCase = true) }
+            ?: return JSONObject().put("error", "No bill reminder found matching \"$titleQuery\".") to null
+        val cleanTitle = safeEnglish(match.title, "Bill")
+
+        return when (action) {
+            "PAUSE" -> {
+                host.togglePauseBill(match, true)
+                JSONObject().put("status", "paused").put("title", cleanTitle) to
+                    LiveActionCard.QuickStatus(title = "Bill Paused", subtitle = cleanTitle, iconKind = "BILL", accentKind = "AMBER")
+            }
+            "RESUME" -> {
+                host.togglePauseBill(match, false)
+                JSONObject().put("status", "resumed").put("title", cleanTitle) to
+                    LiveActionCard.QuickStatus(title = "Bill Resumed", subtitle = cleanTitle, iconKind = "BILL", accentKind = "GREEN")
+            }
+            "DELETE" -> {
+                val payload = JSONObject().put("reminder_id", match.id).put("title", cleanTitle).toString()
+                JSONObject().put("status", "pending_confirmation").put("title", cleanTitle) to
+                    LiveActionCard.PendingConfirmation(
+                        kind = PendingConfirmKind.DELETE_BILL,
+                        title = "Delete Bill Reminder?",
+                        subtitle = "$cleanTitle • ${host.currencySymbol}${formatCompact(match.amount)}",
+                        confirmLabel = "Delete",
+                        payloadJson = payload
+                    )
+            }
+            else -> JSONObject().put("error", "Unsupported bill action: $action") to null
+        }
     }
 
     private fun handleMarkBillPaid(args: JSONObject): Pair<JSONObject, LiveActionCard?> {
@@ -558,6 +869,70 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
             .put("title", cleanTitle)
             .put("amount", round2(match.amount))
             .put("reason", "Ask the user to confirm marking this bill as paid on screen.") to card
+    }
+
+    private fun handleManageCategory(args: JSONObject): Pair<JSONObject, LiveActionCard?> {
+        val name = safeEnglish(args.optString("name", "").trim(), "")
+        if (name.isBlank()) {
+            return JSONObject().put("error", "Category name cannot be blank.") to null
+        }
+        val colorHex = args.optString("color_hex", "#10B981").trim().ifBlank { "#10B981" }
+        host.createCategory(name, colorHex)
+        return JSONObject().put("status", "created").put("name", name) to
+            LiveActionCard.QuickStatus(title = "Category Added", subtitle = name, iconKind = "DONE", accentKind = "GREEN")
+    }
+
+    private fun handleGetAppSettings(): Pair<JSONObject, LiveActionCard?> {
+        val snapshot = host.getSettingsSnapshot()
+        val json = JSONObject()
+        snapshot.forEach { (k, v) -> json.put(k, v) }
+        val card = LiveActionCard.QuickStatus(
+            title = "App Settings",
+            subtitle = snapshot.entries.take(4).joinToString(" • ") { "${it.key}: ${it.value}" }.ifBlank { "Settings ready" },
+            iconKind = "DONE",
+            accentKind = "INDIGO"
+        )
+        return json to card
+    }
+
+    private fun handleUpdateAppSetting(args: JSONObject): Pair<JSONObject, LiveActionCard?> {
+        val key = args.optString("key", "").trim().lowercase()
+        val value = args.optString("value", "").trim()
+        if (key.isBlank() || value.isBlank()) {
+            return JSONObject().put("error", "Setting key and value are required.") to null
+        }
+        if (key in BLOCKED_SENSITIVE_SETTINGS) {
+            return JSONObject().put("error", "For security, \"$key\" must be changed manually in Profile settings.") to
+                LiveActionCard.QuickStatus(title = "Manual Action Required", subtitle = "Change $key inside Profile", iconKind = "CLOSE", accentKind = "AMBER")
+        }
+        val outcome = host.applySetting(key, value)
+            ?: return JSONObject().put("error", "Unsupported setting \"$key\" or invalid value \"$value\".") to null
+
+        val undoPayload = JSONObject()
+            .put("key", key)
+            .put("raw_old_value", outcome.rawOldValue)
+            .toString()
+        val card = LiveActionCard.SettingChanged(
+            settingKey = key,
+            settingLabel = outcome.label,
+            oldValue = outcome.oldDisplayValue,
+            newValue = outcome.newDisplayValue,
+            undoPayloadJson = undoPayload
+        )
+        return JSONObject()
+            .put("status", "updated")
+            .put("key", key)
+            .put("old_value", outcome.oldDisplayValue)
+            .put("new_value", outcome.newDisplayValue) to card
+    }
+
+    private fun handleManageHomeWidgets(args: JSONObject): Pair<JSONObject, LiveActionCard?> {
+        val action = args.optString("action", "").trim().uppercase()
+        val widgetName = args.optString("widget", "").trim().uppercase().takeIf { it.isNotBlank() }
+        val summary = host.manageHomeWidget(action, widgetName)
+            ?: return JSONObject().put("error", "Unable to update widget ($action ${widgetName.orEmpty()}).") to null
+        return JSONObject().put("status", "updated").put("summary", summary) to
+            LiveActionCard.QuickStatus(title = "Home Widgets Updated", subtitle = summary, iconKind = "WIDGET", accentKind = "CYAN")
     }
 
     private fun handleUndoLastTransaction(): Pair<JSONObject, LiveActionCard?> {
@@ -592,15 +967,41 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
             }
         }
         host.navigate(screen, filterCategory, filterQuery, filterType)
+        host.onNavigateRedirect()
         val label = "Opened ${screen.replace('_', ' ').replaceFirstChar { it.uppercase() }}"
-        return JSONObject().put("status", "navigated").put("screen", screen) to LiveActionCard.NavigationNotice(label = label)
+        return JSONObject().put("status", "navigated").put("screen", screen).put("minimized_voice", true) to
+            LiveActionCard.NavigationNotice(label = label, targetScreen = screen)
+    }
+
+    private fun handleRunAppAction(args: JSONObject): Pair<JSONObject, LiveActionCard?> {
+        val action = args.optString("action", "").trim().lowercase()
+        if (action.isBlank()) {
+            return JSONObject().put("error", "Action is required.") to null
+        }
+        val resultMsg = host.runAppAction(action)
+            ?: return JSONObject().put("error", "Unknown or unavailable action: $action") to null
+
+        if (action in AUTO_MINIMIZE_ACTIONS) {
+            host.onNavigateRedirect()
+        }
+        val (iconKind, accentKind) = when (action) {
+            "sync_now" -> "SYNC" to "GREEN"
+            "clear_filters" -> "FILTER" to "CYAN"
+            "generate_ai_advice" -> "AI" to "INDIGO"
+            "close_current_modal" -> "CLOSE" to "CYAN"
+            "open_widget_customizer", "pin_voice_widget" -> "WIDGET" to "CYAN"
+            else -> "DONE" to "CYAN"
+        }
+        return JSONObject().put("status", "ok").put("action", action).put("message", resultMsg) to
+            LiveActionCard.QuickStatus(title = resultMsg, subtitle = action.replace('_', ' ').replaceFirstChar { it.uppercase() }, iconKind = iconKind, accentKind = accentKind)
     }
 
     private fun handleSetBalancePrivacy(args: JSONObject): Pair<JSONObject, LiveActionCard?> {
         val hidden = args.optBoolean("hidden", true)
         host.setBalanceHidden(hidden)
         val label = if (hidden) "Balances hidden" else "Balances visible"
-        return JSONObject().put("status", "updated").put("hidden", hidden) to LiveActionCard.NavigationNotice(label = label)
+        return JSONObject().put("status", "updated").put("hidden", hidden) to
+            LiveActionCard.QuickStatus(title = label, subtitle = "Privacy updated", iconKind = "DONE", accentKind = "CYAN")
     }
 
     private fun handleSwitchLedgerMode(args: JSONObject): Pair<JSONObject, LiveActionCard?> {
@@ -609,14 +1010,49 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
         val ok = host.switchMode(target)
         return if (ok) {
             JSONObject().put("status", "switched").put("mode", target.name) to
-                LiveActionCard.NavigationNotice(label = "Switched to ${target.name.lowercase().replaceFirstChar { it.uppercase() }} mode")
+                LiveActionCard.NavigationNotice(
+                    label = "Switched to ${target.name.lowercase().replaceFirstChar { it.uppercase() }} mode",
+                    targetScreen = "home"
+                )
         } else {
             JSONObject().put("error", "Family Vault is not enabled or no active family is linked.") to null
         }
     }
 
+    private fun handleEndVoiceSession(args: JSONObject): Pair<JSONObject, LiveActionCard?> {
+        val closeApp = args.optBoolean("close_app", false)
+        val reason = args.optString("reason", if (closeApp) "close_app" else "bye")
+        host.onRequestEndSession(closeApp = closeApp, reason = reason)
+        // Dedicated Closing farewell pill and orb state handle exit visually without a redundant card.
+        return JSONObject()
+            .put("status", "closing")
+            .put("close_app", closeApp)
+            .put("note", "Speak one brief warm farewell now.") to null
+    }
+
+    private fun findTransactionByQuery(query: String): TransactionEntity? {
+        val active = activeNonDeletedTransactions().sortedByDescending { it.dateMillis }
+        if (active.isEmpty()) return null
+        if (query.isBlank() || query.equals("latest", ignoreCase = true) || query.equals("last", ignoreCase = true)) {
+            return active.first()
+        }
+        return active.firstOrNull { safeEnglish(it.title).equals(query, ignoreCase = true) }
+            ?: active.firstOrNull { safeEnglish(it.title).contains(query, ignoreCase = true) }
+            ?: active.firstOrNull { safeEnglish(it.category).contains(query, ignoreCase = true) }
+    }
+
     private fun activeNonDeletedTransactions(): List<TransactionEntity> =
         host.allTransactions.filter { !it.isDeleted }
+
+    private fun startOfDayMillis(millis: Long): Long {
+        return Calendar.getInstance().apply {
+            timeInMillis = millis
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
 
     private fun filterByPeriod(txs: List<TransactionEntity>, period: String): List<TransactionEntity> {
         if (period == "all") return txs
@@ -671,5 +1107,16 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
         val decimals = if (v % 1.0 == 0.0) 0 else 2
         val style = if (host.currencySymbol == "₹") NumberFormatStyle.INDIAN else NumberFormatStyle.INTERNATIONAL
         return AmountFormatter.formatNumber(v, decimalPlaces = decimals, style = style)
+    }
+
+    companion object {
+        private val BLOCKED_SENSITIVE_SETTINGS = setOf(
+            "app_lock_enabled", "delete_account", "clear_local_data", "sign_out", "wipe_data"
+        )
+        private val AUTO_MINIMIZE_ACTIONS = setOf(
+            "generate_ai_advice", "check_updates", "open_widget_customizer",
+            "open_export", "open_backup", "open_family_manage",
+            "open_family_chat", "open_api_key_settings", "minimize_voice"
+        )
     }
 }

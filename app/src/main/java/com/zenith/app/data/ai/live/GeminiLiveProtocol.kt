@@ -30,6 +30,12 @@ enum class LiveVoiceOption(
     }
 }
 
+enum class LiveDetectedLanguage(val badgeLabel: String) {
+    AUTO("Auto"),
+    ENGLISH("EN"),
+    TAMIL("Tamil")
+}
+
 sealed interface LiveSessionState {
     data object Idle : LiveSessionState
     data object Connecting : LiveSessionState
@@ -39,6 +45,7 @@ sealed interface LiveSessionState {
     data object Speaking : LiveSessionState
     data object Muted : LiveSessionState
     data object Reconnecting : LiveSessionState
+    data class Closing(val farewellText: String, val closeApp: Boolean = false) : LiveSessionState
     data class Error(val message: String, val recoverable: Boolean = true) : LiveSessionState
 }
 
@@ -74,6 +81,32 @@ data class LiveTranscriptEntry(
     val timestamp: Long = System.currentTimeMillis()
 )
 
+data class ChartBarItem(
+    val label: String,
+    val amount: Double,
+    val percent: Int,
+    val colorIndex: Int = 0
+)
+
+data class TransactionPreviewItem(
+    val txId: Long,
+    val title: String,
+    val category: String,
+    val paymentMethod: String,
+    val dateLabel: String,
+    val amount: Double,
+    val isIncome: Boolean,
+    val currencySymbol: String
+)
+
+data class BillPreviewItem(
+    val title: String,
+    val amountLabel: String,
+    val dueLabel: String,
+    val urgency: String, // "OVERDUE", "TODAY", "UPCOMING"
+    val isAutoDebit: Boolean
+)
+
 sealed interface LiveActionCard {
     val cardId: String
 
@@ -88,6 +121,12 @@ sealed interface LiveActionCard {
         val paymentMethod: String,
         val currencySymbol: String,
         val isUndone: Boolean = false
+    ) : LiveActionCard
+
+    data class TransactionList(
+        override val cardId: String = java.util.UUID.randomUUID().toString(),
+        val heading: String,
+        val items: List<TransactionPreviewItem>
     ) : LiveActionCard
 
     data class PendingConfirmation(
@@ -107,12 +146,38 @@ sealed interface LiveActionCard {
         val metrics: List<Pair<String, String>>
     ) : LiveActionCard
 
+    data class CategoryChart(
+        override val cardId: String = java.util.UUID.randomUUID().toString(),
+        val heading: String,
+        val periodLabel: String,
+        val items: List<ChartBarItem>,
+        val totalAmount: Double,
+        val currencySymbol: String
+    ) : LiveActionCard
+
+    data class FamilyChart(
+        override val cardId: String = java.util.UUID.randomUUID().toString(),
+        val heading: String,
+        val items: List<ChartBarItem>,
+        val totalAmount: Double,
+        val currencySymbol: String
+    ) : LiveActionCard
+
     data class BudgetStatus(
         override val cardId: String = java.util.UUID.randomUUID().toString(),
         val category: String,
         val spent: Double,
         val limit: Double,
         val currencySymbol: String
+    ) : LiveActionCard
+
+    data class BudgetsOverview(
+        override val cardId: String = java.util.UUID.randomUUID().toString(),
+        val heading: String,
+        val totalSpent: Double,
+        val totalLimit: Double,
+        val currencySymbol: String,
+        val items: List<BudgetStatus>
     ) : LiveActionCard
 
     data class GoalStatus(
@@ -123,23 +188,53 @@ sealed interface LiveActionCard {
         val currencySymbol: String
     ) : LiveActionCard
 
+    data class GoalsOverview(
+        override val cardId: String = java.util.UUID.randomUUID().toString(),
+        val heading: String,
+        val items: List<GoalStatus>
+    ) : LiveActionCard
+
     data class BillsList(
         override val cardId: String = java.util.UUID.randomUUID().toString(),
         val heading: String,
-        val items: List<String>
+        val items: List<String>,
+        val structuredItems: List<BillPreviewItem> = emptyList()
+    ) : LiveActionCard
+
+    data class SettingChanged(
+        override val cardId: String = java.util.UUID.randomUUID().toString(),
+        val settingKey: String,
+        val settingLabel: String,
+        val oldValue: String,
+        val newValue: String,
+        val undoPayloadJson: String = "{}",
+        val isUndone: Boolean = false
+    ) : LiveActionCard
+
+    data class QuickStatus(
+        override val cardId: String = java.util.UUID.randomUUID().toString(),
+        val title: String,
+        val subtitle: String,
+        val iconKind: String = "DONE", // "SYNC", "FILTER", "WIDGET", "AI", "BILL", "DONE", "CLOSE"
+        val accentKind: String = "CYAN" // "GREEN", "CYAN", "INDIGO", "AMBER", "RED"
     ) : LiveActionCard
 
     data class NavigationNotice(
         override val cardId: String = java.util.UUID.randomUUID().toString(),
-        val label: String
+        val label: String,
+        val targetScreen: String = ""
     ) : LiveActionCard
 }
 
 enum class PendingConfirmKind {
     LOG_TRANSACTION,
     UNDO_TRANSACTION,
+    DELETE_TRANSACTION,
     SET_BUDGET,
-    MARK_BILL_PAID
+    DELETE_BUDGET,
+    DELETE_GOAL,
+    MARK_BILL_PAID,
+    DELETE_BILL
 }
 
 object GeminiLiveProtocol {

@@ -77,6 +77,7 @@ import com.zenith.app.ui.components.UpiQrScanModal
 import com.zenith.app.ui.components.VoiceAiModal
 import com.zenith.app.ui.components.live.GeminiApiKeyDialog
 import com.zenith.app.ui.components.live.ZenithLiveAssistantScreen
+import com.zenith.app.ui.components.live.ZenithLiveMiniPill
 import com.zenith.app.ui.components.ZenithFloatingNavigationBar
 import com.zenith.app.ui.components.ZenithLogo
 import com.zenith.app.ui.screens.*
@@ -772,7 +773,10 @@ fun CashFlowMainApp(
     val appUpdateState by viewModel.appUpdateState.collectAsStateWithLifecycle()
     val showUpdateModal by viewModel.showUpdateModal.collectAsStateWithLifecycle()
     val isLiveVoiceShowing by viewModel.isLiveVoiceModeShowing.collectAsStateWithLifecycle()
+    val isLiveVoiceMinimized by viewModel.isLiveVoiceMinimized.collectAsStateWithLifecycle()
     val liveVoiceState by viewModel.liveVoiceState.collectAsStateWithLifecycle()
+    val hostActivity = LocalContext.current as? Activity
+    var liveSelectedTransactionForDetail by remember { mutableStateOf<TransactionEntity?>(null) }
     val liveShowCaptions by viewModel.liveShowCaptions.collectAsStateWithLifecycle()
     val showApiKeyDialog by viewModel.showApiKeyDialog.collectAsStateWithLifecycle()
     val apiKeyDialogFromVoice by viewModel.apiKeyDialogFromVoice.collectAsStateWithLifecycle()
@@ -830,14 +834,40 @@ fun CashFlowMainApp(
     }
 
     LaunchedEffect(Unit) {
+        viewModel.exitAppEvents.collect {
+            hostActivity?.finishAndRemoveTask()
+        }
+    }
+
+    LaunchedEffect(Unit) {
         viewModel.liveToolNavigationEvents.collect { tool ->
-            viewModel.closeLiveVoiceOverlay()
             when (tool) {
-                "manual_add" -> showAddDialog = true
-                "upi_pay" -> viewModel.openUpiDialog()
-                "scan_qr" -> viewModel.openUpiScanDialog()
-                "scan_receipt" -> viewModel.openReceiptDialog()
-                "family_chat" -> if (financialContext.activeFamily != null) showFamilyChatSheet = true
+                "close_current_modal" -> {
+                    showAddDialog = false
+                    activeFamilySetupTab = null
+                    showFamilyManageSheet = false
+                    showFamilyChatSheet = false
+                    showFamilyQuickQrScanner = false
+                    showFamilyInviteQrDialog = false
+                    selectedChatSharedTransaction = null
+                    liveSelectedTransactionForDetail = null
+                    viewModel.closeUpiDialog()
+                    viewModel.closeUpiScanDialog()
+                    viewModel.closeReceiptDialog()
+                    viewModel.closeApiKeyDialog()
+                    viewModel.dismissUpdateModal()
+                }
+                else -> {
+                    viewModel.minimizeLiveVoiceOverlay()
+                    when (tool) {
+                        "manual_add" -> showAddDialog = true
+                        "upi_pay" -> viewModel.openUpiDialog()
+                        "scan_qr" -> viewModel.openUpiScanDialog()
+                        "scan_receipt" -> viewModel.openReceiptDialog()
+                        "family_manage" -> showFamilyManageSheet = true
+                        "family_chat" -> if (financialContext.activeFamily != null) showFamilyChatSheet = true
+                    }
+                }
             }
         }
     }
@@ -1158,6 +1188,32 @@ fun CashFlowMainApp(
             )
         }
 
+        ZenithLiveMiniPill(
+            visible = isLiveVoiceShowing && isLiveVoiceMinimized,
+            state = liveVoiceState,
+            onExpand = viewModel::expandLiveVoiceOverlay,
+            onToggleMute = viewModel::toggleLiveVoiceMute,
+            onEnd = viewModel::closeLiveVoiceOverlay,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(start = 14.dp, end = 14.dp, bottom = 84.dp)
+        )
+
+        liveSelectedTransactionForDetail?.let { tx ->
+            TransactionDetailModal(
+                transaction = tx,
+                currencySymbol = uiState.currencySymbol,
+                onDismiss = { liveSelectedTransactionForDetail = null },
+                onDelete = { toDel ->
+                    onDeleteTxWithUndo(toDel)
+                    liveSelectedTransactionForDetail = null
+                },
+                onUpdate = onUpdateTx,
+                availableCategories = uiState.categories
+            )
+        }
+
         activeFamilySetupTab?.let { startTab ->
             com.zenith.app.ui.components.FamilySetupModal(
                 initialTab = startTab,
@@ -1474,7 +1530,7 @@ fun CashFlowMainApp(
 
         val liveReducedMotion = ZenithTheme.motionSpec.isReduced
         AnimatedVisibility(
-            visible = isLiveVoiceShowing,
+            visible = isLiveVoiceShowing && !isLiveVoiceMinimized,
             enter = if (liveReducedMotion) {
                 fadeIn(tween(1))
             } else {
@@ -1501,9 +1557,18 @@ fun CashFlowMainApp(
                 onSendText = viewModel::sendLiveVoiceText,
                 onConfirmCard = viewModel::confirmLiveVoiceCard,
                 onUndoLoggedCard = viewModel::undoLiveVoiceCard,
+                onUndoSettingCard = viewModel::undoLiveSettingCard,
+                onOpenTransaction = { txId ->
+                    val found = uiState.allTransactions.firstOrNull { it.id == txId && !it.isDeleted }
+                    if (found != null) {
+                        viewModel.minimizeLiveVoiceOverlay()
+                        liveSelectedTransactionForDetail = found
+                    }
+                },
+                onMinimize = viewModel::minimizeLiveVoiceOverlay,
                 onDismissCard = viewModel::dismissLiveVoiceCard,
                 onOpenApiKeySettings = {
-                    viewModel.closeLiveVoiceOverlay()
+                    viewModel.minimizeLiveVoiceOverlay()
                     viewModel.openApiKeyDialog(fromVoiceButton = true)
                 },
                 onSwitchToOffline = viewModel::switchLiveToOfflineVoice,

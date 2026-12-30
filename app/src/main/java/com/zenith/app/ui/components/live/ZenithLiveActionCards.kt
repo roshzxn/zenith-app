@@ -1,12 +1,18 @@
 package com.zenith.app.ui.components.live
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,32 +24,50 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Autorenew
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.NorthEast
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zenith.app.data.ai.live.BillPreviewItem
+import com.zenith.app.data.ai.live.ChartBarItem
 import com.zenith.app.data.ai.live.LiveActionCard
+import com.zenith.app.data.ai.live.TransactionPreviewItem
 import com.zenith.app.data.util.AmountFormatter
 import com.zenith.app.ui.theme.LocalNumberFormatStyle
 import com.zenith.app.ui.theme.ZenithTheme
@@ -51,35 +75,53 @@ import java.util.Locale
 
 private val TabularStyle = TextStyle(fontFeatureSettings = "tnum")
 
+private val ChartPalette = listOf(
+    Color(0xFF06B6D4), // Cyan
+    Color(0xFF6366F1), // Indigo
+    Color(0xFF10B981), // Emerald
+    Color(0xFFF59E0B), // Amber
+    Color(0xFFEC4899), // Pink
+    Color(0xFF8B5CF6)  // Violet
+)
+
 @Composable
 fun ZenithLiveActionCardItem(
     card: LiveActionCard,
     onConfirmPending: (String) -> Unit,
     onUndoLogged: (String) -> Unit,
     onDismiss: (String) -> Unit,
+    onUndoSetting: (String) -> Unit = {},
+    onOpenTransaction: (Long) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = ZenithTheme.cardSurface.copy(alpha = 0.94f),
+        color = ZenithTheme.cardSurface.copy(alpha = if (ZenithTheme.isDark) 0.88f else 0.96f),
         border = BorderStroke(
             width = 1.dp,
-            brush = Brush.linearGradient(
+            brush = Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = if (ZenithTheme.isDark) 0.18f else 0.7f),
-                    ZenithTheme.borderColor
+                    Color.White.copy(alpha = if (ZenithTheme.isDark) 0.22f else 0.85f),
+                    ZenithTheme.borderColor.copy(alpha = 0.7f)
                 )
             )
         )
     ) {
         when (card) {
             is LiveActionCard.LoggedTransaction -> LoggedTxContent(card, onUndoLogged, onDismiss)
+            is LiveActionCard.TransactionList -> TransactionListContent(card, onOpenTransaction, onDismiss)
             is LiveActionCard.PendingConfirmation -> PendingConfirmContent(card, onConfirmPending, onDismiss)
             is LiveActionCard.MetricSummary -> MetricSummaryContent(card, onDismiss)
+            is LiveActionCard.CategoryChart -> CategoryChartContent(card, onDismiss)
+            is LiveActionCard.FamilyChart -> FamilyChartContent(card, onDismiss)
             is LiveActionCard.BudgetStatus -> BudgetStatusContent(card, onDismiss)
+            is LiveActionCard.BudgetsOverview -> BudgetsOverviewContent(card, onDismiss)
             is LiveActionCard.GoalStatus -> GoalStatusContent(card, onDismiss)
+            is LiveActionCard.GoalsOverview -> GoalsOverviewContent(card, onDismiss)
             is LiveActionCard.BillsList -> BillsListContent(card, onDismiss)
+            is LiveActionCard.SettingChanged -> SettingChangedContent(card, onUndoSetting, onDismiss)
+            is LiveActionCard.QuickStatus -> QuickStatusContent(card, onDismiss)
             is LiveActionCard.NavigationNotice -> NavigationNoticeContent(card, onDismiss)
         }
     }
@@ -163,6 +205,124 @@ private fun LoggedTxContent(
 }
 
 @Composable
+private fun TransactionListContent(
+    card: LiveActionCard.TransactionList,
+    onOpenTransaction: (Long) -> Unit,
+    onDismiss: (String) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        CardHeaderRow(
+            icon = Icons.AutoMirrored.Rounded.ReceiptLong,
+            iconTint = ZenithTheme.accentCyan,
+            title = card.heading,
+            trailingPill = pluralCount(card.items.size, "item"),
+            onDismiss = { onDismiss(card.cardId) }
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        if (card.items.isEmpty()) {
+            Text(
+                text = "No matching transactions found.",
+                fontSize = 12.sp,
+                color = ZenithTheme.textSecondary,
+                modifier = Modifier.padding(vertical = 4.dp)
+            )
+        } else {
+            card.items.forEachIndexed { idx, item ->
+                if (idx > 0) {
+                    HorizontalDivider(
+                        color = ZenithTheme.borderColor.copy(alpha = 0.55f),
+                        modifier = Modifier.padding(vertical = 2.dp)
+                    )
+                }
+                TransactionMiniRow(
+                    item = item,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onOpenTransaction(item.txId)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransactionMiniRow(
+    item: TransactionPreviewItem,
+    onClick: () -> Unit
+) {
+    val accent = if (item.isIncome) ZenithTheme.accentGreen else ZenithTheme.accentRed
+    val dotColor = ChartPalette[kotlin.math.abs(item.category.hashCode()) % ChartPalette.size]
+    val initial = item.category.firstOrNull()?.uppercaseChar()?.toString() ?: "T"
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp, horizontal = 2.dp)
+            .testTag("live_tx_row_${item.txId}"),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(dotColor.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = initial,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = dotColor
+            )
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.title,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = ZenithTheme.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(1.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(
+                    text = item.dateLabel,
+                    fontSize = 10.5.sp,
+                    color = ZenithTheme.textSecondary,
+                    maxLines = 1
+                )
+                Surface(
+                    shape = RoundedCornerShape(5.dp),
+                    color = ZenithTheme.cardVariantSurface
+                ) {
+                    Text(
+                        text = item.paymentMethod,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = ZenithTheme.textSecondary,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = "${if (item.isIncome) "+" else "-"}${item.currencySymbol}${formatMoney(item.amount)}",
+            style = TabularStyle,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = accent
+        )
+    }
+}
+
+@Composable
 private fun PendingConfirmContent(
     card: LiveActionCard.PendingConfirmation,
     onConfirmPending: (String) -> Unit,
@@ -201,7 +361,7 @@ private fun PendingConfirmContent(
                     },
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (card.confirmLabel.equals("Delete", true)) ZenithTheme.accentRed else ZenithTheme.accentPreset.solidFill,
+                        containerColor = if (card.confirmLabel.contains("Delete", true)) ZenithTheme.accentRed else ZenithTheme.accentPreset.solidFill,
                         contentColor = Color.White
                     ),
                     modifier = Modifier.weight(1f).height(40.dp)
@@ -233,20 +393,234 @@ private fun MetricSummaryContent(card: LiveActionCard.MetricSummary, onDismiss: 
             }
         }
         Spacer(modifier = Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            card.metrics.forEach { (label, value) ->
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(ZenithTheme.cardVariantSurface)
-                        .padding(horizontal = 10.dp, vertical = 9.dp)
+        val heroMetric = card.metrics.firstOrNull()
+        val secondaryMetrics = if (card.metrics.size > 1) card.metrics.drop(1) else emptyList()
+        if (heroMetric != null && secondaryMetrics.size >= 2) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                ZenithTheme.accentPreset.swatchColor.copy(alpha = 0.22f),
+                                ZenithTheme.accentCyan.copy(alpha = 0.14f)
+                            )
+                        )
+                    )
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(label, fontSize = 10.5.sp, color = ZenithTheme.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(value, style = TabularStyle, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.textPrimary, maxLines = 1)
+                    Text(
+                        text = heroMetric.first,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ZenithTheme.textSecondary
+                    )
+                    Text(
+                        text = heroMetric.second,
+                        style = TabularStyle,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = ZenithTheme.textPrimary
+                    )
                 }
             }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                secondaryMetrics.forEachIndexed { idx, (label, value) ->
+                    val tileColor = when {
+                        label.contains("Income", true) -> ZenithTheme.accentGreen
+                        label.contains("Spent", true) || label.contains("Expense", true) -> ZenithTheme.accentRed
+                        idx == 0 -> ZenithTheme.accentCyan
+                        else -> ZenithTheme.accentAmber
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(tileColor.copy(alpha = 0.11f))
+                            .padding(horizontal = 10.dp, vertical = 9.dp)
+                    ) {
+                        Text(label, fontSize = 10.5.sp, color = tileColor, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(value, style = TabularStyle, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.textPrimary, maxLines = 1)
+                    }
+                }
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                card.metrics.forEachIndexed { idx, (label, value) ->
+                    val tileColor = if (idx == 0) ZenithTheme.accentCyan else ZenithTheme.accentPreset.swatchColor
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(tileColor.copy(alpha = 0.10f))
+                            .padding(horizontal = 10.dp, vertical = 9.dp)
+                    ) {
+                        Text(label, fontSize = 10.5.sp, color = ZenithTheme.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(value, style = TabularStyle, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.textPrimary, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryChartContent(card: LiveActionCard.CategoryChart, onDismiss: (String) -> Unit) {
+    Column(modifier = Modifier.padding(14.dp)) {
+        CardHeaderRow(
+            icon = Icons.Rounded.BarChart,
+            iconTint = ZenithTheme.accentCyan,
+            title = card.heading,
+            trailingPill = card.periodLabel,
+            onDismiss = { onDismiss(card.cardId) }
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Total", fontSize = 11.sp, color = ZenithTheme.textSecondary)
+            Text(
+                "${card.currencySymbol}${formatMoney(card.totalAmount)}",
+                style = TabularStyle,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = ZenithTheme.textPrimary
+            )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        val maxAmt = card.items.maxOfOrNull { it.amount }?.coerceAtLeast(1.0) ?: 1.0
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            card.items.forEachIndexed { idx, item ->
+                AnimatedChartBarRow(
+                    item = item,
+                    ratio = (item.amount / maxAmt).toFloat().coerceIn(0f, 1f),
+                    currencySymbol = card.currencySymbol,
+                    barColor = ChartPalette[(item.colorIndex + idx) % ChartPalette.size],
+                    showInitialAvatar = false
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FamilyChartContent(card: LiveActionCard.FamilyChart, onDismiss: (String) -> Unit) {
+    Column(modifier = Modifier.padding(14.dp)) {
+        CardHeaderRow(
+            icon = Icons.Rounded.Group,
+            iconTint = ZenithTheme.accentGreen,
+            title = card.heading,
+            trailingPill = "${card.currencySymbol}${formatMoney(card.totalAmount)}",
+            onDismiss = { onDismiss(card.cardId) }
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        val maxAmt = card.items.maxOfOrNull { it.amount }?.coerceAtLeast(1.0) ?: 1.0
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            card.items.forEachIndexed { idx, item ->
+                AnimatedChartBarRow(
+                    item = item,
+                    ratio = (item.amount / maxAmt).toFloat().coerceIn(0f, 1f),
+                    currencySymbol = card.currencySymbol,
+                    barColor = ChartPalette[(item.colorIndex + idx) % ChartPalette.size],
+                    showInitialAvatar = true
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnimatedChartBarRow(
+    item: ChartBarItem,
+    ratio: Float,
+    currencySymbol: String,
+    barColor: Color,
+    showInitialAvatar: Boolean
+) {
+    val reduced = ZenithTheme.motionSpec.isReduced
+    val animatedRatio by animateFloatAsState(
+        targetValue = ratio,
+        animationSpec = if (reduced) tween(1) else spring(dampingRatio = 0.78f, stiffness = 240f),
+        label = "chart_bar_${item.label}"
+    )
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (showInitialAvatar) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(barColor.copy(alpha = 0.2f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = item.label.firstOrNull()?.uppercaseChar()?.toString() ?: "M",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = barColor
+                    )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(barColor)
+                )
+            }
+            Spacer(modifier = Modifier.width(7.dp))
+            Text(
+                text = item.label,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = ZenithTheme.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            StatusPill(label = "${item.percent}%", color = barColor)
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "$currencySymbol${formatMoney(item.amount)}",
+                style = TabularStyle,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = ZenithTheme.textPrimary
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(7.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(barColor.copy(alpha = 0.14f))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(animatedRatio.coerceAtLeast(0.03f))
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(barColor.copy(alpha = 0.8f), barColor)
+                        )
+                    )
+            )
         }
     }
 }
@@ -291,12 +665,132 @@ private fun BudgetStatusContent(card: LiveActionCard.BudgetStatus, onDismiss: (S
             color = ZenithTheme.textSecondary
         )
         Spacer(modifier = Modifier.height(6.dp))
-        LinearProgressIndicator(
-            progress = { pct },
-            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-            color = barColor,
-            trackColor = barColor.copy(alpha = 0.18f)
+        AnimatedProgressBar(progress = pct, color = barColor)
+    }
+}
+
+@Composable
+private fun BudgetsOverviewContent(card: LiveActionCard.BudgetsOverview, onDismiss: (String) -> Unit) {
+    val reduced = ZenithTheme.motionSpec.isReduced
+    val rawRatio = if (card.totalLimit > 0) (card.totalSpent / card.totalLimit).toFloat() else 0f
+    val clampedRatio = rawRatio.coerceIn(0f, 1f)
+    val animatedSweep by animateFloatAsState(
+        targetValue = clampedRatio * 360f,
+        animationSpec = if (reduced) tween(1) else spring(dampingRatio = 0.78f, stiffness = 200f),
+        label = "budgets_ring_sweep"
+    )
+    val ringColor = when {
+        rawRatio >= 1f -> ZenithTheme.accentRed
+        rawRatio >= 0.8f -> ZenithTheme.accentAmber
+        else -> ZenithTheme.accentCyan
+    }
+    val ringAccentGreen = ZenithTheme.accentGreen
+    val remaining = (card.totalLimit - card.totalSpent).coerceAtLeast(0.0)
+    val cal = java.util.Calendar.getInstance()
+    val daysLeft = (cal.getActualMaximum(java.util.Calendar.DAY_OF_MONTH) - cal.get(java.util.Calendar.DAY_OF_MONTH) + 1).coerceAtLeast(1)
+    val safePerDay = remaining / daysLeft
+
+    Column(modifier = Modifier.padding(14.dp)) {
+        CardHeaderRow(
+            icon = Icons.Rounded.AccountBalanceWallet,
+            iconTint = ringColor,
+            title = card.heading,
+            trailingPill = "${(rawRatio * 100).toInt()}% used",
+            onDismiss = { onDismiss(card.cardId) }
         )
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(modifier = Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                Canvas(modifier = Modifier.size(64.dp)) {
+                    val strokeW = 7.dp.toPx()
+                    val inset = strokeW / 2f
+                    val arcSize = Size(size.width - strokeW, size.height - strokeW)
+                    drawArc(
+                        color = ringColor.copy(alpha = 0.16f),
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = Offset(inset, inset),
+                        size = arcSize,
+                        style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                    )
+                    drawArc(
+                        brush = Brush.sweepGradient(
+                            colors = listOf(ringColor, ringAccentGreen, ringColor)
+                        ),
+                        startAngle = -90f,
+                        sweepAngle = animatedSweep.coerceAtLeast(4f),
+                        useCenter = false,
+                        topLeft = Offset(inset, inset),
+                        size = arcSize,
+                        style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                    )
+                }
+                Text(
+                    text = "${(rawRatio * 100).toInt()}%",
+                    style = TabularStyle,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = ZenithTheme.textPrimary
+                )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "${card.currencySymbol}${formatMoney(card.totalSpent)} / ${card.currencySymbol}${formatMoney(card.totalLimit)}",
+                    style = TabularStyle,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = ZenithTheme.textPrimary
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    MiniStatTile(
+                        label = "Left",
+                        value = "${card.currencySymbol}${formatMoney(remaining)}",
+                        accent = ZenithTheme.accentGreen,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MiniStatTile(
+                        label = "Safe/Day",
+                        value = "${card.currencySymbol}${formatMoney(safePerDay)}",
+                        accent = ZenithTheme.accentCyan,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+        if (card.items.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                card.items.take(4).forEach { b ->
+                    val bPct = if (b.limit > 0) (b.spent / b.limit).toFloat() else 0f
+                    val bColor = when {
+                        bPct >= 1f -> ZenithTheme.accentRed
+                        bPct >= 0.8f -> ZenithTheme.accentAmber
+                        else -> ZenithTheme.accentGreen
+                    }
+                    Column {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(b.category, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = ZenithTheme.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                "${b.currencySymbol}${formatMoney(b.spent)} / ${b.currencySymbol}${formatMoney(b.limit)}",
+                                style = TabularStyle,
+                                fontSize = 11.sp,
+                                color = ZenithTheme.textSecondary
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(3.dp))
+                        AnimatedProgressBar(progress = bPct.coerceIn(0f, 1f), color = bColor, heightDp = 5)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -329,37 +823,281 @@ private fun GoalStatusContent(card: LiveActionCard.GoalStatus, onDismiss: (Strin
             color = ZenithTheme.textSecondary
         )
         Spacer(modifier = Modifier.height(6.dp))
-        LinearProgressIndicator(
-            progress = { pct },
-            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-            color = ZenithTheme.accentCyan,
-            trackColor = ZenithTheme.accentCyan.copy(alpha = 0.18f)
+        AnimatedProgressBar(progress = pct, color = ZenithTheme.accentCyan)
+    }
+}
+
+@Composable
+private fun GoalsOverviewContent(card: LiveActionCard.GoalsOverview, onDismiss: (String) -> Unit) {
+    Column(modifier = Modifier.padding(14.dp)) {
+        CardHeaderRow(
+            icon = Icons.Rounded.Savings,
+            iconTint = ZenithTheme.accentCyan,
+            title = card.heading,
+            trailingPill = pluralCount(card.items.size, "goal"),
+            onDismiss = { onDismiss(card.cardId) }
         )
+        Spacer(modifier = Modifier.height(10.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            card.items.take(4).forEachIndexed { idx, g ->
+                val pct = if (g.target > 0) (g.current / g.target).toFloat().coerceIn(0f, 1f) else 0f
+                val color = ChartPalette[idx % ChartPalette.size]
+                Column {
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = g.title,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = ZenithTheme.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        StatusPill(label = "${(pct * 100).toInt()}%", color = color)
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        "${g.currencySymbol}${formatMoney(g.current)} / ${g.currencySymbol}${formatMoney(g.target)}",
+                        style = TabularStyle,
+                        fontSize = 11.sp,
+                        color = ZenithTheme.textSecondary
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    AnimatedProgressBar(progress = pct, color = color, heightDp = 6)
+                }
+            }
+        }
     }
 }
 
 @Composable
 private fun BillsListContent(card: LiveActionCard.BillsList, onDismiss: (String) -> Unit) {
     Column(modifier = Modifier.padding(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(ZenithTheme.accentAmber.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.ReceiptLong, contentDescription = null, tint = ZenithTheme.accentAmber, modifier = Modifier.size(16.dp))
+        CardHeaderRow(
+            icon = Icons.AutoMirrored.Rounded.ReceiptLong,
+            iconTint = ZenithTheme.accentAmber,
+            title = card.heading,
+            trailingPill = "${if (card.structuredItems.isNotEmpty()) card.structuredItems.size else card.items.size} due",
+            onDismiss = { onDismiss(card.cardId) }
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        if (card.structuredItems.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                card.structuredItems.forEach { bill ->
+                    StructuredBillRow(bill)
+                }
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(card.heading, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.textPrimary, modifier = Modifier.weight(1f))
-            IconButton(onClick = { onDismiss(card.cardId) }, modifier = Modifier.size(26.dp)) {
-                Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = ZenithTheme.textSecondary, modifier = Modifier.size(15.dp))
+        } else {
+            card.items.forEach { item ->
+                Text("• $item", style = TabularStyle, fontSize = 12.sp, color = ZenithTheme.textSecondary, modifier = Modifier.padding(vertical = 2.dp))
             }
         }
-        Spacer(modifier = Modifier.height(6.dp))
-        card.items.forEach { item ->
-            Text("• $item", style = TabularStyle, fontSize = 12.sp, color = ZenithTheme.textSecondary, modifier = Modifier.padding(vertical = 2.dp))
+    }
+}
+
+@Composable
+private fun StructuredBillRow(bill: BillPreviewItem) {
+    val urgencyColor = when (bill.urgency.uppercase(Locale.US)) {
+        "OVERDUE" -> ZenithTheme.accentRed
+        "TODAY" -> ZenithTheme.accentAmber
+        else -> ZenithTheme.accentCyan
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(urgencyColor.copy(alpha = 0.08f))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (bill.isAutoDebit) {
+            Icon(
+                imageVector = Icons.Rounded.Autorenew,
+                contentDescription = "Auto-debit",
+                tint = urgencyColor,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = bill.title,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = ZenithTheme.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = bill.dueLabel,
+                fontSize = 10.5.sp,
+                color = ZenithTheme.textSecondary
+            )
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = bill.amountLabel,
+                style = TabularStyle,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = ZenithTheme.textPrimary
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            StatusPill(
+                label = bill.urgency.uppercase(Locale.US),
+                color = urgencyColor
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingChangedContent(
+    card: LiveActionCard.SettingChanged,
+    onUndoSetting: (String) -> Unit,
+    onDismiss: (String) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val accent = if (card.isUndone) ZenithTheme.textSecondary else ZenithTheme.accentPreset.swatchColor
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(accent.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Rounded.Tune, contentDescription = null, tint = accent, modifier = Modifier.size(19.dp))
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = card.settingLabel,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = ZenithTheme.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                StatusPill(
+                    label = if (card.isUndone) "Undone" else "Updated",
+                    color = accent
+                )
+            }
+            Spacer(modifier = Modifier.height(5.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = ZenithTheme.cardVariantSurface
+                ) {
+                    Text(
+                        text = card.oldValue.ifBlank { "Default" },
+                        fontSize = 10.5.sp,
+                        color = ZenithTheme.textSecondary,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text("→", fontSize = 11.sp, color = ZenithTheme.textSecondary, fontWeight = FontWeight.Bold)
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = accent.copy(alpha = 0.16f)
+                ) {
+                    Text(
+                        text = card.newValue,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = accent,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+        if (!card.isUndone && card.undoPayloadJson != "{}" && card.undoPayloadJson.isNotBlank()) {
+            IconButton(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onUndoSetting(card.cardId)
+                },
+                modifier = Modifier
+                    .size(34.dp)
+                    .testTag("live_setting_undo_btn")
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Undo Setting", tint = ZenithTheme.textPrimary, modifier = Modifier.size(18.dp))
+            }
+        } else {
+            IconButton(onClick = { onDismiss(card.cardId) }, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = ZenithTheme.textSecondary, modifier = Modifier.size(16.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickStatusContent(card: LiveActionCard.QuickStatus, onDismiss: (String) -> Unit) {
+    val accent = when (card.accentKind.uppercase(Locale.US)) {
+        "GREEN" -> ZenithTheme.accentGreen
+        "INDIGO" -> ZenithTheme.accentIndigo
+        "AMBER" -> ZenithTheme.accentAmber
+        "RED" -> ZenithTheme.accentRed
+        else -> ZenithTheme.accentCyan
+    }
+    val icon = when (card.iconKind.uppercase(Locale.US)) {
+        "SYNC" -> Icons.Rounded.CloudDone
+        "FILTER" -> Icons.Rounded.FilterList
+        "WIDGET" -> Icons.Rounded.Widgets
+        "AI" -> Icons.Rounded.AutoAwesome
+        "BILL" -> Icons.AutoMirrored.Rounded.ReceiptLong
+        "CLOSE" -> Icons.Rounded.PowerSettingsNew
+        else -> Icons.Rounded.CheckCircle
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(accent.copy(alpha = 0.15f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = card.title,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = ZenithTheme.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (card.subtitle.isNotBlank()) {
+                Text(
+                    text = card.subtitle,
+                    fontSize = 11.5.sp,
+                    color = ZenithTheme.textSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        IconButton(onClick = { onDismiss(card.cardId) }, modifier = Modifier.size(26.dp)) {
+            Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = ZenithTheme.textSecondary, modifier = Modifier.size(15.dp))
         }
     }
 }
@@ -388,6 +1126,86 @@ private fun NavigationNoticeContent(card: LiveActionCard.NavigationNotice, onDis
 }
 
 @Composable
+private fun CardHeaderRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    iconTint: Color,
+    title: String,
+    trailingPill: String,
+    onDismiss: () -> Unit
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(iconTint.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(16.dp))
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = title,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = ZenithTheme.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (trailingPill.isNotBlank()) {
+            StatusPill(label = trailingPill, color = iconTint)
+        }
+        IconButton(onClick = onDismiss, modifier = Modifier.size(26.dp)) {
+            Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = ZenithTheme.textSecondary, modifier = Modifier.size(15.dp))
+        }
+    }
+}
+
+@Composable
+private fun AnimatedProgressBar(progress: Float, color: Color, heightDp: Int = 6) {
+    val reduced = ZenithTheme.motionSpec.isReduced
+    val animPct by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = if (reduced) tween(1) else spring(dampingRatio = 0.8f, stiffness = 240f),
+        label = "live_progress_bar"
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(heightDp.dp)
+            .clip(RoundedCornerShape((heightDp / 2).dp))
+            .background(color.copy(alpha = 0.18f))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(animPct)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape((heightDp / 2).dp))
+                .background(color)
+        )
+    }
+}
+
+@Composable
+private fun MiniStatTile(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(accent.copy(alpha = 0.10f))
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+    ) {
+        Text(label, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = accent, maxLines = 1)
+        Text(value, style = TabularStyle, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.textPrimary, maxLines = 1)
+    }
+}
+
+@Composable
 private fun StatusPill(label: String, color: Color) {
     Surface(
         shape = RoundedCornerShape(8.dp),
@@ -398,10 +1216,14 @@ private fun StatusPill(label: String, color: Color) {
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
             color = color,
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp),
+            maxLines = 1
         )
     }
 }
+
+private fun pluralCount(count: Int, singular: String, plural: String = "${singular}s"): String =
+    if (count == 1) "1 $singular" else "$count $plural"
 
 @Composable
 private fun formatMoney(value: Double): String {
