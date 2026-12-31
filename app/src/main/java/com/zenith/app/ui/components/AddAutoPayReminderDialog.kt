@@ -285,6 +285,8 @@ fun AddAutoPayReminderDialog(
                             else -> "One-Time"
                         }
                         FilterChip(
+                            colors = ZenithTheme.filterChipColors(),
+                            border = ZenithTheme.filterChipBorder(selected = isSelected),
                             selected = isSelected,
                             onClick = { selectedFrequency = freq },
                             label = { Text(label, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal) }
@@ -373,7 +375,7 @@ fun AddAutoPayReminderDialog(
                                 )
                             }
                             Text(
-                                text = if (isAutoDebit) "Zenith reminds you to keep sufficient balance" else "Zenith reminds you to pay manually on time",
+                                text = if (isAutoDebit) "Zuppi reminds you to keep sufficient balance" else "Zuppi reminds you to pay manually on time",
                                 fontSize = 10.sp,
                                 color = ZenithTheme.textSecondary,
                                 modifier = Modifier.padding(top = 2.dp)
@@ -415,6 +417,8 @@ fun AddAutoPayReminderDialog(
                 ) {
                     items(categories) { cat ->
                         FilterChip(
+                            colors = ZenithTheme.filterChipColors(),
+                            border = ZenithTheme.filterChipBorder(selected = selectedCategory == cat),
                             selected = selectedCategory == cat,
                             onClick = { selectedCategory = cat },
                             label = { Text(cat, fontSize = 11.sp) }

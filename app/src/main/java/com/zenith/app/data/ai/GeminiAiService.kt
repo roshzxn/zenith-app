@@ -1,5 +1,6 @@
 package com.zenith.app.data.ai
 
+import com.zenith.app.data.ai.live.TamilTransliterator
 import com.zenith.app.data.models.FinanceScope
 import com.zenith.app.data.models.TransactionType
 import com.zenith.app.BuildConfig
@@ -47,7 +48,8 @@ data class ParsedReceipt(
     val paymentMethod: String = "UPI",
     val itemsSummary: String = "",
     val items: List<ParsedReceiptItem> = emptyList(),
-    val rawText: String = ""
+    val rawText: String = "",
+    val extractionSource: String = "OCR"
 )
 
 data class AnalyzedUpiTransaction(
@@ -85,7 +87,7 @@ object GeminiAiService {
         }
         try {
             val systemInstruction = """
-                You are a domain-expert financial transaction parser for Zenith CashFlow, an intelligent personal finance app.
+                You are a domain-expert financial transaction parser for Zuppi CashFlow, an intelligent personal finance app.
                 The user will provide a transaction command in English, Tamil script, or Romanized Tanglish (Tamil phrases written in English/Latin alphabet).
                 
                 PARSING RULES:
@@ -216,7 +218,7 @@ object GeminiAiService {
             return@withContext ParsedVoiceExpense(
                 title = "Voice Entry",
                 amount = 0.0,
-                note = "Add your Gemini API key in Profile → Zenith Live Voice & AI to enable audio transcription."
+                note = "Add your Gemini API key in Profile → Zuppi Live Voice & AI to enable audio transcription."
             )
         }
         val candidateModels = listOf("gemini-3.5-flash-lite", "gemini-flash-lite-latest")
@@ -337,135 +339,318 @@ object GeminiAiService {
         )
     }
 
+    private const val RECEIPT_EXTRACTION_SYSTEM_PROMPT = """
+        You are a universal bill & receipt Vision/OCR extractor for a personal finance app.
+        You read ALL types of bills:
+        - Supermarket & grocery thermal receipts (English, Tamil, Hindi, regional or mixed languages)
+        - Restaurant / cafe bills
+        - GST / tax invoices
+        - Electricity / water / gas / broadband / mobile utility bills
+        - Medical / pharmacy / hospital bills
+        - Fuel / petrol pump slips
+        - Handwritten / crumpled / faded / folded bills
+        - Bills with handwritten pen tick marks, checkmarks, circles, or slashes over quantities/prices (IGNORE pen marks!).
+
+        Return ONLY a single valid JSON object (no markdown fences, no commentary):
+        - "merchantName": concise store/vendor name translated or transliterated into clean ENGLISH letters (zero Tamil/regional script).
+        - "receiptNumber": bill/invoice/receipt number string or null.
+        - "dateString": bill date normalized to "dd-MM-yyyy" if visible, else "Today".
+        - "timeString": time like "20:08" if visible, else "".
+        - "category": best match from ("Food & Dining", "Shopping", "Transportation", "Bills & Utilities", "Healthcare", "Entertainment", "Housing & Rent", "Subscriptions", "Education", "Personal Care", "Other"). Use "Food & Dining" or "Shopping" for groceries.
+        - "paymentMethod": ("UPI", "Cash", "Card", "Bank Transfer", "Other"). Default "Cash" for local cash-style retail slips if unspecified, else "UPI".
+        - "subtotal": sum of line items' totalPrice as number.
+        - "discount": explicit discount or savings total as number (0.0 if none printed; do NOT subtract MRP diff if item totalPrice already uses the billed rate).
+        - "tax": tax / CGST+SGST / GST / VAT amount as number (0.0 if none).
+        - "totalAmount": final printed grand total payable/paid as number (e.g. 1705.00).
+        - "itemsSummary": concise 1-line English summary of top items.
+        - "items": EVERY visible line item in order, as objects with:
+            - "name": clean ENGLISH / Romanized item name including weight/size if printed (e.g. "Veera Sivaji Rice 10kg", "Meal Maker 200g", "Garlic 1/2kg"). NEVER output Tamil or non-Latin script characters.
+            - "quantity": billed quantity as number (ignore pen ticks/slashes; e.g. 1.0, 2.0).
+            - "unitPrice": BILLED unit rate (NOT MRP when both MRP and Rate columns exist) as number.
+            - "totalPrice": billed line total amount column as number.
+    """
+
+    suspend fun parseReceiptImage(
+        imageBase64: String,
+        mimeType: String = "image/jpeg",
+        ocrFallbackText: String = ""
+    ): ParsedReceipt = withContext(Dispatchers.IO) {
+        val apiKey = resolveApiKey()
+        if (apiKey.isBlank() || imageBase64.isBlank()) {
+            return@withContext if (ocrFallbackText.isNotBlank()) {
+                fallbackParseReceipt(ocrFallbackText).copy(extractionSource = "OFFLINE_OCR")
+            } else {
+                ParsedReceipt(
+                    merchantName = "",
+                    totalAmount = 0.0,
+                    dateString = "Today",
+                    itemsSummary = "Bill Photo",
+                    rawText = ocrFallbackText,
+                    extractionSource = "MANUAL_PHOTO"
+                )
+            }
+        }
+        try {
+            val prompt = buildString {
+                append("Extract EVERY field and ALL line items from this bill photo into the JSON schema. ")
+                append("Translate or transliterate ALL regional/Tamil script into clean English letters only. ")
+                append("Ensure this bill saves as ONE expense with full itemized details.")
+                if (ocrFallbackText.isNotBlank()) {
+                    append("\n\nOptional backup OCR text (may miss regional script):\n")
+                    append(ocrFallbackText.take(2000))
+                }
+            }
+            val responseText = callGeminiApi(
+                apiKey = apiKey,
+                systemInstruction = RECEIPT_EXTRACTION_SYSTEM_PROMPT.trimIndent(),
+                promptText = prompt,
+                maxTokens = 4096,
+                inlineImageBase64 = imageBase64,
+                inlineImageMimeType = mimeType,
+                forceJsonMime = true,
+                readTimeoutMs = 20000
+            )
+            val parsed = parseReceiptJson(
+                responseText = responseText,
+                rawText = ocrFallbackText,
+                extractionSource = "VISION_AI"
+            )
+            if (parsed.totalAmount > 0.0 || parsed.items.isNotEmpty() || parsed.merchantName.isNotBlank()) {
+                parsed
+            } else if (ocrFallbackText.isNotBlank()) {
+                fallbackParseReceipt(ocrFallbackText).copy(extractionSource = "OFFLINE_OCR")
+            } else {
+                ParsedReceipt(
+                    merchantName = "",
+                    totalAmount = 0.0,
+                    dateString = "Today",
+                    itemsSummary = "Bill Photo",
+                    rawText = ocrFallbackText,
+                    extractionSource = "MANUAL_PHOTO"
+                )
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("GeminiAiService", "Vision receipt parse failed: ${e.javaClass.simpleName}")
+            if (ocrFallbackText.isNotBlank()) {
+                fallbackParseReceipt(ocrFallbackText).copy(extractionSource = "OFFLINE_OCR")
+            } else {
+                ParsedReceipt(
+                    merchantName = "",
+                    totalAmount = 0.0,
+                    dateString = "Today",
+                    itemsSummary = "Bill Photo",
+                    rawText = "",
+                    extractionSource = "MANUAL_PHOTO"
+                )
+            }
+        }
+    }
+
     suspend fun parseReceiptOcr(receiptText: String): ParsedReceipt = withContext(Dispatchers.IO) {
         val apiKey = resolveApiKey()
         if (apiKey.isBlank()) {
             return@withContext fallbackParseReceipt(receiptText)
         }
         try {
-            val systemInstruction = """
-                You are a receipt scanner OCR AI. Analyze the receipt text and return ONLY a JSON object:
-                - "merchantName": name of store or restaurant
-                - "receiptNumber": invoice / receipt number or null
-                - "dateString": detected date or "Today"
-                - "timeString": detected time (e.g. "14:22") or ""
-                - "category": ("Food & Dining", "Shopping", "Transportation", "Bills & Utilities", "Healthcare", "Other")
-                - "paymentMethod": ("UPI", "Cash", "Card", "Bank Transfer", "Other")
-                - "subtotal": subtotal amount as number
-                - "discount": discount amount as number or 0.0
-                - "tax": tax / GST amount as number or 0.0
-                - "totalAmount": final total paid as number
-                - "itemsSummary": concise 1-line comma separated items list
-                - "items": array of objects with:
-                    - "name": item name
-                    - "quantity": number (e.g. 1.0, 2.0)
-                    - "unitPrice": unit price as number
-                    - "totalPrice": line total as number
-                Return plain JSON only without markdown formatting.
-            """.trimIndent()
-            val responseText = callGeminiApi(apiKey, systemInstruction, receiptText, maxTokens = 512)
-            val jsonClean = responseText.replace("```json", "").replace("```", "").trim()
-            val jsonObj = JSONObject(jsonClean)
-            val merchant = jsonObj.optString("merchantName", "Store Purchase")
-            val receiptNum = jsonObj.optString("receiptNumber", "").ifBlank { null }
-            val dateStr = jsonObj.optString("dateString", "Today")
-            val timeStr = jsonObj.optString("timeString", "")
-            val category = jsonObj.optString("category", "Shopping")
-            val paymentMethod = jsonObj.optString("paymentMethod", "UPI")
-            val subtotal = jsonObj.optDouble("subtotal", 0.0)
-            val discount = jsonObj.optDouble("discount", 0.0)
-            val tax = jsonObj.optDouble("tax", 0.0)
-            val total = jsonObj.optDouble("totalAmount", 0.0)
-            val itemsSummary = jsonObj.optString("itemsSummary", "")
-
-            val itemsList = mutableListOf<ParsedReceiptItem>()
-            val itemsArray = jsonObj.optJSONArray("items")
-            if (itemsArray != null) {
-                for (i in 0 until itemsArray.length()) {
-                    val itemObj = itemsArray.optJSONObject(i) ?: continue
-                    val name = itemObj.optString("name", "Item")
-                    val qty = itemObj.optDouble("quantity", 1.0)
-                    val unitPrice = itemObj.optDouble("unitPrice", 0.0)
-                    val lineTotal = itemObj.optDouble("totalPrice", qty * unitPrice)
-                    itemsList.add(ParsedReceiptItem(name, qty, unitPrice, lineTotal))
-                }
-            }
-
-            ParsedReceipt(
-                merchantName = merchant,
-                receiptNumber = receiptNum,
-                totalAmount = total,
-                subtotal = if (subtotal > 0) subtotal else total,
-                discount = discount,
-                tax = tax,
-                category = category,
-                dateString = dateStr,
-                timeString = timeStr,
-                paymentMethod = paymentMethod,
-                itemsSummary = itemsSummary.ifBlank { itemsList.joinToString(", ") { it.name } },
-                items = itemsList,
-                rawText = receiptText
+            val responseText = callGeminiApi(
+                apiKey = apiKey,
+                systemInstruction = RECEIPT_EXTRACTION_SYSTEM_PROMPT.trimIndent(),
+                promptText = receiptText,
+                maxTokens = 2048,
+                forceJsonMime = true,
+                readTimeoutMs = 15000
             )
+            parseReceiptJson(responseText, receiptText, extractionSource = "TEXT_AI")
         } catch (e: Exception) {
             fallbackParseReceipt(receiptText)
         }
     }
 
-    private fun fallbackParseReceipt(rawText: String): ParsedReceipt {
-        val lines = rawText.lines().map { it.trim() }.filter { it.isNotBlank() }
-        val merchant = lines.firstOrNull { it.length > 2 && !it.startsWith("Date") && !it.startsWith("Time") } ?: "Store Purchase"
+    internal fun parseReceiptJson(
+        responseText: String,
+        rawText: String,
+        extractionSource: String = "TEXT_AI"
+    ): ParsedReceipt {
+        val jsonClean = responseText
+            .replace("```json", "")
+            .replace("```", "")
+            .trim()
+            .let { s ->
+                val start = s.indexOf('{')
+                val end = s.lastIndexOf('}')
+                if (start >= 0 && end > start) s.substring(start, end + 1) else s
+            }
+        val jsonObj = JSONObject(jsonClean)
 
-        val grandTotalRegex = Regex("""(?:grand\s*total|total\s*paid|amount\s*paid|net\s*payable|total)[\s:]*[$₹€£]?\s*(\d+(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE)
-        val grandMatch = grandTotalRegex.find(rawText)
-        val detectedTotal = grandMatch?.groupValues?.get(1)?.toDoubleOrNull() ?: run {
+        fun cleanText(value: String): String =
+            TamilTransliterator.sanitizeCaptionForUi(value.trim()).replace(Regex("""\s{2,}"""), " ").trim()
+
+        val merchant = cleanText(jsonObj.optString("merchantName", "")).ifBlank { "Store Purchase" }
+        val receiptNum = jsonObj.optString("receiptNumber", "")
+            .takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+            ?.let(::cleanText)
+            ?.ifBlank { null }
+        val dateStr = cleanText(jsonObj.optString("dateString", "Today")).ifBlank { "Today" }
+        val timeStr = cleanText(jsonObj.optString("timeString", ""))
+        val category = cleanText(jsonObj.optString("category", "Shopping")).ifBlank { "Shopping" }
+        val paymentMethod = cleanText(jsonObj.optString("paymentMethod", "UPI")).ifBlank { "UPI" }
+        val subtotalRaw = jsonObj.optDouble("subtotal", 0.0).takeIf { !it.isNaN() && it >= 0.0 } ?: 0.0
+        val discount = jsonObj.optDouble("discount", 0.0).takeIf { !it.isNaN() && it >= 0.0 } ?: 0.0
+        val tax = jsonObj.optDouble("tax", 0.0).takeIf { !it.isNaN() && it >= 0.0 } ?: 0.0
+        val totalRaw = jsonObj.optDouble("totalAmount", 0.0).takeIf { !it.isNaN() && it >= 0.0 } ?: 0.0
+
+        val itemsList = mutableListOf<ParsedReceiptItem>()
+        val itemsArray = jsonObj.optJSONArray("items")
+        if (itemsArray != null) {
+            for (i in 0 until itemsArray.length()) {
+                val itemObj = itemsArray.optJSONObject(i) ?: continue
+                val name = cleanText(itemObj.optString("name", "")).ifBlank { "Item ${i + 1}" }
+                val qty = itemObj.optDouble("quantity", 1.0).takeIf { !it.isNaN() && it > 0.0 } ?: 1.0
+                val unitPriceRaw = itemObj.optDouble("unitPrice", 0.0).takeIf { !it.isNaN() && it >= 0.0 } ?: 0.0
+                val lineTotalRaw = itemObj.optDouble("totalPrice", 0.0).takeIf { !it.isNaN() && it >= 0.0 } ?: 0.0
+                val lineTotal = if (lineTotalRaw > 0.0) lineTotalRaw else qty * unitPriceRaw
+                val unitPrice = if (unitPriceRaw > 0.0) unitPriceRaw else if (qty > 0.0) lineTotal / qty else lineTotal
+                itemsList.add(ParsedReceiptItem(name, qty, unitPrice, lineTotal))
+            }
+        }
+
+        val itemsSum = itemsList.sumOf { it.totalPrice }
+        val total = if (totalRaw > 0.0) totalRaw else (itemsSum - discount + tax).coerceAtLeast(0.0)
+        val subtotal = if (subtotalRaw > 0.0) subtotalRaw else if (itemsSum > 0.0) itemsSum else total
+        val itemsSummary = cleanText(jsonObj.optString("itemsSummary", ""))
+            .ifBlank { itemsList.take(4).joinToString(", ") { it.name } }
+
+        return ParsedReceipt(
+            merchantName = merchant,
+            receiptNumber = receiptNum,
+            totalAmount = total,
+            subtotal = subtotal,
+            discount = discount,
+            tax = tax,
+            category = category,
+            dateString = dateStr,
+            timeString = timeStr,
+            paymentMethod = paymentMethod,
+            itemsSummary = itemsSummary,
+            items = itemsList,
+            rawText = rawText,
+            extractionSource = extractionSource
+        )
+    }
+
+    internal fun fallbackParseReceipt(rawText: String): ParsedReceipt {
+        fun cleanText(value: String): String =
+            TamilTransliterator.sanitizeCaptionForUi(value.trim()).replace(Regex("""\s{2,}"""), " ").trim()
+
+        val lines = rawText.lines().map { it.trim() }.filter { it.isNotBlank() }
+        val merchantRaw = lines.firstOrNull { line ->
+            val lower = line.lowercase(Locale.US)
+            line.length > 2 &&
+                !lower.startsWith("date") &&
+                !lower.startsWith("time") &&
+                !lower.startsWith("bill") &&
+                !lower.startsWith("invoice") &&
+                !lower.startsWith("mob") &&
+                !lower.startsWith("ph") &&
+                !lower.startsWith("gst") &&
+                line.any { it.isLetter() }
+        } ?: "Store Purchase"
+        val merchant = cleanText(merchantRaw).ifBlank { "Store Purchase" }
+
+        val receiptNoRegex = Regex("""(?:bill\s*no|invoice\s*no|inv\s*no|receipt\s*no|bill\s*#|inv\s*#)[\s.:]*([A-Za-z0-9/\-_]+)""", RegexOption.IGNORE_CASE)
+        val receiptNumber = receiptNoRegex.find(rawText)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() }
+
+        val grandTotalRegex = Regex("""(?:grand\s*total|total\s*amount|bill\s*amount|amount\s*paid|net\s*payable|net\s*amount|total\s*paid|total)[\s:]*[$₹€£Rs.]*\s*(\d+(?:,\d{3})*(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE)
+        val grandMatch = grandTotalRegex.findAll(rawText).lastOrNull()
+        val detectedTotal = grandMatch?.groupValues?.get(1)?.replace(",", "")?.toDoubleOrNull() ?: run {
             val numbers = Regex("""\d+\.\d{2}""").findAll(rawText).mapNotNull { it.value.toDoubleOrNull() }.toList()
             numbers.maxOrNull() ?: 0.0
         }
 
-        val subtotalRegex = Regex("""(?:subtotal|sub\s*total|sub-total)[\s:]*[$₹€£]?\s*(\d+(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE)
-        val subtotal = subtotalRegex.find(rawText)?.groupValues?.get(1)?.toDoubleOrNull() ?: detectedTotal
+        val subtotalRegex = Regex("""(?:subtotal|sub\s*total|sub-total)[\s:]*[$₹€£Rs.]*\s*(\d+(?:,\d{3})*(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE)
+        val subtotal = subtotalRegex.find(rawText)?.groupValues?.get(1)?.replace(",", "")?.toDoubleOrNull() ?: detectedTotal
 
-        val taxRegex = Regex("""(?:tax|gst|vat)[\s:]*[$₹€£]?\s*(\d+(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE)
-        val tax = taxRegex.find(rawText)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
+        val taxRegex = Regex("""(?:tax|gst|cgst|sgst|vat)[\s:]*[$₹€£Rs.]*\s*(\d+(?:,\d{3})*(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE)
+        val tax = taxRegex.find(rawText)?.groupValues?.get(1)?.replace(",", "")?.toDoubleOrNull() ?: 0.0
 
-        val discountRegex = Regex("""(?:discount|disc|saved)[\s:]*[$₹€£]?\s*(\d+(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE)
-        val discount = discountRegex.find(rawText)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
+        val discountRegex = Regex("""(?:discount|disc|saved|savings)[\s:]*[$₹€£Rs.]*\s*(\d+(?:,\d{3})*(?:\.\d{1,2})?)""", RegexOption.IGNORE_CASE)
+        val discount = discountRegex.find(rawText)?.groupValues?.get(1)?.replace(",", "")?.toDoubleOrNull() ?: 0.0
 
-        val dateRegex = Regex("""\b(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})\b""")
+        val dateRegex = Regex("""\b(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}[/-]\d{1,2}[/-]\d{1,2})\b""")
         val detectedDate = dateRegex.find(rawText)?.value ?: "Today"
 
         val timeRegex = Regex("""\b(\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AaPp][Mm])?)\b""")
         val detectedTime = timeRegex.find(rawText)?.value ?: ""
 
+        // Best-effort offline line-item parser for tabular bills
+        val skipKeywords = listOf("total", "subtotal", "tax", "gst", "cgst", "sgst", "vat", "discount", "round", "balance", "change", "cash", "upi", "card", "bill no", "invoice", "mob", "phone", "date", "time", "mrp", "qty", "rate", "amount", "items")
+        val itemRowRegex = Regex("""^(?:\d+\s*[.)]?\s+)?([A-Za-z][A-Za-z0-9\s\-./()&]{1,42}?)\s+(\d+(?:\.\d{1,2})?)\s+(\d+(?:\.\d{1,2})?)\s+(\d+(?:\.\d{1,2})?)$""")
+        val simpleItemRegex = Regex("""^(?:\d+\s*[.)]?\s+)?([A-Za-z][A-Za-z0-9\s\-./()&]{2,36}?)\s{1,}\$?[₹€£]?\s*(\d+\.\d{2})$""")
+        val parsedItems = mutableListOf<ParsedReceiptItem>()
+        for (line in lines) {
+            val lower = line.lowercase(Locale.US)
+            if (skipKeywords.any { lower.contains(it) }) continue
+            val m4 = itemRowRegex.matchEntire(line)
+            if (m4 != null) {
+                val name = cleanText(m4.groupValues[1])
+                val qty = m4.groupValues[2].toDoubleOrNull() ?: 1.0
+                val rate = m4.groupValues[3].toDoubleOrNull() ?: 0.0
+                val amt = m4.groupValues[4].toDoubleOrNull() ?: (qty * rate)
+                if (name.length >= 2 && amt > 0.0 && qty in 0.01..999.0) {
+                    parsedItems.add(ParsedReceiptItem(name, qty, rate, amt))
+                    continue
+                }
+            }
+            val m2 = simpleItemRegex.matchEntire(line)
+            if (m2 != null) {
+                val name = cleanText(m2.groupValues[1])
+                val amt = m2.groupValues[2].toDoubleOrNull() ?: 0.0
+                if (name.length >= 2 && amt > 0.0 && amt < (detectedTotal.takeIf { it > 0 } ?: Double.MAX_VALUE) * 1.01) {
+                    parsedItems.add(ParsedReceiptItem(name, 1.0, amt, amt))
+                }
+            }
+        }
+
         val category = when {
             rawText.contains("restaurant", ignoreCase = true) || rawText.contains("cafe", ignoreCase = true) ||
-            rawText.contains("kitchen", ignoreCase = true) || rawText.contains("bistro", ignoreCase = true) -> "Food & Dining"
-            rawText.contains("fuel", ignoreCase = true) || rawText.contains("petrol", ignoreCase = true) -> "Transportation"
-            rawText.contains("pharmacy", ignoreCase = true) || rawText.contains("medical", ignoreCase = true) -> "Healthcare"
+                rawText.contains("kitchen", ignoreCase = true) || rawText.contains("bistro", ignoreCase = true) ||
+                rawText.contains("hotel", ignoreCase = true) || rawText.contains("bakery", ignoreCase = true) -> "Food & Dining"
+            rawText.contains("electricity", ignoreCase = true) || rawText.contains("broadband", ignoreCase = true) ||
+                rawText.contains("bescom", ignoreCase = true) || rawText.contains("tneb", ignoreCase = true) ||
+                rawText.contains("water", ignoreCase = true) || rawText.contains("recharge", ignoreCase = true) -> "Bills & Utilities"
+            rawText.contains("fuel", ignoreCase = true) || rawText.contains("petrol", ignoreCase = true) ||
+                rawText.contains("diesel", ignoreCase = true) || rawText.contains("hpcl", ignoreCase = true) ||
+                rawText.contains("bpcl", ignoreCase = true) || rawText.contains("indianoil", ignoreCase = true) -> "Transportation"
+            rawText.contains("pharmacy", ignoreCase = true) || rawText.contains("medical", ignoreCase = true) ||
+                rawText.contains("clinic", ignoreCase = true) || rawText.contains("hospital", ignoreCase = true) ||
+                rawText.contains("apollo", ignoreCase = true) || rawText.contains("medplus", ignoreCase = true) -> "Healthcare"
             else -> "Shopping"
         }
 
         val paymentMethod = when {
-            rawText.contains("upi", ignoreCase = true) || rawText.contains("gpay", ignoreCase = true) -> "UPI"
+            rawText.contains("upi", ignoreCase = true) || rawText.contains("gpay", ignoreCase = true) ||
+                rawText.contains("phonepe", ignoreCase = true) || rawText.contains("paytm", ignoreCase = true) -> "UPI"
             rawText.contains("cash", ignoreCase = true) -> "Cash"
-            rawText.contains("card", ignoreCase = true) || rawText.contains("visa", ignoreCase = true) -> "Card"
+            rawText.contains("card", ignoreCase = true) || rawText.contains("visa", ignoreCase = true) ||
+                rawText.contains("mastercard", ignoreCase = true) -> "Card"
             else -> "UPI"
         }
 
         return ParsedReceipt(
             merchantName = merchant,
-            receiptNumber = null,
+            receiptNumber = receiptNumber,
             totalAmount = detectedTotal,
-            subtotal = subtotal,
+            subtotal = if (subtotal > 0) subtotal else parsedItems.sumOf { it.totalPrice }.takeIf { it > 0 } ?: detectedTotal,
             discount = discount,
             tax = tax,
             category = category,
             dateString = detectedDate,
             timeString = detectedTime,
             paymentMethod = paymentMethod,
-            itemsSummary = "Scanned Purchase",
-            items = emptyList(),
-            rawText = rawText
+            itemsSummary = parsedItems.take(4).joinToString(", ") { it.name }.ifBlank { "Scanned Purchase" },
+            items = parsedItems,
+            rawText = rawText,
+            extractionSource = "OFFLINE_OCR"
         )
     }
 
@@ -511,7 +696,7 @@ object GeminiAiService {
 
         try {
             val systemInstruction = """
-                You are a financial transaction classifier for Zenith CashFlow.
+                You are a financial transaction classifier for Zuppi CashFlow.
                 Given a payment title/merchant or typed expense description, return ONLY a plain JSON object:
                 - "cleanTitle": short, readable merchant or expense title in English (e.g., "Swiggy", "Apollo Pharmacy", "Shell Fuel", "Coffee & Snacks"). Remove noisy prefixes like "UPI/12345/" or bank codes.
                 - "merchantName": concise merchant/payee name.
@@ -616,7 +801,16 @@ object GeminiAiService {
         }
     }
 
-    private fun callGeminiApi(apiKey: String, systemInstruction: String, promptText: String, maxTokens: Int = 128): String {
+    private fun callGeminiApi(
+        apiKey: String,
+        systemInstruction: String,
+        promptText: String,
+        maxTokens: Int = 128,
+        inlineImageBase64: String? = null,
+        inlineImageMimeType: String = "image/jpeg",
+        forceJsonMime: Boolean = false,
+        readTimeoutMs: Int = 9000
+    ): String {
         // High-speed model order verified against active API endpoint (gemini-3.5-flash-lite delivers ~0.77s response time)
         val candidateModels = listOf("gemini-3.5-flash-lite", "gemini-flash-lite-latest")
         var lastError: Exception? = null
@@ -631,7 +825,7 @@ object GeminiAiService {
                 conn.setRequestProperty("x-goog-api-key", apiKey)
                 conn.doOutput = true
                 conn.connectTimeout = 5000
-                conn.readTimeout = 9000
+                conn.readTimeout = readTimeoutMs
 
                 val requestPayload = JSONObject().apply {
                     put("systemInstruction", JSONObject().apply {
@@ -640,9 +834,20 @@ object GeminiAiService {
                     put("generationConfig", JSONObject().apply {
                         put("temperature", 0.1)
                         put("maxOutputTokens", maxTokens)
+                        if (forceJsonMime) {
+                            put("responseMimeType", "application/json")
+                        }
                     })
                     put("contents", JSONArray().put(JSONObject().apply {
                         put("parts", JSONArray().apply {
+                            if (!inlineImageBase64.isNullOrBlank()) {
+                                put(JSONObject().apply {
+                                    put("inlineData", JSONObject().apply {
+                                        put("mimeType", inlineImageMimeType)
+                                        put("data", inlineImageBase64)
+                                    })
+                                })
+                            }
                             put(JSONObject().apply { put("text", promptText) })
                         })
                     }))

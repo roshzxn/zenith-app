@@ -244,7 +244,7 @@ fun FamilySetupModal(
                             .padding(bottom = 12.dp)
                     ) {
                         Text(
-                            text = "Sign in with a verified Zenith account before creating or joining a family.",
+                            text = "Sign in with a verified Zuppi account before creating or joining a family.",
                             fontSize = 12.sp,
                             color = ZenithTheme.accentAmber,
                             modifier = Modifier.padding(12.dp)
@@ -374,6 +374,8 @@ fun FamilySetupModal(
                     ) {
                         FamilyAvatarCatalog.FAMILY_LABEL_SUGGESTIONS.forEach { preset ->
                             FilterChip(
+                                colors = ZenithTheme.filterChipColors(),
+                                border = ZenithTheme.filterChipBorder(selected = familyLabel.equals(preset, ignoreCase = true)),
                                 selected = familyLabel.equals(preset, ignoreCase = true),
                                 onClick = { familyLabel = if (familyLabel.equals(preset, ignoreCase = true)) "" else preset },
                                 label = { Text(preset, fontSize = 11.sp) }
@@ -654,11 +656,11 @@ fun FamilySetupModal(
                             .testTag("btn_confirm_join_family")
                     ) {
                         if (isSubmitting) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), color = ZenithTheme.onAccentFill, strokeWidth = 2.dp)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Joining...", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("Joining...", color = ZenithTheme.onAccentFill, fontWeight = FontWeight.Bold)
                         } else {
-                            Text("Join Family", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("Join Family", color = ZenithTheme.onAccentFill, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -764,6 +766,8 @@ private fun CustomMemberProfileFields(
     ) {
         FamilyAvatarCatalog.MEMBER_LABEL_SUGGESTIONS.forEach { preset ->
             FilterChip(
+                colors = ZenithTheme.filterChipColors(),
+                border = ZenithTheme.filterChipBorder(selected = memberLabel.equals(preset, ignoreCase = true)),
                 selected = memberLabel.equals(preset, ignoreCase = true),
                 onClick = {
                     onMemberLabelChange(if (memberLabel.equals(preset, ignoreCase = true)) "" else preset)
@@ -981,6 +985,8 @@ fun FamilyManageSheet(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf(FamilyRole.MEMBER, FamilyRole.ADMIN).forEach { r ->
                                     FilterChip(
+                                        colors = ZenithTheme.filterChipColors(),
+                                        border = ZenithTheme.filterChipBorder(selected = inviteRole == r),
                                         selected = inviteRole == r,
                                         onClick = { inviteRole = r },
                                         label = { Text(r.name, fontSize = 11.sp) }

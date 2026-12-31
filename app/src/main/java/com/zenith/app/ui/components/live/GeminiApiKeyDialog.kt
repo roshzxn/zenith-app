@@ -219,7 +219,7 @@ fun GeminiApiKeyDialog(
                         Icon(Icons.Rounded.Lock, contentDescription = null, tint = ZenithTheme.accentGreen, modifier = Modifier.size(15.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Encrypted on this device with Android Keystore. Never synced or sent to Zenith servers.",
+                            text = "Encrypted on this device with Android Keystore. Never synced or sent to Zuppi servers.",
                             fontSize = 11.5.sp,
                             color = ZenithTheme.textPrimary,
                             lineHeight = 15.sp
@@ -365,7 +365,7 @@ fun GeminiApiKeyDialog(
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = ZenithTheme.accentPreset.solidFill,
-                        contentColor = Color.White
+                        contentColor = ZenithTheme.onAccentFill
                     ),
                     modifier = Modifier
                         .fillMaxWidth()

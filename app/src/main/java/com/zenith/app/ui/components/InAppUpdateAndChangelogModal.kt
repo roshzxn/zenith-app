@@ -188,7 +188,7 @@ fun InAppUpdateAndChangelogModal(
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = ZenithTheme.solidIndigo,
-                                    contentColor = Color.White
+                                    contentColor = ZenithTheme.onAccentFill
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -208,7 +208,7 @@ fun InAppUpdateAndChangelogModal(
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = ZenithTheme.solidIndigo,
-                                contentColor = Color.White
+                                contentColor = ZenithTheme.onAccentFill
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -349,7 +349,7 @@ fun InAppUpdateAndChangelogModal(
                     } else {
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Zenith automatically checks for signed official updates.",
+                            text = "Zuppi automatically checks for signed official updates.",
                             fontSize = 11.5.sp,
                             color = ZenithTheme.textSecondary
                         )

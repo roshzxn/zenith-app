@@ -1,10 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-  <group android:scaleX="1.4" android:scaleY="1.4" android:translateX="-25.80" android:translateY="-23.00">
-    <path android:pathData="M29 23 Q52 20 79 22 Q81 52 80 85 Q55 88 30 86 Q27 55 29 23Z" android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="6.75" android:strokeLineCap="round" android:strokeLineJoin="round" />
-    <path android:pathData="M40 39 Q50 37 62 39 M40 53 Q55 51 68 52 M40 68 L52 67" android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="6.75" android:strokeLineCap="round" android:strokeLineJoin="round" />
-    <path android:pathData="M57 70 L65 79 Q72 66 88 56" android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="9.0" android:strokeLineCap="round" android:strokeLineJoin="round" />
-  </group>
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Crisp 24dp notification & Quick Settings Zuppi silhouette -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12.2,6.4 C12.5,3.2 16.4,2.4 17.0,3.6 C16.7,6.2 14.0,7.0 12.2,6.4 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M11.6,6.6 C10.6,4.6 8.2,4.7 8.2,6.0 C8.9,7.1 10.6,7.1 11.6,6.6 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M12,7.6 C17.8,7.6 21.8,10.8 21.8,15.6 C21.8,19.8 18.2,22.0 12,22.0 C5.8,22.0 2.2,19.8 2.2,15.6 C2.2,10.8 6.2,7.6 12,7.6 Z M8.0,11.6 C6.0,11.6 4.8,13.0 4.8,15.0 C4.8,17.0 6.0,18.2 8.0,18.2 L16.0,18.2 C18.0,18.2 19.2,17.0 19.2,15.0 C19.2,13.0 18.0,11.6 16.0,11.6 Z" />
+    <path
+        android:pathData="M7.6,15.8 Q9.1,13.6 10.6,15.8"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.5" />
+    <path
+        android:pathData="M13.4,15.8 Q14.9,13.6 16.4,15.8"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.5" />
 </vector>

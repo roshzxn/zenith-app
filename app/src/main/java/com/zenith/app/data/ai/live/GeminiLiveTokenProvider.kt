@@ -3,6 +3,7 @@ package com.zenith.app.data.ai.live
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.util.Log
 import com.zenith.app.BuildConfig
 import com.zenith.app.data.ai.GeminiApiKeyStore
 import com.zenith.app.data.network.SupabaseClientConfig
@@ -74,6 +75,7 @@ object GeminiLiveTokenProvider {
 
         // 1. User's own BYOK key (encrypted on-device, works for Guest & signed-in users)
         GeminiApiKeyStore.getUserApiKey()?.let { userKey ->
+            runCatching { Log.i("GeminiLiveAuth", "Resolved auth=BYOK") }
             return@withContext LiveAuthResult.DirectApiKey(
                 apiKey = userKey,
                 model = GEMINI_LIVE_DEFAULT_MODEL
@@ -81,18 +83,22 @@ object GeminiLiveTokenProvider {
         }
 
         // 2. Supabase Edge Function ephemeral token (if deployed & user is signed in)
+        val t0 = System.currentTimeMillis()
         fetchEphemeralTokenFromSupabase()?.let { ephemeral ->
+            runCatching { Log.i("GeminiLiveAuth", "Resolved auth=SUPABASE_TOKEN (${System.currentTimeMillis() - t0}ms)") }
             return@withContext ephemeral
         }
 
         // 3. Local debug `.env` key ONLY in debug builds (never exposed in public releases)
         if (allowDevDirectKey && GeminiApiKeyStore.hasValidDevBuildKey()) {
+            runCatching { Log.i("GeminiLiveAuth", "Resolved auth=DEV_BUILD_KEY (after supabase=${System.currentTimeMillis() - t0}ms)") }
             return@withContext LiveAuthResult.DirectApiKey(
                 apiKey = BuildConfig.GEMINI_API_KEY.trim(),
                 model = GEMINI_LIVE_DEFAULT_MODEL
             )
         }
 
+        runCatching { Log.w("GeminiLiveAuth", "Resolved auth=UNAVAILABLE (after supabase=${System.currentTimeMillis() - t0}ms)") }
         LiveAuthResult.Unavailable(
             reason = "Add your free Gemini API key in Settings to start live voice conversations.",
             isOffline = false,
@@ -122,7 +128,9 @@ object GeminiLiveTokenProvider {
                 doOutput = true
             }
             conn.outputStream.use { it.write("{}".toByteArray()) }
-            if (conn.responseCode == 200) {
+            val code = conn.responseCode
+            runCatching { Log.i("GeminiLiveAuth", "Supabase token HTTP $code") }
+            if (code == 200) {
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
                 val json = JSONObject(body)
                 val token = json.optString("token", "")
@@ -131,7 +139,8 @@ object GeminiLiveTokenProvider {
             } else {
                 null
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            runCatching { Log.w("GeminiLiveAuth", "Supabase token fetch failed: ${e.javaClass.simpleName}") }
             null
         } finally {
             conn?.disconnect()

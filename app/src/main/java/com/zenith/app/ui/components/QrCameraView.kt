@@ -346,8 +346,8 @@ fun QrCameraView(
                     onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = Color.White
+                        containerColor = ZenithTheme.solidIndigo,
+                        contentColor = ZenithTheme.onAccentFill
                     )
                 ) {
                     Text("Grant Permission", fontWeight = FontWeight.Bold, fontSize = 14.sp)

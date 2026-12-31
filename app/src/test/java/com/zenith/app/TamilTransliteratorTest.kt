@@ -131,6 +131,14 @@ class TamilTransliteratorTest {
     }
 
     @Test
+    fun sanitizeCaptionForUi_smoothsFinanceAndAppLoanwords() {
+        assertEquals("home page-ku selkiren", TamilTransliterator.sanitizeCaptionForUi("hoom pejirku selkiren"))
+        assertEquals("confirm sollavum", TamilTransliterator.sanitizeCaptionForUi("kanhpaarm sollavum"))
+        assertEquals("ellaam clear aagiduchchu", TamilTransliterator.sanitizeCaptionForUi("ellaam kliyar aagiduchchu"))
+        assertEquals("save button-ai thattavum", TamilTransliterator.sanitizeCaptionForUi("sev pattanaith thattavum"))
+    }
+
+    @Test
     fun appendChunk_joinsSplitCombiningMarkWithoutExtraSpace() {
         val sb = StringBuilder()
         TamilTransliterator.appendChunk(sb, "\u0B95")

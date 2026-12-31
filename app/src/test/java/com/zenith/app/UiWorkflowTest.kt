@@ -638,7 +638,7 @@ class UiWorkflowTest {
         composeTestRule.mainClock.advanceTimeBy(400)
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithText("Welcome to Zenith").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Welcome to Zuppi").assertIsDisplayed()
         composeTestRule.onNodeWithTag("splash_btn_get_started").assertIsDisplayed().performClick()
         composeTestRule.onNodeWithTag("splash_btn_google").assertIsDisplayed().performClick()
         composeTestRule.onNodeWithTag("splash_btn_sign_in").assertIsDisplayed().performClick()
@@ -680,7 +680,7 @@ class UiWorkflowTest {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("zenith_splash_screen").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Welcome to Zenith").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Welcome to Zuppi").assertIsDisplayed()
         composeTestRule.onNodeWithTag("splash_btn_get_started").assertIsDisplayed()
         composeTestRule.onNodeWithTag("splash_btn_google").assertIsDisplayed()
         composeTestRule.onNodeWithTag("splash_btn_sign_in").assertIsDisplayed()

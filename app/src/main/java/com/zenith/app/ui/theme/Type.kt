@@ -21,7 +21,7 @@ enum class ZenithFontPreset(
     val previewSample: String
 ) {
     ZENITH_SANS(
-        label = "Zenith Sans",
+        label = "Zuppi Sans",
         description = "Bundled Inter — clean & immune to decorative system fonts",
         previewSample = "Clean & Sharp"
     ),

@@ -141,6 +141,8 @@ fun UpiTransactionFields(
     ) {
         items(categoryList) { cat ->
             FilterChip(
+                colors = ZenithTheme.filterChipColors(),
+                border = ZenithTheme.filterChipBorder(selected = selectedCategory == cat),
                 selected = selectedCategory == cat,
                 onClick = {
                     if (onManualCategorySelected != null) {

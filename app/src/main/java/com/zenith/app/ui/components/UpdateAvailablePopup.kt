@@ -218,7 +218,7 @@ fun UpdateAvailablePopup(
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = ZenithTheme.solidIndigo,
-                                contentColor = Color.White
+                                contentColor = ZenithTheme.onAccentFill
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -298,7 +298,7 @@ fun UpdateAvailablePopup(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = release.title.ifBlank { "Zenith ${release.tagName}" },
+                        text = release.title.ifBlank { "Zuppi ${release.tagName}" },
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = ZenithTheme.textPrimary

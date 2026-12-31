@@ -267,7 +267,7 @@ fun TransactionDetailModal(
 
     fun buildShareSummary(): String {
         return buildString {
-            appendLine("Zenith Transaction Receipt")
+            appendLine("Zuppi Transaction Receipt")
             appendLine("Title: ${transaction.title}")
             appendLine("Amount: ${if (isExpense) "-" else "+"}$currencySymbol$formattedHeroAmount")
             appendLine("Type: ${if (isExpense) "Expense" else "Income"}")
@@ -632,13 +632,13 @@ fun TransactionDetailModal(
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
-                                    putExtra(Intent.EXTRA_SUBJECT, "Zenith Receipt: ${transaction.title}")
+                                    putExtra(Intent.EXTRA_SUBJECT, "Zuppi Receipt: ${transaction.title}")
                                     putExtra(Intent.EXTRA_TEXT, buildShareSummary())
                                 }
                                 runCatching {
                                     context.startActivity(Intent.createChooser(sendIntent, "Share Transaction"))
                                 }.onFailure {
-                                    copyToClipboard(context, "Zenith Transaction", buildShareSummary(), "Details copied to clipboard")
+                                    copyToClipboard(context, "Zuppi Transaction", buildShareSummary(), "Details copied to clipboard")
                                 }
                             }
                         )
@@ -653,7 +653,7 @@ fun TransactionDetailModal(
                                 .testTag("btn_copy_tx"),
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                copyToClipboard(context, "Zenith Transaction", buildShareSummary(), "Transaction details copied")
+                                copyToClipboard(context, "Zuppi Transaction", buildShareSummary(), "Transaction details copied")
                             }
                         )
 
@@ -838,23 +838,49 @@ fun TransactionDetailModal(
                                     Spacer(modifier = Modifier.height(10.dp))
                                     DashedReceiptDivider(color = ZenithTheme.borderColor)
                                     Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = "ITEMS (${receiptItemsState.size})",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = ZenithTheme.textSecondary,
-                                        letterSpacing = 0.5.sp
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "ITEMIZED BILL (${receiptItemsState.size} ITEMS)",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = ZenithTheme.textSecondary,
+                                            letterSpacing = 0.5.sp
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = ZenithTheme.accentPreset.solidFill.copy(alpha = 0.16f)
+                                        ) {
+                                            Text(
+                                                text = "1 Ledger Entry",
+                                                fontSize = 9.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = ZenithTheme.accentPreset.swatchColor,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
 
-                                    receiptItemsState.forEach { item ->
+                                    receiptItemsState.forEachIndexed { idx, item ->
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(vertical = 3.dp),
+                                                .padding(vertical = 3.5.dp),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
+                                            Text(
+                                                text = "${idx + 1}.",
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = ZenithTheme.textMuted,
+                                                modifier = Modifier.width(22.dp),
+                                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                                            )
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
                                                     text = item.name,
@@ -879,11 +905,11 @@ fun TransactionDetailModal(
                                         }
                                     }
 
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    DashedReceiptDivider(color = ZenithTheme.borderColor)
+                                    Spacer(modifier = Modifier.height(6.dp))
                                     val rState = receiptState
-                                    if (rState != null && ((rState.tax > 0) || (rState.discount > 0) || (rState.subtotal > 0))) {
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        DashedReceiptDivider(color = ZenithTheme.borderColor)
-                                        Spacer(modifier = Modifier.height(6.dp))
+                                    if (rState != null) {
                                         if (rState.subtotal > 0) {
                                             ReceiptSummaryRow("Subtotal", "$currencySymbol${AmountFormatter.formatNumber(rState.subtotal, 2, numStyle)}")
                                         }
@@ -892,6 +918,66 @@ fun TransactionDetailModal(
                                         }
                                         if (rState.discount > 0) {
                                             ReceiptSummaryRow("Discount", "-$currencySymbol${AmountFormatter.formatNumber(rState.discount, 2, numStyle)}", ZenithTheme.accentGreen)
+                                        }
+                                    }
+                                    ReceiptSummaryRow(
+                                        "Bill Total",
+                                        "$currencySymbol${AmountFormatter.formatNumber(rState?.total ?: transaction.amount, 2, numStyle)}",
+                                        ZenithTheme.accentGreen
+                                    )
+                                }
+
+                                if (!imageUriToDisplay.isNullOrBlank()) {
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    var inlineThumb by remember(imageUriToDisplay) { mutableStateOf<Bitmap?>(null) }
+                                    LaunchedEffect(imageUriToDisplay) {
+                                        inlineThumb = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                val uri = Uri.parse(imageUriToDisplay)
+                                                if (Build.VERSION.SDK_INT >= 28) {
+                                                    val src = ImageDecoder.createSource(context.contentResolver, uri)
+                                                    ImageDecoder.decodeBitmap(src) { dec, info, _ ->
+                                                        dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                                                        val maxSide = maxOf(info.size.width, info.size.height)
+                                                        if (maxSide > 720) dec.setTargetSampleSize(maxSide / 720)
+                                                    }
+                                                } else {
+                                                    @Suppress("DEPRECATION")
+                                                    MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
+                                                }
+                                            }.getOrNull()
+                                        }
+                                    }
+                                    inlineThumb?.let { thumbBm ->
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(112.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .border(1.dp, ZenithTheme.borderColor, RoundedCornerShape(12.dp))
+                                                .clickable { showImageViewerModal = true }
+                                        ) {
+                                            Image(
+                                                bitmap = thumbBm.asImageBitmap(),
+                                                contentDescription = "Bill photo preview",
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = Color.Black.copy(alpha = 0.65f),
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomEnd)
+                                                    .padding(8.dp)
+                                            ) {
+                                                Text(
+                                                    text = "Tap to zoom bill",
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = Color.White,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1068,6 +1154,8 @@ fun TransactionDetailModal(
                     ) {
                         items(categoryList) { cat ->
                             FilterChip(
+                                colors = ZenithTheme.filterChipColors(),
+                                border = ZenithTheme.filterChipBorder(selected = editCategory == cat),
                                 selected = editCategory == cat,
                                 onClick = {
                                     hasManuallySelectedCategory = true
@@ -1109,6 +1197,8 @@ fun TransactionDetailModal(
                                     "${member.avatarEmoji} ${member.displayName}"
                                 }
                                 FilterChip(
+                                    colors = ZenithTheme.filterChipColors(),
+                                    border = ZenithTheme.filterChipBorder(selected = editPaidByUserId == member.userId),
                                     selected = editPaidByUserId == member.userId,
                                     onClick = { editPaidByUserId = member.userId },
                                     label = {
@@ -1581,7 +1671,7 @@ fun FullReceiptViewerDialog(
 
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = "ZENITH SECURE LEDGER VERIFIED",
+                            text = "ZUPPI SECURE LEDGER VERIFIED",
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                             color = ZenithTheme.textMuted,
@@ -1598,9 +1688,9 @@ fun FullReceiptViewerDialog(
                         .fillMaxWidth()
                         .height(46.dp),
                     shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidGreen)
+                    colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidIndigo)
                 ) {
-                    Text("Close Voucher", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White)
+                    Text("Close Voucher", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = ZenithTheme.onAccentFill)
                 }
             }
         }

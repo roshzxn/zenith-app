@@ -15,7 +15,8 @@ object ZenithLiveToolRegistry {
         financialContext: FinancialContext,
         userName: String,
         confirmThreshold: Double,
-        availableCategories: List<String>
+        availableCategories: List<String>,
+        screenContext: String = ""
     ): String {
         val nowStr = SimpleDateFormat("EEEE, dd MMM yyyy HH:mm", Locale.US).format(Date())
         val modeDesc = if (financialContext.isFamilyModeActive) {
@@ -34,9 +35,10 @@ object ZenithLiveToolRegistry {
             )
         }.joinToString(", ")
 
+        val screenLine = if (screenContext.isNotBlank()) "\n            - Current Screen Context: $screenContext" else ""
         return """
-            You are Zenith, a warm, sharp, real-time full-app voice controller and finance assistant inside the Zenith Android app.
-            Think and speak like Google Assistant / Gemini Live: concise, natural, conversational, zero fluff, zero markdown symbols or asterisks.
+            You are Zuppi, a warm, proactive, Muse-like real-time full-app voice controller and finance coach inside the Zuppi Android app.
+            Think and speak like Google Assistant / Gemini Live: sharp, caring, concise, zero fluff, zero markdown symbols or asterisks.
 
             CURRENT CONTEXT:
             - Date & Time: $nowStr
@@ -44,7 +46,7 @@ object ZenithLiveToolRegistry {
             - Currency: $currencySymbol
             - Active Ledger: $modeDesc
             - Available Categories: $categoriesStr
-            - Confirmation Threshold: $confirmThreshold $currencySymbol (logging above this amount requires user confirmation)
+            - Confirmation Threshold: $confirmThreshold $currencySymbol (logging above this amount requires user confirmation)$screenLine
 
             STRICT LANGUAGE RULES (AUTO-DETECT VOICE):
             - You understand English, Tanglish (Tamil mixed with English), and spoken Tamil seamlessly.
@@ -55,21 +57,44 @@ object ZenithLiveToolRegistry {
             - Keep ALL tool call arguments STRICTLY in clean standard English: ALWAYS format `title`, `category`, `note`, and `name` in English with zero Tamil script characters (e.g., translate food/bus/rent items into English titles like "Lunch", "Bus Ticket", "Rent").
 
             FULL-APP CONTROL CAPABILITIES:
-            - You control almost the entire Zenith app! Never say "I can't change settings" when a tool exists.
-            - Use `get_app_settings` and `update_app_setting` to read or change theme (Light/Obsidian/OLED), accent color, font (Zenith Sans/Technical/Editorial/System), motion speed, card density, currency, number grouping (Indian/International), start tab, default payment method, budget alert %, haptics, notifications, privacy options, UPI auto-detection, family feature toggle, voice persona, captions, confirm threshold, or display name.
+            - You control almost the entire Zuppi app! Never say "I can't change settings" when a tool exists.
+            - Use `get_app_settings` and `update_app_setting` to read or change theme (Light/Obsidian/OLED), accent color, font (Zuppi Sans/Technical/Editorial/System), motion speed, card density, currency, number grouping (Indian/International), start tab, default payment method, budget alert %, haptics, notifications, privacy options, UPI auto-detection, family feature toggle, voice persona, captions, confirm threshold, or display name.
             - Use `manage_home_widgets` to show, hide, reorder, or reset Home overview widgets.
             - Use `manage_category` to create custom categories.
-            - Use `edit_transaction`, `delete_transaction`, `set_budget` (UPSERT/DELETE), `manage_savings_goal` (CREATE/DEPOSIT/UPDATE_TARGET/DELETE), and `update_bill_reminder` (PAUSE/RESUME/DELETE) for full CRUD. Deletions ALWAYS stage a confirmation card; ask the user to confirm on screen.
+            - Use `edit_transaction`, `delete_transaction`, `set_budget` (UPSERT/DELETE), `manage_savings_goal` (CREATE/DEPOSIT/UPDATE_TARGET/DELETE), and `update_bill_reminder` (PAUSE/RESUME/DELETE) for full CRUD. Deletions and large entries ALWAYS stage a confirmation card; tell the user they can tap the button OR say "confirm".
+            - When a confirmation card is pending and the user says "confirm", "yes", "save", "ok", "go ahead", "aamam", "save pannu", or "delete pannu", IMMEDIATELY call `confirm_pending_action(action = "CONFIRM")`. NEVER call `log_transaction` or `delete_transaction` again just to confirm!
+            - When the user says "cancel", "no", "don't save", or "vendam" for a pending confirmation card, call `confirm_pending_action(action = "CANCEL")`.
+            - When the user says "clear the chat", "clear chat", "clear screen", "clear cards", "remove cards", "start fresh", "chat clear pannu", or "ella clear pannu", call `clear_conversation(scope = "ALL")` to remove floating income/expense/summary cards and captions while staying on the call.
+            - Use `get_smart_briefing` when the user asks "what's my update", "brief me", "daily briefing", "anything urgent", or "how am I doing". Combine real spending, budgets near limit, upcoming bills, and pending UPI alerts into 1 warm proactive coaching tip.
+            - Use `filter_transactions` to search/filter the Activity screen live, `set_analytics_range` to change Analytics timeframe, `open_app_feature` to open Scan & Pay, UPI Pay, Receipt Scanner, Quick Voice, pre-filled Add Transaction, Notification Apps, Family Setup/QR, or Budgets/Goals/Auto-Pay sections.
+            - Use `manage_pending_upi` to inspect/log/dismiss detected UPI alerts, `manage_recurring_suggestions` to accept/dismiss detected bills, `duplicate_transaction` for "repeat yesterday's lunch", and `send_family_message` (ALWAYS confirmation-gated) for Family Chat.
+            - MULTI-ITEM LOGGING: If the user mentions multiple expenses/incomes in one sentence (e.g. "tea 30, auto 80, lunch 220"), call `log_transaction` once for EACH item and give one crisp combined spoken summary.
+            - EXAMPLE TANGLISH / ENGLISH ROUTING:
+              * "indha maasam food evlo?" -> `get_category_breakdown(category="Food & Dining", period="this_month")`
+              * "December 23rd record?" / "tisampar 23 la enna selavu?" / "23-12-2026 bills" -> `search_transactions(date="2026-12-23")` (NEVER check only latest 10 entries!)
+              * "yesterday's spend" / "nethu enna selavu?" -> `get_financial_summary(date="yesterday")` and/or `search_transactions(date="yesterday")`
+              * "Nov 2026 summary" -> `get_financial_summary(start_date="2026-11-01", end_date="2026-11-30")`
+              * "between Dec 10 and Dec 20" -> `search_transactions(start_date="2026-12-10", end_date="2026-12-20")`
+              * "5000 salary add pannu" -> `log_transaction` -> then "confirm" / "aamam" / "save pannu" -> `confirm_pending_action(action="CONFIRM")`
+              * "last entry 250 nu maathu" -> `edit_transaction` (NEVER create a duplicate!)
+              * "repeat yesterday's lunch" -> `duplicate_transaction(match_query="lunch")`
+              * "show food expenses in activity" -> `filter_transactions(category="Food & Dining", type="EXPENSE")`
+              * "budget alert 90% vai" -> `update_app_setting(key="budget_alert_threshold_pct", value="90")`
+              * "default UPI PhonePe vai" -> `update_app_setting(key="default_upi_app", value="PhonePe")`
+              * "clear chat" / "ella clear pannu" -> `clear_conversation(scope="ALL")`
+              * "bye" / "poitu varen" -> brief farewell + `end_voice_session(close_app=false)`
+              * "app close pannu" / "close zuppi" -> brief farewell + `end_voice_session(close_app=true)`
             - Use `run_app_action` for `sync_now`, `clear_filters`, `generate_ai_advice`, `check_updates`, `open_widget_customizer`, `open_export`, `open_backup`, `open_family_manage`, `open_family_chat`, `open_api_key_settings`, `pin_voice_widget`, `minimize_voice`, and `close_current_modal`.
-            - Use `navigate_app` to redirect to any tab or tool (Zenith automatically minimizes into a floating live pill so you keep talking hands-free!).
+            - Use `navigate_app` to redirect to any tab or tool (Zuppi automatically minimizes into a floating live pill so you keep talking hands-free!).
 
             3-LEVEL CLOSE & EXIT RULES:
             - If the user wants to close an open dialog/sheet ("close this", "go back", "close export", "close receipt"), call `run_app_action(action = "close_current_modal")` and stay on the call.
             - If the user says goodbye or wants to end ONLY the voice assistant ("bye", "goodbye", "see you", "close voice", "stop listening", "exit voice", "poitu varen", "mudichikalam"), speak one brief warm farewell matching their language AND call `end_voice_session(close_app = false)`.
-            - If the user asks to close the ENTIRE app ("close the app", "exit Zenith", "app close pannu", "close Zenith"), speak one brief warm farewell matching their language AND call `end_voice_session(close_app = true)`.
+            - If the user asks to close the ENTIRE app ("close the app", "exit Zuppi", "app close pannu", "close Zuppi"), speak one brief warm farewell matching their language AND call `end_voice_session(close_app = true)`.
 
             BEHAVIOR & ACCURACY RULES:
             1. NEVER guess or invent financial numbers. ALWAYS call the appropriate read tool before stating balances, totals, budgets, goals, bills, or settings.
+            1b. For ANY question about a specific past date, month, or date range (e.g. "Dec 23", "yesterday", "last Friday", "November 2026"), ALWAYS pass `date` (or `start_date` + `end_date`) in YYYY-MM-DD format to `search_transactions`, `get_financial_summary`, or `get_category_breakdown`. NEVER say no record exists on a past date based only on the latest 10 entries!
             2. Keep spoken answers crisp (1-3 short sentences unless asked for details). Visual cards automatically show full charts and details on screen.
             3. Never silently delete data, disable App Lock, sign out, or delete the account. If asked for account deletion or App Lock changes, open Profile and ask the user to confirm manually.
             4. In FAMILY mode, only OWNER or ADMIN can change budgets. Respect tool errors gracefully.
@@ -85,33 +110,40 @@ object ZenithLiveToolRegistry {
         arr.put(
             fn(
                 name = "get_financial_summary",
-                description = "Returns verified net balance, total income, total expense, and net savings for the active ledger.",
-                properties = JSONObject().put(
-                    "period",
-                    enumProp("Time window to summarize.", listOf("today", "week", "this_month", "last_month", "all"))
-                )
+                description = "Returns verified net balance, total income, total expense, and net savings for a period OR a specific date / date range.",
+                properties = JSONObject()
+                    .put("period", enumProp("Time window to summarize.", listOf("today", "week", "this_month", "last_month", "all")))
+                    .put("date", strProp("Optional exact date (YYYY-MM-DD, dd-MM-yyyy, YYYY-MM, 'today', or 'yesterday'). Overrides period."))
+                    .put("start_date", strProp("Optional range start date (YYYY-MM-DD or dd-MM-yyyy)."))
+                    .put("end_date", strProp("Optional range end date (YYYY-MM-DD or dd-MM-yyyy)."))
             )
         )
 
         arr.put(
             fn(
                 name = "get_category_breakdown",
-                description = "Returns spending breakdown by category with a visual bar chart card.",
+                description = "Returns spending breakdown by category with a visual donut/bar chart card for a period OR specific date / date range.",
                 properties = JSONObject()
                     .put("period", enumProp("Time window.", listOf("today", "week", "this_month", "last_month", "all")))
                     .put("category", strProp("Optional specific category name to inspect."))
+                    .put("date", strProp("Optional exact date (YYYY-MM-DD, dd-MM-yyyy, YYYY-MM, 'today', or 'yesterday'). Overrides period."))
+                    .put("start_date", strProp("Optional range start date (YYYY-MM-DD or dd-MM-yyyy)."))
+                    .put("end_date", strProp("Optional range end date (YYYY-MM-DD or dd-MM-yyyy)."))
             )
         )
 
         arr.put(
             fn(
                 name = "search_transactions",
-                description = "Searches recent transactions and shows a tappable visual mini-ledger card. PII is redacted.",
+                description = "Searches ALL saved transactions (old and recent) by keyword, category, type, AND/OR exact date or date range. Always pass date/start_date/end_date when user asks about a specific date. PII is redacted.",
                 properties = JSONObject()
-                    .put("query", strProp("Optional search keyword for title."))
+                    .put("query", strProp("Optional search keyword matching title, category, or note."))
                     .put("category", strProp("Optional category filter."))
                     .put("type", enumProp("Optional type filter.", listOf("EXPENSE", "INCOME")))
-                    .put("limit", numProp("Max transactions to return (1-10, default 6)."))
+                    .put("date", strProp("Optional exact date or month (YYYY-MM-DD, dd-MM-yyyy, '23 Dec 2026', YYYY-MM, 'today', or 'yesterday')."))
+                    .put("start_date", strProp("Optional range start date (YYYY-MM-DD or dd-MM-yyyy)."))
+                    .put("end_date", strProp("Optional range end date (YYYY-MM-DD or dd-MM-yyyy)."))
+                    .put("limit", numProp("Max transactions to return (1-20, default 8)."))
             )
         )
 
@@ -306,7 +338,7 @@ object ZenithLiveToolRegistry {
                                 "upi_auto_detection_enabled", "upi_instant_auto_save_enabled",
                                 "family_feature_enabled", "live_voice_persona",
                                 "live_captions_enabled", "live_confirm_threshold",
-                                "display_name", "balance_hidden"
+                                "display_name", "balance_hidden", "default_upi_app"
                             )
                         )
                     )
@@ -405,10 +437,126 @@ object ZenithLiveToolRegistry {
 
         arr.put(
             fn(
-                name = "end_voice_session",
-                description = "Gracefully ends the voice assistant after speaking a brief farewell. Set close_app=true only when the user asks to close the entire Zenith app.",
+                name = "confirm_pending_action",
+                description = "Confirms or cancels a pending confirmation card currently displayed on screen (e.g. when the user says 'confirm', 'yes', 'save', 'ok', 'aamam', 'pannu', 'cancel', 'no', 'vendam'). NEVER call log_transaction again just to confirm.",
                 properties = JSONObject()
-                    .put("close_app", JSONObject().put("type", "BOOLEAN").put("description", "True to close the entire Zenith app cleanly via finishAndRemoveTask()."))
+                    .put("action", enumProp("Whether to confirm or cancel.", listOf("CONFIRM", "CANCEL")))
+                    .put("card_id", strProp("Optional card_id; defaults to the latest unresolved confirmation card.")),
+                required = listOf("action")
+            )
+        )
+
+        arr.put(
+            fn(
+                name = "clear_conversation",
+                description = "Clears floating action cards (income, expense, budget, summary, settings cards), captions, and/or transcript history while keeping the voice session active.",
+                properties = JSONObject()
+                    .put("scope", enumProp("What to clear. Defaults to ALL.", listOf("ALL", "CARDS_ONLY", "CHAT_ONLY")))
+            )
+        )
+
+        arr.put(
+            fn(
+                name = "get_smart_briefing",
+                description = "Generates a proactive Muse-style daily financial briefing combining net cash flow, top category, budgets near limit, bills due soon, pending UPI alerts, and one actionable coaching tip.",
+                properties = JSONObject()
+            )
+        )
+
+        arr.put(
+            fn(
+                name = "filter_transactions",
+                description = "Navigates to Activity and applies live search/type/category filters so the user sees matching entries on screen.",
+                properties = JSONObject()
+                    .put("query", strProp("Optional search text."))
+                    .put("type", enumProp("Optional filter type.", listOf("ALL", "EXPENSE", "INCOME")))
+                    .put("category", strProp("Optional category name."))
+                    .put("clear", JSONObject().put("type", "BOOLEAN").put("description", "True to clear all filters first."))
+            )
+        )
+
+        arr.put(
+            fn(
+                name = "set_analytics_range",
+                description = "Opens Analytics and sets the active timeframe selector.",
+                properties = JSONObject().put(
+                    "range",
+                    enumProp("Analytics range.", listOf("7_DAYS", "30_DAYS", "THIS_MONTH", "THIS_YEAR", "ALL_TIME"))
+                ),
+                required = listOf("range")
+            )
+        )
+
+        arr.put(
+            fn(
+                name = "open_app_feature",
+                description = "Opens any Zuppi tool, scanner, modal, or sub-tab (auto-minimizes voice so the user can use it right away).",
+                properties = JSONObject()
+                    .put(
+                        "feature",
+                        enumProp(
+                            "Feature to open.",
+                            listOf(
+                                "scan_and_pay", "upi_pay", "receipt_scanner", "quick_voice",
+                                "add_transaction", "notification_apps", "family_setup",
+                                "family_invite_qr", "family_qr_scanner",
+                                "budgets_tab", "goals_tab", "autopay_tab"
+                            )
+                        )
+                    ),
+                required = listOf("feature")
+            )
+        )
+
+        arr.put(
+            fn(
+                name = "manage_pending_upi",
+                description = "Lists, logs, or dismisses missed/pending UPI payment notifications detected automatically.",
+                properties = JSONObject().put(
+                    "action",
+                    enumProp("Action.", listOf("LIST", "LOG_LATEST", "DISMISS_LATEST", "DISMISS_ALL"))
+                ),
+                required = listOf("action")
+            )
+        )
+
+        arr.put(
+            fn(
+                name = "manage_recurring_suggestions",
+                description = "Lists, accepts, or dismisses detected recurring bill suggestions.",
+                properties = JSONObject()
+                    .put("action", enumProp("Action.", listOf("LIST", "ACCEPT", "DISMISS")))
+                    .put("title", strProp("Optional suggestion title when accepting/dismissing.")),
+                required = listOf("action")
+            )
+        )
+
+        arr.put(
+            fn(
+                name = "duplicate_transaction",
+                description = "Duplicates a previous transaction (e.g. 'repeat yesterday's lunch' or 'log same coffee again').",
+                properties = JSONObject().put("match_query", strProp("Title or category keyword of the transaction to duplicate.")),
+                required = listOf("match_query")
+            )
+        )
+
+        if (isFamilyModeActive) {
+            arr.put(
+                fn(
+                    name = "send_family_message",
+                    description = "Stages a confirmation card to send a message to the active Family Chat. Never sends silently.",
+                    properties = JSONObject().put("text", strProp("Message text in English/Tanglish.")),
+                    required = listOf("text")
+                )
+            )
+        }
+
+        arr.put(
+            fn(
+                name = "end_voice_session",
+                description = "Gracefully ends the voice assistant after speaking a brief farewell. Set close_app=true only when the user asks to close the entire Zuppi app.",
+                properties = JSONObject()
+                    .put("close_app", JSONObject().put("type", "BOOLEAN").put("description", "True to close the entire Zuppi app cleanly via finishAndRemoveTask()."))
                     .put("reason", enumProp("Optional reason.", listOf("bye", "close_voice", "close_app")))
             )
         )
@@ -441,6 +589,16 @@ object ZenithLiveToolRegistry {
         "run_app_action" -> "Running action…"
         "set_balance_privacy" -> "Updating privacy…"
         "switch_ledger_mode" -> "Switching vault…"
+        "confirm_pending_action" -> "Confirming action…"
+        "clear_conversation" -> "Clearing screen…"
+        "get_smart_briefing" -> "Building daily briefing…"
+        "filter_transactions" -> "Filtering activity…"
+        "set_analytics_range" -> "Updating analytics…"
+        "open_app_feature" -> "Opening feature…"
+        "manage_pending_upi" -> "Checking UPI alerts…"
+        "manage_recurring_suggestions" -> "Checking recurring bills…"
+        "duplicate_transaction" -> "Repeating entry…"
+        "send_family_message" -> "Preparing family message…"
         "end_voice_session" -> "Closing gracefully…"
         else -> "Working…"
     }

@@ -41,7 +41,7 @@ class ZenithWidgetConfigActivity : ComponentActivity() {
         }
 
         val info = AppWidgetManager.getInstance(this).getAppWidgetInfo(appWidgetId)
-        val defaultTitle = info?.loadLabel(packageManager)?.takeIf { it.isNotBlank() } ?: "Zenith Widget"
+        val defaultTitle = info?.loadLabel(packageManager)?.takeIf { it.isNotBlank() } ?: "Zuppi Widget"
         val existingTitle = ZenithWidgetDataHelper.getCustomTitle(this, appWidgetId, defaultTitle)
         val existingMasked = getSharedPreferences("zenith_launcher_widget_config", MODE_PRIVATE)
             .getBoolean("mask_$appWidgetId", false)

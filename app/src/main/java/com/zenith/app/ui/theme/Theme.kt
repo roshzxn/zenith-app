@@ -1,8 +1,12 @@
 package com.zenith.app.ui.theme
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
@@ -21,12 +25,21 @@ enum class ZenithAccentPreset(
     val darkAccent: Color,
     val lightAccent: Color,
     val solidFill: Color,
-    val swatchColor: Color
+    val swatchColor: Color,
+    val onSolidFill: Color = Color.White
 ) {
+    ZUPPI_LIME(
+        displayName = "Zuppi Lime",
+        darkAccent = ZuppiLime,
+        lightAccent = ZuppiLightBrandGreen,
+        solidFill = ZuppiLime,
+        swatchColor = ZuppiLime,
+        onSolidFill = ZuppiDeepBlack
+    ),
     INDIGO(
         displayName = "Indigo",
         darkAccent = PastelIndigo,
-        lightAccent = LightIndigoPrimary,
+        lightAccent = Color(0xFF4F46E5),
         solidFill = Color(0xFF4F46E5),
         swatchColor = Color(0xFF6366F1)
     ),
@@ -61,7 +74,7 @@ enum class ZenithAccentPreset(
 
     companion object {
         fun fromName(raw: String?): ZenithAccentPreset {
-            return entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: INDIGO
+            return entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: ZUPPI_LIME
         }
     }
 }
@@ -100,7 +113,7 @@ enum class ZenithCardDensity(val label: String) {
 }
 
 val LocalThemeMode = compositionLocalOf { ZenithThemeMode.OBSIDIAN_NAVY }
-val LocalAccentPreset = compositionLocalOf { ZenithAccentPreset.INDIGO }
+val LocalAccentPreset = compositionLocalOf { ZenithAccentPreset.ZUPPI_LIME }
 val LocalMotionSpec = compositionLocalOf { ZenithMotionSpec.FLUID }
 val LocalCardDensity = compositionLocalOf { ZenithCardDensity.COMFORTABLE }
 val LocalNumberFormatStyle = compositionLocalOf { NumberFormatStyle.INTERNATIONAL }
@@ -168,6 +181,10 @@ object ZenithTheme {
     val accentPreset: ZenithAccentPreset
         @Composable
         get() = LocalAccentPreset.current
+
+    val onAccentFill: Color
+        @Composable
+        get() = LocalAccentPreset.current.onSolidFill
 
     val motionSpec: ZenithMotionSpec
         @Composable
@@ -325,8 +342,8 @@ object ZenithTheme {
     val scrimFloor: Color
         @Composable
         get() = when (LocalThemeMode.current) {
-            ZenithThemeMode.LIGHT -> Color(0xFFEFF3FA)
-            ZenithThemeMode.OBSIDIAN_NAVY -> Color(0xFF060910)
+            ZenithThemeMode.LIGHT -> Color(0xFFF0F6EC)
+            ZenithThemeMode.OBSIDIAN_NAVY -> Color(0xFF060906)
             ZenithThemeMode.OLED_BLACK -> OledPureBlackBackground
         }
 
@@ -369,48 +386,74 @@ object ZenithTheme {
             ZenithThemeMode.OBSIDIAN_NAVY -> DarkGlassIconRimBrush
             ZenithThemeMode.OLED_BLACK -> DarkGlassIconRimBrush
         }
+
+    @Composable
+    fun filterChipColors(
+        selectedAccent: Color = accentPreset.solidFill,
+        selectedText: Color = accentPreset.swatchColor
+    ): SelectableChipColors = FilterChipDefaults.filterChipColors(
+        containerColor = Color.Transparent,
+        labelColor = textSecondary,
+        iconColor = textSecondary,
+        selectedContainerColor = selectedAccent.copy(alpha = if (isDark) 0.20f else 0.14f),
+        selectedLabelColor = selectedText,
+        selectedLeadingIconColor = selectedText
+    )
+
+    @Composable
+    fun filterChipBorder(
+        selected: Boolean,
+        selectedColor: Color = accentPreset.swatchColor
+    ): BorderStroke = FilterChipDefaults.filterChipBorder(
+        enabled = true,
+        selected = selected,
+        borderColor = borderColor,
+        selectedBorderColor = selectedColor.copy(alpha = if (isDark) 0.72f else 0.65f),
+        borderWidth = 1.dp,
+        selectedBorderWidth = 1.25.dp
+    )
 }
 
 private val LightNavBarBrush = Brush.verticalGradient(
-    listOf(Color(0xFAFFFFFF), Color(0xF0F1F5F9), Color(0xF8FFFFFF))
+    listOf(Color(0xFAFFFFFF), Color(0xF0EDF4E8), Color(0xF8FFFFFF))
 )
 private val DarkNavBarBrush = Brush.verticalGradient(
-    listOf(Color(0xF0182235), Color(0xF50E1626), Color(0xFA0A101E))
+    listOf(Color(0xF2151E14), Color(0xF70C120C), Color(0xFC080B08))
 )
 private val OledNavBarBrush = Brush.verticalGradient(
-    listOf(Color(0xF412121B), Color(0xFA06060B))
+    listOf(Color(0xF4101610), Color(0xFA050705))
 )
 private val LightNavBarBorderBrush = Brush.linearGradient(
-    listOf(Color(0xFFFFFFFF), Color(0xFFCBD5E1), Color(0xFFFFFFFF))
+    listOf(Color(0xFFFFFFFF), Color(0xFFCBD5C4), Color(0xFFFFFFFF))
 )
 private val OledNavBarBorderBrush = Brush.linearGradient(
-    listOf(Color(0x66FFFFFF), Color(0x2838BDF8), Color(0x33FFFFFF))
+    listOf(Color(0x66FFFFFF), Color(0x38B6FF3B), Color(0x33FFFFFF))
 )
 private val DarkNavBarBorderBrush = Brush.linearGradient(
     listOf(
-        Color(0x70FFFFFF),
-        Color(0x45818CF8),
+        Color(0x68FFFFFF),
+        Color(0x4CB6FF3B),
         Color(0x20FFFFFF),
-        Color(0x5522D3EE)
+        Color(0x4A5BE26B)
     )
 )
 private val LightNavLensBrush = Brush.verticalGradient(
-    listOf(Color(0xFFFFFFFF), Color(0xE6E0E7FF))
+    listOf(Color(0xFFFFFFFF), Color(0xE6E7F5D0))
 )
 private val DarkNavLensBrush = Brush.verticalGradient(
-    listOf(Color(0x3DFFFFFF), Color(0x22818CF8), Color(0x18FFFFFF))
+    listOf(Color(0x3DFFFFFF), Color(0x28B6FF3B), Color(0x18FFFFFF))
 )
 private val OledNavLensBrush = Brush.verticalGradient(
-    listOf(Color(0x33FFFFFF), Color(0x20818CF8))
+    listOf(Color(0x33FFFFFF), Color(0x24B6FF3B))
 )
 private val LightNavLensBorderBrush = Brush.linearGradient(
-    listOf(Color(0xFFFFFFFF), Color(0x666366F1), Color(0x88FFFFFF))
+    listOf(Color(0xFFFFFFFF), Color(0x663F6212), Color(0x88FFFFFF))
 )
 private val DarkNavLensBorderBrush = Brush.linearGradient(
-    listOf(Color(0x75FFFFFF), Color(0x45818CF8), Color(0x33FFFFFF))
+    listOf(Color(0x75FFFFFF), Color(0x52B6FF3B), Color(0x33FFFFFF))
 )
 private val OledNavLensBorderBrush = Brush.linearGradient(
-    listOf(Color(0x60FFFFFF), Color(0x40818CF8))
+    listOf(Color(0x60FFFFFF), Color(0x48B6FF3B))
 )
 private val LightGlassIconRimBrush = Brush.linearGradient(
     listOf(Color(0xFFFFFFFF), Color(0x66CBD5E1))
@@ -423,7 +466,7 @@ private val DarkGlassIconRimBrush = Brush.linearGradient(
 fun CashFlowTheme(
     isDarkMode: Boolean = true,
     isOledBlack: Boolean = false,
-    accentPreset: ZenithAccentPreset = ZenithAccentPreset.INDIGO,
+    accentPreset: ZenithAccentPreset = ZenithAccentPreset.ZUPPI_LIME,
     motionSpec: ZenithMotionSpec = ZenithMotionSpec.FLUID,
     cardDensity: ZenithCardDensity = ZenithCardDensity.COMFORTABLE,
     numberFormatStyle: NumberFormatStyle = NumberFormatStyle.INTERNATIONAL,
@@ -441,7 +484,8 @@ fun CashFlowTheme(
         ZenithThemeMode.OBSIDIAN_NAVY -> DarkColorScheme
     }
     val colorScheme = baseScheme.copy(
-        primary = if (themeMode == ZenithThemeMode.LIGHT) accentPreset.lightAccent else accentPreset.swatchColor
+        primary = if (themeMode == ZenithThemeMode.LIGHT) accentPreset.lightAccent else accentPreset.swatchColor,
+        onPrimary = if (themeMode == ZenithThemeMode.LIGHT) Color.White else accentPreset.onSolidFill
     )
     val activeTypography = androidx.compose.runtime.remember(fontPreset) {
         buildZenithTypography(fontPreset)

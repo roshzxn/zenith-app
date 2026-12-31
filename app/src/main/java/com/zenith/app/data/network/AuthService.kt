@@ -83,7 +83,7 @@ class LocalAuthService : AuthService {
     ): AuthResult {
         val cleanEmail = fallbackEmail?.trim().orEmpty()
         if (cleanEmail.isBlank()) {
-            return AuthResult(success = false, message = "Google Sign-In requires Zenith Cloud configuration.")
+            return AuthResult(success = false, message = "Google Sign-In requires Zuppi Cloud configuration.")
         }
         val user = AuthUser(
             id = UUID.nameUUIDFromBytes(cleanEmail.lowercase().toByteArray()).toString(),
@@ -98,7 +98,7 @@ class LocalAuthService : AuthService {
     override suspend fun signInWithGoogleOAuth(): AuthResult {
         return AuthResult(
             success = false,
-            message = "Google Sign-In requires Zenith Cloud (Supabase) configuration in .env."
+            message = "Google Sign-In requires Zuppi Cloud (Supabase) configuration in .env."
         )
     }
 

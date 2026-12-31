@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Zenith</string>
+    <string name="app_name">Zuppi</string>
     <string name="widget_description">Track monthly spend, balance, upcoming bills, and quick-add expenses.</string>
     <string name="widget_month_label">This Month</string>
     <string name="widget_spent_label">Month Spent</string>
@@ -7,18 +7,18 @@
     <string name="widget_no_due_bills">No upcoming bills scheduled</string>
     <string name="widget_action_add">+ Add</string>
     <string name="widget_action_upi">UPI Pay</string>
-    <string name="widget_balance_label_title">Zenith Total Balance</string>
+    <string name="widget_balance_label_title">Zuppi Total Balance</string>
     <string name="widget_balance_desc">Live net balance, surplus badge, total income &amp; expense.</string>
-    <string name="widget_monthly_label_title">Zenith Monthly Cash Flow</string>
+    <string name="widget_monthly_label_title">Zuppi Monthly Cash Flow</string>
     <string name="widget_monthly_desc">Current month income, expense, net cash flow, and quick add.</string>
-    <string name="widget_weekly_label_title">Zenith Weekly Spend</string>
+    <string name="widget_weekly_label_title">Zuppi Weekly Spend</string>
     <string name="widget_weekly_desc">7-day daily spending bar chart with daily average &amp; peak day.</string>
-    <string name="widget_recent_label_title">Zenith Recent Activity</string>
+    <string name="widget_recent_label_title">Zuppi Recent Activity</string>
     <string name="widget_recent_desc">Latest transactions right on your phone home screen.</string>
-    <string name="widget_budget_label_title">Zenith Total Budget</string>
+    <string name="widget_budget_label_title">Zuppi Total Budget</string>
     <string name="widget_budget_desc">Glowing total budget ring, remaining balance, and category spending bars.</string>
-    <string name="widget_voice_label_title">Zenith Live Voice</string>
-    <string name="widget_voice_desc">One-tap access to Zenith Live AI Voice Assistant from your home screen.</string>
+    <string name="widget_voice_label_title">Zuppi Live Voice</string>
+    <string name="widget_voice_desc">One-tap access to Zuppi Live AI Voice Assistant from your home screen.</string>
     <string name="shortcut_add_short">Add Entry</string>
     <string name="shortcut_add_long">Add Expense or Income</string>
     <string name="shortcut_upi_short">UPI Pay</string>
@@ -26,7 +26,6 @@
     <string name="shortcut_qr_short">Scan &amp; Pay</string>
     <string name="shortcut_qr_long">Pay via UPI App</string>
     <string name="shortcut_voice_short">Voice AI</string>
-    <string name="shortcut_voice_long">Talk to Zenith Live Voice</string>
-    <string name="qs_tile_voice_label">Zenith Voice</string>
+    <string name="shortcut_voice_long">Talk to Zuppi Live Voice</string>
+    <string name="qs_tile_voice_label">Zuppi Voice</string>
 </resources>
-

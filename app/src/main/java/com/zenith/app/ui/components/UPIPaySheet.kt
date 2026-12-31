@@ -427,7 +427,7 @@ fun UPIPaySheet(
         Spacer(modifier = Modifier.height(6.dp))
 
         Text(
-            text = "Zenith redirects to your chosen UPI app, copies any payee ID to your clipboard, and analyzes the expense when you return.",
+            text = "Zuppi redirects to your chosen UPI app, copies any payee ID to your clipboard, and analyzes the expense when you return.",
             fontSize = 10.sp,
             color = ZenithTheme.textMuted,
             lineHeight = 13.sp,

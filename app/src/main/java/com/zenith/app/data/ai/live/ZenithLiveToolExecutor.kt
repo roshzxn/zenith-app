@@ -83,7 +83,30 @@ interface ZenithLiveToolHost {
     fun runAppAction(action: String): String? = null
     fun onNavigateRedirect() {}
     fun onRequestEndSession(closeApp: Boolean, reason: String) {}
+    fun onConfirmPendingAction(cardId: String?): PendingConfirmOutcome? = null
+    fun onCancelPendingAction(cardId: String?): PendingConfirmOutcome? = null
+    fun onClearConversation(scope: String): ClearConversationOutcome? = null
+    fun getPendingUpiSummary(): List<String> = emptyList()
+    fun managePendingUpi(action: String): String? = null
+    fun getRecurringSuggestionsSummary(): List<String> = emptyList()
+    fun manageRecurringSuggestion(action: String, title: String?): String? = null
+    fun applyActivityFilters(query: String?, type: TransactionType?, category: String?, clear: Boolean) {}
+    fun setAnalyticsRange(range: String) {}
+    fun openAppFeature(feature: String): String? = null
+    fun sendFamilyMessage(text: String) {}
+    val budgetAlertThresholdPct: Int get() = 80
 }
+
+data class PendingConfirmOutcome(
+    val cardId: String,
+    val title: String,
+    val resolution: String
+)
+
+data class ClearConversationOutcome(
+    val clearedCards: Int,
+    val clearedMessages: Int
+)
 
 data class SettingChangeOutcome(
     val label: String,
@@ -100,33 +123,47 @@ data class ToolExecutionResult(
 class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
 
     fun execute(call: LiveToolCall): ToolExecutionResult {
-        val (payload, card) = when (call.name) {
-            "get_financial_summary" -> handleGetFinancialSummary(call.args)
-            "get_category_breakdown" -> handleGetCategoryBreakdown(call.args)
-            "search_transactions" -> handleSearchTransactions(call.args)
-            "get_budgets_status" -> handleGetBudgetsStatus()
-            "get_savings_goals" -> handleGetSavingsGoals()
-            "get_upcoming_bills" -> handleGetUpcomingBills(call.args)
-            "get_family_breakdown" -> handleGetFamilyBreakdown(call.args)
-            "log_transaction" -> handleLogTransaction(call.args)
-            "edit_transaction" -> handleEditTransaction(call.args)
-            "delete_transaction" -> handleDeleteTransaction(call.args)
-            "set_budget" -> handleSetBudget(call.args)
-            "manage_savings_goal" -> handleManageSavingsGoal(call.args)
-            "add_bill_reminder" -> handleAddBillReminder(call.args)
-            "update_bill_reminder" -> handleUpdateBillReminder(call.args)
-            "mark_bill_paid" -> handleMarkBillPaid(call.args)
-            "manage_category" -> handleManageCategory(call.args)
-            "get_app_settings" -> handleGetAppSettings()
-            "update_app_setting" -> handleUpdateAppSetting(call.args)
-            "manage_home_widgets" -> handleManageHomeWidgets(call.args)
-            "undo_last_transaction" -> handleUndoLastTransaction()
-            "navigate_app" -> handleNavigateApp(call.args)
-            "run_app_action" -> handleRunAppAction(call.args)
-            "set_balance_privacy" -> handleSetBalancePrivacy(call.args)
-            "switch_ledger_mode" -> handleSwitchLedgerMode(call.args)
-            "end_voice_session" -> handleEndVoiceSession(call.args)
-            else -> JSONObject().put("error", "Unknown tool: ${call.name}") to null
+        val (payload, card) = try {
+            when (call.name) {
+                "get_financial_summary" -> handleGetFinancialSummary(call.args)
+                "get_category_breakdown" -> handleGetCategoryBreakdown(call.args)
+                "search_transactions" -> handleSearchTransactions(call.args)
+                "get_budgets_status" -> handleGetBudgetsStatus()
+                "get_savings_goals" -> handleGetSavingsGoals()
+                "get_upcoming_bills" -> handleGetUpcomingBills(call.args)
+                "get_family_breakdown" -> handleGetFamilyBreakdown(call.args)
+                "get_smart_briefing" -> handleGetSmartBriefing()
+                "filter_transactions" -> handleFilterTransactions(call.args)
+                "set_analytics_range" -> handleSetAnalyticsRange(call.args)
+                "open_app_feature" -> handleOpenAppFeature(call.args)
+                "manage_pending_upi" -> handleManagePendingUpi(call.args)
+                "manage_recurring_suggestions" -> handleManageRecurringSuggestions(call.args)
+                "duplicate_transaction" -> handleDuplicateTransaction(call.args)
+                "send_family_message" -> handleSendFamilyMessage(call.args)
+                "log_transaction" -> handleLogTransaction(call.args)
+                "edit_transaction" -> handleEditTransaction(call.args)
+                "delete_transaction" -> handleDeleteTransaction(call.args)
+                "set_budget" -> handleSetBudget(call.args)
+                "manage_savings_goal" -> handleManageSavingsGoal(call.args)
+                "add_bill_reminder" -> handleAddBillReminder(call.args)
+                "update_bill_reminder" -> handleUpdateBillReminder(call.args)
+                "mark_bill_paid" -> handleMarkBillPaid(call.args)
+                "manage_category" -> handleManageCategory(call.args)
+                "get_app_settings" -> handleGetAppSettings()
+                "update_app_setting" -> handleUpdateAppSetting(call.args)
+                "manage_home_widgets" -> handleManageHomeWidgets(call.args)
+                "undo_last_transaction" -> handleUndoLastTransaction()
+                "navigate_app" -> handleNavigateApp(call.args)
+                "run_app_action" -> handleRunAppAction(call.args)
+                "set_balance_privacy" -> handleSetBalancePrivacy(call.args)
+                "switch_ledger_mode" -> handleSwitchLedgerMode(call.args)
+                "confirm_pending_action" -> handleConfirmPendingAction(call.args)
+                "clear_conversation" -> handleClearConversation(call.args)
+                "end_voice_session" -> handleEndVoiceSession(call.args)
+                else -> JSONObject().put("error", "Unknown tool: ${call.name}") to null
+            }
+        } catch (e: Exception) {
+            JSONObject().put("error", e.message ?: "Unexpected error executing ${call.name}.") to null
         }
 
         return ToolExecutionResult(
@@ -139,10 +176,270 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
         )
     }
 
+    private fun handleConfirmPendingAction(args: JSONObject): Pair<JSONObject, LiveActionCard?> {
+        val action = args.optString("action", "CONFIRM").uppercase(Locale.US)
+        val cardId = args.optString("card_id", "").takeIf { it.isNotBlank() }
+        val outcome = if (action == "CANCEL") {
+            host.onCancelPendingAction(cardId)
+        } else {
+            host.onConfirmPendingAction(cardId)
+        } ?: return JSONObject().put("error", "No pending confirmation card on screen.") to null
+
+        return JSONObject()
+            .put("status", if (action == "CANCEL") "cancelled" else outcome.resolution.lowercase(Locale.US))
+            .put("card_id", outcome.cardId)
+            .put("title", outcome.title)
+            .put("resolution", outcome.resolution) to null
+    }
+
+    private fun handleClearConversation(args: JSONObject): Pair<JSONObject, LiveActionCard?> {
+        val rawScope = args.optString("scope", "ALL").uppercase(Locale.US)
+        val scope = when (rawScope) {
+            "CARDS_ONLY", "CHAT_ONLY", "ALL" -> rawScope
+            else -> "ALL"
+        }
+        val outcome = host.onClearConversation(scope)
+            ?: ClearConversationOutcome(clearedCards = 0, clearedMessages = 0)
+        return JSONObject()
+            .put("status", "cleared")
+            .put("scope", scope)
+            .put("cleared_cards", outcome.clearedCards)
+            .put("cleared_messages", outcome.clearedMessages) to null
+    }
+
+    private fun handleGetSmartBriefing(): Pair<JSONObject, LiveActionCard?> {
+        val sym = host.currencySymbol
+        val monthTxs = filterByPeriod(activeNonDeletedTransactions(), "this_month")
+        val inc = monthTxs.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
+        val exp = monthTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+        val net = inc - exp
+        val savingsPct = if (inc > 0.0) (((inc - exp) / inc) * 100.0).roundToInt().coerceIn(-999, 100) else 0
+        val topCatPair = monthTxs
+            .filter { it.type == TransactionType.EXPENSE }
+            .groupBy { it.category }
+            .maxByOrNull { it.value.sumOf { t -> t.amount } }
+            ?.let { it.key to it.value.sumOf { t -> t.amount } }
+
+        val threshold = host.budgetAlertThresholdPct
+        val nearLimitBudgets = host.budgets.filter { !it.isDeleted }.mapNotNull { b ->
+            val spent = monthTxs.filter { it.type == TransactionType.EXPENSE && it.category.equals(b.categoryName, true) }
+                .sumOf { it.amount }
+            val pct = if (b.monthlyLimit > 0.0) ((spent / b.monthlyLimit) * 100.0).roundToInt() else 0
+            if (pct >= threshold) "${b.categoryName} ($pct%)" else null
+        }
+
+        val now = System.currentTimeMillis()
+        val threeDays = now + 3L * 86_400_000L
+        val dueSoon = host.autoPayReminders.filter { !it.isDeleted && !it.isPaused && it.nextDueDateMillis in now..threeDays }
+        val pendingUpi = host.getPendingUpiSummary()
+
+        val tip = when {
+            nearLimitBudgets.isNotEmpty() -> "Slow down on ${nearLimitBudgets.first()} to stay under cap."
+            dueSoon.isNotEmpty() -> "${dueSoon.first().title} ($sym${formatCompact(dueSoon.first().amount)}) is due within 3 days."
+            pendingUpi.isNotEmpty() -> "You have ${pendingUpi.size} pending UPI ${if (pendingUpi.size == 1) "alert" else "alerts"} to review."
+            inc > 0.0 && savingsPct >= 25 -> "Great pace — you're saving $savingsPct% of income this month."
+            topCatPair != null -> "${topCatPair.first} is your top spend at $sym${formatCompact(topCatPair.second)} this month."
+            else -> "Log today's expenses to unlock personalized savings coaching."
+        }
+
+        val metrics = buildList {
+            add("Net This Month" to "${if (net >= 0) "+" else "-"}$sym${formatCompact(kotlin.math.abs(net))}")
+            add("Income" to "+$sym${formatCompact(inc)}")
+            add("Spent" to "-$sym${formatCompact(exp)}")
+            if (inc > 0.0) add("Saved" to "$savingsPct%")
+            topCatPair?.let { add("Top Spend" to "${it.first} ($sym${formatCompact(it.second)})") }
+            if (nearLimitBudgets.isNotEmpty()) add("Budget Alert" to nearLimitBudgets.joinToString(", "))
+            if (dueSoon.isNotEmpty()) add("Due in 3d" to "${dueSoon.size} ${if (dueSoon.size == 1) "bill" else "bills"}")
+        }
+        val json = JSONObject()
+            .put("currency", sym)
+            .put("income", round2(inc))
+            .put("expense", round2(exp))
+            .put("net", round2(net))
+            .put("savings_rate_pct", savingsPct)
+            .put("top_category", topCatPair?.first ?: "None")
+            .put("budgets_near_limit", JSONArray(nearLimitBudgets))
+            .put("bills_due_3d", dueSoon.size)
+            .put("pending_upi_count", pendingUpi.size)
+            .put("coaching_tip", tip)
+        return json to LiveActionCard.MetricSummary(heading = "Daily Briefing", metrics = metrics.take(6))
+    }
+
+    private fun handleFilterTransactions(args: JSONObject): Pair<JSONObject, LiveActionCard?> {
+        val clear = args.optBoolean("clear", false)
+        val query = args.optString("query", "").takeIf { it.isNotBlank() }
+        val category = args.optString("category", "").takeIf { it.isNotBlank() }
+        val type = when (args.optString("type", "").uppercase(Locale.US)) {
+            "EXPENSE" -> TransactionType.EXPENSE
+            "INCOME" -> TransactionType.INCOME
+            else -> null
+        }
+        host.applyActivityFilters(query = query, type = type, category = category, clear = clear)
+        host.navigate("activity", filterCategory = category, filterQuery = query, filterType = type)
+        host.onNavigateRedirect()
+        val label = buildList {
+            if (clear) add("Reset filters")
+            type?.let { add(it.name.lowercase(Locale.US).replaceFirstChar { c -> c.uppercase() }) }
+            category?.let { add(it) }
+            query?.let { add("\"$it\"") }
+        }.joinToString(" • ").ifBlank { "Showing all entries" }
+        return JSONObject().put("status", "filtered").put("summary", label) to
+            LiveActionCard.QuickStatus(title = "Activity Filtered", subtitle = label, iconKind = "FILTER", accentKind = "CYAN")
+    }
+
+    private fun handleSetAnalyticsRange(args: JSONObject): Pair<JSONObject, LiveActionCard?> {
+        val raw = args.optString("range", "THIS_MONTH").uppercase(Locale.US)
+        val valid = when (raw) {
+            "7_DAYS", "30_DAYS", "THIS_MONTH", "THIS_YEAR", "ALL_TIME" -> raw
+            else -> "THIS_MONTH"
+        }
+        host.setAnalyticsRange(valid)
+        host.navigate("analytics")
+        host.onNavigateRedirect()
+        val human = humanizePeriodLabel(valid.lowercase(Locale.US))
+        return JSONObject().put("status", "updated").put("range", valid) to
+            LiveActionCard.QuickStatus(title = "Analytics Updated", subtitle = "Viewing $human", iconKind = "NAV", accentKind = "CYAN")
+    }
+
+    private fun handleOpenAppFeature(args: JSONObject): Pair<JSONObject, LiveActionCard?> {
+        val feature = args.optString("feature", "").lowercase(Locale.US)
+        val res = host.openAppFeature(feature)
+            ?: return JSONObject().put("error", "Unsupported feature: $feature") to null
+        host.onNavigateRedirect()
+        return JSONObject().put("status", "opened").put("feature", feature).put("summary", res) to
+            LiveActionCard.QuickStatus(title = res, subtitle = "Ready on screen", iconKind = "NAV", accentKind = "GREEN")
+    }
+
+    private fun handleManagePendingUpi(args: JSONObject): Pair<JSONObject, LiveActionCard?> {
+        val action = args.optString("action", "LIST").uppercase(Locale.US)
+        if (action == "LIST") {
+            val items = host.getPendingUpiSummary()
+            return JSONObject().put("count", items.size).put("items", JSONArray(items)) to
+                LiveActionCard.QuickStatus(
+                    title = if (items.isEmpty()) "No Pending UPI Alerts" else "${items.size} Pending UPI ${if (items.size == 1) "Alert" else "Alerts"}",
+                    subtitle = items.firstOrNull() ?: "All caught up",
+                    iconKind = "INFO",
+                    accentKind = if (items.isEmpty()) "GREEN" else "AMBER"
+                )
+        }
+        val msg = host.managePendingUpi(action)
+            ?: return JSONObject().put("error", "No pending UPI alert available for $action.") to null
+        return JSONObject().put("status", "done").put("summary", msg) to
+            LiveActionCard.QuickStatus(title = msg, subtitle = "UPI Alerts", iconKind = "INFO", accentKind = "GREEN")
+    }
+
+    private fun handleManageRecurringSuggestions(args: JSONObject): Pair<JSONObject, LiveActionCard?> {
+        val action = args.optString("action", "LIST").uppercase(Locale.US)
+        val title = args.optString("title", "").takeIf { it.isNotBlank() }
+        if (action == "LIST") {
+            val items = host.getRecurringSuggestionsSummary()
+            return JSONObject().put("count", items.size).put("items", JSONArray(items)) to
+                LiveActionCard.QuickStatus(
+                    title = if (items.isEmpty()) "No Bill Suggestions" else "${items.size} Recurring ${if (items.size == 1) "Suggestion" else "Suggestions"}",
+                    subtitle = items.firstOrNull() ?: "Nothing new detected",
+                    iconKind = "INFO",
+                    accentKind = "CYAN"
+                )
+        }
+        val msg = host.manageRecurringSuggestion(action, title)
+            ?: return JSONObject().put("error", "No matching recurring bill suggestion found.") to null
+        return JSONObject().put("status", "done").put("summary", msg) to
+            LiveActionCard.QuickStatus(title = msg, subtitle = "Recurring Bills", iconKind = "INFO", accentKind = "GREEN")
+    }
+
+    private fun handleDuplicateTransaction(args: JSONObject): Pair<JSONObject, LiveActionCard?> {
+        val query = args.optString("match_query", "").trim()
+        val match = activeNonDeletedTransactions()
+            .sortedByDescending { it.dateMillis }
+            .firstOrNull {
+                query.isBlank() || it.title.contains(query, true) || it.category.contains(query, true)
+            } ?: return JSONObject().put("error", "No matching transaction found for \"$query\".") to null
+
+        val cleanTitle = safeEnglish(match.title, "Entry")
+        val cleanCat = safeEnglish(match.category, "Other")
+        val cleanMethod = safeEnglish(match.paymentMethod, "UPI")
+        val sym = host.currencySymbol
+        val needsConfirm = host.confirmThreshold >= 0.0 && match.amount > host.confirmThreshold
+        if (needsConfirm) {
+            val payload = JSONObject()
+                .put("title", cleanTitle)
+                .put("amount", round2(match.amount))
+                .put("type", match.type.name)
+                .put("category", cleanCat)
+                .put("payment_method", cleanMethod)
+                .put("note", "Repeated via Zuppi Live")
+                .toString()
+            return JSONObject()
+                .put("status", "pending_confirmation")
+                .put("title", cleanTitle)
+                .put("amount", round2(match.amount))
+                .put("reason", "Ask user to tap Save or say 'confirm'. Do NOT call duplicate_transaction again.") to
+                LiveActionCard.PendingConfirmation(
+                    kind = PendingConfirmKind.LOG_TRANSACTION,
+                    title = "Confirm Duplicate",
+                    subtitle = "$cleanTitle • $sym${formatCompact(match.amount)} • $cleanCat ($cleanMethod)",
+                    confirmLabel = "Save",
+                    payloadJson = payload
+                )
+        }
+        host.addTransaction(cleanTitle, match.amount, match.type, cleanCat, cleanMethod, "Repeated via Zuppi Live")
+        return JSONObject().put("status", "saved").put("title", cleanTitle).put("amount", round2(match.amount)) to
+            LiveActionCard.LoggedTransaction(
+                title = cleanTitle,
+                amount = match.amount,
+                typeName = match.type.name,
+                category = cleanCat,
+                paymentMethod = cleanMethod,
+                currencySymbol = sym
+            )
+    }
+
+    private fun handleSendFamilyMessage(args: JSONObject): Pair<JSONObject, LiveActionCard?> {
+        if (!host.financialContext.isFamilyModeActive) {
+            return JSONObject().put("error", "Switch to Family mode first to send a Family Chat message.") to null
+        }
+        val text = args.optString("text", "").trim()
+        if (text.isBlank()) return JSONObject().put("error", "Message text cannot be empty.") to null
+        val payload = JSONObject().put("text", text).toString()
+        return JSONObject()
+            .put("status", "pending_confirmation")
+            .put("text", text)
+            .put("reason", "Ask user to tap Send or say 'confirm' to post in Family Chat.") to
+            LiveActionCard.PendingConfirmation(
+                kind = PendingConfirmKind.SEND_FAMILY_MESSAGE,
+                title = "Send Family Message?",
+                subtitle = "\"$text\"",
+                confirmLabel = "Send",
+                payloadJson = payload
+            )
+    }
+
+    private fun humanizePeriodLabel(raw: String): String = when (raw.lowercase(Locale.US)) {
+        "today" -> "Today"
+        "week", "7_days", "last_7_days" -> "Last 7 Days"
+        "30_days", "last_30_days" -> "Last 30 Days"
+        "last_month" -> "Last Month"
+        "this_year", "year" -> "This Year"
+        "all", "all_time" -> "All Time"
+        else -> "This Month"
+    }
+
+    private data class ResolvedDateRange(
+        val startMillis: Long,
+        val endMillis: Long,
+        val displayLabel: String,
+        val periodTag: String
+    )
+
     private fun handleGetFinancialSummary(args: JSONObject): Pair<JSONObject, LiveActionCard?> {
         val period = args.optString("period", "this_month").lowercase()
         val activeTxs = activeNonDeletedTransactions()
-        val filtered = filterByPeriod(activeTxs, period)
+        val explicitRange = resolveDateRange(args)
+        val filtered = if (explicitRange != null) {
+            activeTxs.filter { it.dateMillis in explicitRange.startMillis..explicitRange.endMillis }
+        } else {
+            filterByPeriod(activeTxs, period)
+        }
 
         val totalIncome = filtered.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
         val totalExpense = filtered.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
@@ -153,14 +450,14 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
         val json = JSONObject()
             .put("mode", host.financialContext.mode.name)
             .put("currency", sym)
-            .put("period", period)
+            .put("period", explicitRange?.periodTag ?: period)
             .put("income", round2(totalIncome))
             .put("expense", round2(totalExpense))
             .put("net_for_period", round2(totalIncome - totalExpense))
             .put("overall_balance", round2(netAll))
             .put("transaction_count", filtered.size)
 
-        val label = when (period) {
+        val label = explicitRange?.displayLabel ?: when (period) {
             "today" -> "Today's Summary"
             "week" -> "This Week"
             "last_month" -> "Last Month"
@@ -181,8 +478,12 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
     private fun handleGetCategoryBreakdown(args: JSONObject): Pair<JSONObject, LiveActionCard?> {
         val period = args.optString("period", "this_month").lowercase()
         val targetCat = args.optString("category", "").trim()
-        val expenses = filterByPeriod(activeNonDeletedTransactions(), period)
-            .filter { it.type == TransactionType.EXPENSE }
+        val explicitRange = resolveDateRange(args)
+        val expenses = if (explicitRange != null) {
+            activeNonDeletedTransactions().filter { it.dateMillis in explicitRange.startMillis..explicitRange.endMillis }
+        } else {
+            filterByPeriod(activeNonDeletedTransactions(), period)
+        }.filter { it.type == TransactionType.EXPENSE }
         val totalSpent = expenses.sumOf { it.amount }
         val grouped = expenses.groupBy { safeEnglish(it.category, "Other") }
             .mapValues { (_, list) -> list.sumOf { it.amount } }
@@ -190,16 +491,18 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
             .sortedByDescending { it.second }
 
         val sym = host.currencySymbol
-        val json = JSONObject().put("period", period).put("currency", sym)
+        val json = JSONObject().put("period", explicitRange?.periodTag ?: period).put("currency", sym)
 
         if (targetCat.isNotBlank()) {
             val match = grouped.firstOrNull { it.first.equals(targetCat, ignoreCase = true) }
                 ?: grouped.firstOrNull { it.first.contains(targetCat, ignoreCase = true) }
             val spent = match?.second ?: 0.0
             val catName = match?.first ?: safeEnglish(targetCat, "Other")
-            val matchingBudget = host.budgets.firstOrNull {
-                !it.isDeleted && it.categoryName.equals(catName, ignoreCase = true)
-            }
+            val matchingBudget = if (explicitRange == null) {
+                host.budgets.firstOrNull {
+                    !it.isDeleted && it.categoryName.equals(catName, ignoreCase = true)
+                }
+            } else null
             json.put("category", catName).put("spent", round2(spent))
             if (matchingBudget != null) {
                 json.put("budget_limit", round2(matchingBudget.monthlyLimit))
@@ -211,9 +514,10 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
                     currencySymbol = sym
                 )
             }
+            val periodLabel = explicitRange?.displayLabel ?: humanizePeriodLabel(period)
             return json to LiveActionCard.MetricSummary(
                 heading = catName,
-                metrics = listOf("Spent ($period)" to "$sym${formatCompact(spent)}")
+                metrics = listOf("Spent ($periodLabel)" to "$sym${formatCompact(spent)}")
             )
         }
 
@@ -229,7 +533,7 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
         json.put("total_expense", round2(totalSpent))
             .put("categories", categoriesArr)
 
-        val periodLabel = when (period) {
+        val periodLabel = explicitRange?.displayLabel ?: when (period) {
             "today" -> "Today"
             "week" -> "This Week"
             "last_month" -> "Last Month"
@@ -254,19 +558,30 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
         val query = args.optString("query", "").trim()
         val category = args.optString("category", "").trim()
         val typeStr = args.optString("type", "").trim().uppercase()
-        val limit = args.optInt("limit", 6).coerceIn(1, 10)
+        val limit = args.optInt("limit", 8).coerceIn(1, 20)
+        val explicitRange = resolveDateRange(args)
 
-        val matches = activeNonDeletedTransactions()
+        val allMatches = activeNonDeletedTransactions()
             .sortedByDescending { it.dateMillis }
             .filter { tx ->
-                val okQuery = query.isBlank() || safeEnglish(tx.title).contains(query, ignoreCase = true)
+                val okDate = explicitRange == null || tx.dateMillis in explicitRange.startMillis..explicitRange.endMillis
+                val okQuery = query.isBlank() ||
+                    safeEnglish(tx.title).contains(query, ignoreCase = true) ||
+                    safeEnglish(tx.category).contains(query, ignoreCase = true) ||
+                    safeEnglish(tx.note).contains(query, ignoreCase = true)
                 val okCat = category.isBlank() || safeEnglish(tx.category).contains(category, ignoreCase = true)
                 val okType = typeStr.isBlank() || tx.type.name == typeStr
-                okQuery && okCat && okType
+                okDate && okQuery && okCat && okType
             }
-            .take(limit)
 
-        val fmt = SimpleDateFormat("dd MMM", Locale.US)
+        val matches = allMatches.take(limit)
+        val incomeTotal = allMatches.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
+        val expenseTotal = allMatches.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amount }
+
+        val currentYear = Calendar.getInstance().get(Calendar.YEAR)
+        val fmtThisYear = SimpleDateFormat("dd MMM", Locale.US)
+        val fmtOtherYear = SimpleDateFormat("dd MMM yyyy", Locale.US)
+        val calTmp = Calendar.getInstance()
         val arr = JSONArray()
         val previewItems = mutableListOf<TransactionPreviewItem>()
         // Explicitly redact PII: omit upiId, upiTransactionId, receiptImageUri, and raw note
@@ -274,7 +589,12 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
             val cleanTitle = safeEnglish(tx.title, "Entry")
             val cleanCategory = safeEnglish(tx.category, "Other")
             val cleanMethod = safeEnglish(tx.paymentMethod, "UPI")
-            val dateLabel = fmt.format(Date(tx.dateMillis))
+            calTmp.timeInMillis = tx.dateMillis
+            val dateLabel = if (calTmp.get(Calendar.YEAR) == currentYear) {
+                fmtThisYear.format(Date(tx.dateMillis))
+            } else {
+                fmtOtherYear.format(Date(tx.dateMillis))
+            }
             arr.put(
                 JSONObject()
                     .put("title", cleanTitle)
@@ -301,9 +621,18 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
         val json = JSONObject()
             .put("currency", host.currencySymbol)
             .put("count", matches.size)
+            .put("total_count", allMatches.size)
+            .put("income_total", round2(incomeTotal))
+            .put("expense_total", round2(expenseTotal))
+            .put("net_total", round2(incomeTotal - expenseTotal))
+            .apply {
+                explicitRange?.let { put("date_range", it.displayLabel) }
+            }
             .put("transactions", arr)
 
         val heading = when {
+            explicitRange != null && query.isNotBlank() -> "${safeEnglish(query, query)} • ${explicitRange.displayLabel}"
+            explicitRange != null -> "Records • ${explicitRange.displayLabel}"
             query.isNotBlank() -> "Results for \"${safeEnglish(query, query)}\""
             category.isNotBlank() -> safeEnglish(category, "Transactions")
             else -> "Recent Transactions"
@@ -312,8 +641,8 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
             LiveActionCard.TransactionList(heading = heading, items = previewItems)
         } else {
             LiveActionCard.QuickStatus(
-                title = "No matching entries",
-                subtitle = "Try another keyword or category",
+                title = if (explicitRange != null) "No records on ${explicitRange.displayLabel}" else "No matching entries",
+                subtitle = "Try another date, keyword, or category",
                 iconKind = "FILTER",
                 accentKind = "INDIGO"
             )
@@ -537,7 +866,7 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
         val defaultCat = if (type == TransactionType.INCOME) "Salary & Income" else "Food & Dining"
         val category = safeEnglish(args.optString("category", defaultCat), defaultCat)
         val paymentMethod = safeEnglish(args.optString("payment_method", "UPI"), "UPI")
-        val note = safeEnglish(args.optString("note", "Logged via Zenith Live"), "Logged via Zenith Live")
+        val note = safeEnglish(args.optString("note", "Logged via Zuppi Live"), "Logged via Zuppi Live")
         val sym = host.currencySymbol
 
         val needsConfirm = host.confirmThreshold >= 0.0 && amount > host.confirmThreshold
@@ -561,7 +890,7 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
                 .put("status", "pending_confirmation")
                 .put("title", title)
                 .put("amount", round2(amount))
-                .put("reason", "Amount exceeds confirmation threshold of $sym${formatCompact(host.confirmThreshold)}. Ask user to confirm on screen.") to card
+                .put("reason", "Amount exceeds confirmation threshold of $sym${formatCompact(host.confirmThreshold)}. Ask user to tap Save or say 'confirm'. If they confirm, call confirm_pending_action(action='CONFIRM') — do NOT call log_transaction again.") to card
         }
 
         host.addTransaction(title, amount, type, category, paymentMethod, note)
@@ -1052,6 +1381,127 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
+    }
+
+    private fun endOfDayMillis(millis: Long): Long {
+        return Calendar.getInstance().apply {
+            timeInMillis = millis
+            set(Calendar.HOUR_OF_DAY, 23)
+            set(Calendar.MINUTE, 59)
+            set(Calendar.SECOND, 59)
+            set(Calendar.MILLISECOND, 999)
+        }.timeInMillis
+    }
+
+    private fun resolveDateRange(args: JSONObject): ResolvedDateRange? {
+        val singleDate = args.optString("date", "").trim()
+        val startDate = args.optString("start_date", "").trim()
+        val endDate = args.optString("end_date", "").trim()
+        if (singleDate.isBlank() && startDate.isBlank() && endDate.isBlank()) return null
+
+        val dispFmt = SimpleDateFormat("dd MMM yyyy", Locale.US)
+        val dispShort = SimpleDateFormat("dd MMM", Locale.US)
+        val monthDisp = SimpleDateFormat("MMM yyyy", Locale.US)
+
+        if (singleDate.isNotBlank()) {
+            val lower = singleDate.lowercase(Locale.US)
+            val nowCal = Calendar.getInstance()
+            when (lower) {
+                "today" -> {
+                    val ms = nowCal.timeInMillis
+                    return ResolvedDateRange(startOfDayMillis(ms), endOfDayMillis(ms), "Today", "today")
+                }
+                "yesterday" -> {
+                    nowCal.add(Calendar.DAY_OF_YEAR, -1)
+                    val ms = nowCal.timeInMillis
+                    return ResolvedDateRange(startOfDayMillis(ms), endOfDayMillis(ms), dispFmt.format(Date(ms)), "yesterday")
+                }
+                "day before yesterday" -> {
+                    nowCal.add(Calendar.DAY_OF_YEAR, -2)
+                    val ms = nowCal.timeInMillis
+                    return ResolvedDateRange(startOfDayMillis(ms), endOfDayMillis(ms), dispFmt.format(Date(ms)), "custom_date")
+                }
+            }
+            // Whole month yyyy-MM (e.g. 2026-11)
+            if (Regex("""^\d{4}-\d{2}$""").matches(singleDate)) {
+                val parsed = runCatching {
+                    SimpleDateFormat("yyyy-MM", Locale.US).apply { isLenient = false }.parse(singleDate)
+                }.getOrNull()
+                if (parsed != null) {
+                    val c = Calendar.getInstance().apply { time = parsed }
+                    c.set(Calendar.DAY_OF_MONTH, 1)
+                    val start = startOfDayMillis(c.timeInMillis)
+                    c.set(Calendar.DAY_OF_MONTH, c.getActualMaximum(Calendar.DAY_OF_MONTH))
+                    val end = endOfDayMillis(c.timeInMillis)
+                    return ResolvedDateRange(start, end, monthDisp.format(parsed), singleDate)
+                }
+            }
+            val parsedDay = parseFlexibleDayMillis(singleDate) ?: return null
+            return ResolvedDateRange(startOfDayMillis(parsedDay), endOfDayMillis(parsedDay), dispFmt.format(Date(parsedDay)), singleDate)
+        }
+
+        val startMs = parseFlexibleDayMillis(startDate)?.let(::startOfDayMillis)
+        val endMs = parseFlexibleDayMillis(endDate)?.let(::endOfDayMillis)
+        val (s, e) = when {
+            startMs != null && endMs != null -> if (startMs <= endMs) startMs to endMs else startOfDayMillis(endMs) to endOfDayMillis(startMs)
+            startMs != null -> startMs to endOfDayMillis(System.currentTimeMillis())
+            endMs != null -> 0L to endMs
+            else -> return null
+        }
+        val label = if (startMs != null && endMs != null) {
+            "${dispShort.format(Date(s))} – ${dispFmt.format(Date(e))}"
+        } else if (startMs != null) {
+            "Since ${dispFmt.format(Date(s))}"
+        } else {
+            "Until ${dispFmt.format(Date(e))}"
+        }
+        return ResolvedDateRange(s, e, label, "date_range")
+    }
+
+    private fun parseFlexibleDayMillis(raw: String): Long? {
+        val clean = raw.trim().replace(Regex("""(\d+)(st|nd|rd|th)\b""", RegexOption.IGNORE_CASE), "$1")
+        if (clean.isBlank()) return null
+        val lower = clean.lowercase(Locale.US)
+        if (lower == "today") return System.currentTimeMillis()
+        if (lower == "yesterday") return Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }.timeInMillis
+
+        val withYearPatterns = listOf(
+            "yyyy-MM-dd",
+            "dd-MM-yyyy",
+            "dd/MM/yyyy",
+            "dd MMM yyyy",
+            "dd MMMM yyyy",
+            "MMM dd, yyyy",
+            "MMMM dd, yyyy",
+            "MMM dd yyyy",
+            "d MMM yyyy",
+            "d MMMM yyyy"
+        )
+        for (pattern in withYearPatterns) {
+            val parsed = runCatching {
+                SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }.parse(clean)
+            }.getOrNull()
+            if (parsed != null) return parsed.time
+        }
+
+        val noYearPatterns = listOf("d MMM", "dd MMM", "d MMMM", "dd MMMM", "MMM d", "MMMM d")
+        val now = Calendar.getInstance()
+        for (pattern in noYearPatterns) {
+            val parsed = runCatching {
+                SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }.parse(clean)
+            }.getOrNull()
+            if (parsed != null) {
+                val c = Calendar.getInstance().apply {
+                    time = parsed
+                    set(Calendar.YEAR, now.get(Calendar.YEAR))
+                }
+                if (c.timeInMillis > now.timeInMillis + 7L * 86_400_000L) {
+                    c.add(Calendar.YEAR, -1)
+                }
+                return c.timeInMillis
+            }
+        }
+        return null
     }
 
     private fun filterByPeriod(txs: List<TransactionEntity>, period: String): List<TransactionEntity> {

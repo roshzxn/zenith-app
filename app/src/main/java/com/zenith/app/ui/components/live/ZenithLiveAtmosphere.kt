@@ -52,20 +52,20 @@ fun ZenithLiveAuroraBackdrop(
 
     val targetTopColor = when (sessionState) {
         is LiveSessionState.Speaking -> cyan
-        is LiveSessionState.Listening -> emerald
+        is LiveSessionState.Listening -> Color(0xFFB6FF3B)
         is LiveSessionState.Thinking, is LiveSessionState.ToolCalling -> primary
         is LiveSessionState.Connecting, is LiveSessionState.Reconnecting -> amber
-        is LiveSessionState.Closing -> cyan
+        is LiveSessionState.Closing -> Color(0xFF5BE26B)
         is LiveSessionState.Error -> red
         is LiveSessionState.Muted -> slate
-        is LiveSessionState.Idle -> primary
+        is LiveSessionState.Idle -> Color(0xFF5BE26B)
     }
     val targetBottomColor = when (sessionState) {
-        is LiveSessionState.Speaking -> emerald
-        is LiveSessionState.Listening -> cyan
+        is LiveSessionState.Speaking -> Color(0xFFB6FF3B)
+        is LiveSessionState.Listening -> Color(0xFF5BE26B)
         is LiveSessionState.Thinking, is LiveSessionState.ToolCalling -> cyan
-        is LiveSessionState.Connecting, is LiveSessionState.Reconnecting -> primary
-        is LiveSessionState.Closing -> emerald
+        is LiveSessionState.Connecting, is LiveSessionState.Reconnecting -> Color(0xFFB6FF3B)
+        is LiveSessionState.Closing -> cyan
         is LiveSessionState.Error -> red
         is LiveSessionState.Muted -> slate
         is LiveSessionState.Idle -> cyan
@@ -97,18 +97,18 @@ fun ZenithLiveAuroraBackdrop(
 
     val baseTop = when {
         isOled -> Color.Black
-        isDark -> Color(0xFF040812)
-        else -> Color(0xFFEEF4FC)
+        isDark -> Color(0xFF050805)
+        else -> Color(0xFFF3F8F1)
     }
     val baseMid = when {
-        isOled -> Color(0xFF030710)
-        isDark -> Color(0xFF081020)
-        else -> Color(0xFFE4ECF9)
+        isOled -> Color(0xFF030603)
+        isDark -> Color(0xFF0A100A)
+        else -> Color(0xFFE9F2E5)
     }
     val baseBottom = when {
         isOled -> Color.Black
-        isDark -> Color(0xFF040812)
-        else -> Color(0xFFF6F9FF)
+        isDark -> Color(0xFF050805)
+        else -> Color(0xFFF7FBF5)
     }
 
     Canvas(modifier = modifier.fillMaxSize()) {

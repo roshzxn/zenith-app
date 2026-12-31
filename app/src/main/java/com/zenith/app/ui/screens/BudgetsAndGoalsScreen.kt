@@ -425,7 +425,7 @@ fun BudgetsAndGoalsScreen(
                                 text = label,
                                 fontSize = 11.5.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) Color.White else ZenithTheme.textSecondary,
+                                color = if (isSelected) ZenithTheme.onAccentFill else ZenithTheme.textSecondary,
                                 maxLines = 1
                             )
                         }
@@ -732,22 +732,14 @@ fun BudgetsAndGoalsScreen(
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    (if (isFamilyMode) ZenithTheme.accentCyan else ZenithTheme.accentIndigo).copy(alpha = 0.14f)
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (isFamilyMode && !canEditBudgets) Icons.Rounded.Groups else Icons.Rounded.PieChart,
-                                contentDescription = null,
-                                tint = if (isFamilyMode) ZenithTheme.accentCyan else ZenithTheme.accentIndigo,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                        com.zenith.app.ui.components.live.ZuppiMascot(
+                            sessionState = com.zenith.app.data.ai.live.LiveSessionState.Listening,
+                            userAudioLevel = 0f,
+                            modelAudioLevel = 0f,
+                            size = 54.dp,
+                            showRing = false,
+                            isCompact = true
+                        )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -1896,6 +1888,8 @@ fun AddOrEditBudgetModal(
             ) {
                 periodOptions.forEach { (typeKey, label) ->
                     FilterChip(
+                        colors = ZenithTheme.filterChipColors(),
+                        border = ZenithTheme.filterChipBorder(selected = selectedPeriodType == typeKey),
                         selected = selectedPeriodType == typeKey,
                         onClick = { selectedPeriodType = typeKey },
                         label = { Text(label, fontSize = 12.sp, maxLines = 1, softWrap = false) }

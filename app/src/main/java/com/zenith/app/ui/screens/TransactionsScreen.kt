@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenith.app.data.models.TransactionEntity
 import com.zenith.app.data.models.TransactionType
+import com.zenith.app.data.util.AmountFormatter
 import com.zenith.app.domain.FinancialMode
 import com.zenith.app.ui.components.CleanCard
 import com.zenith.app.ui.components.TransactionDetailModal
@@ -180,9 +181,11 @@ fun TransactionsScreen(
                 )
                 Text(
                     text = if (state.activeMode == FinancialMode.FAMILY && state.activeFamily != null) {
-                        "${state.activeFamily.avatarEmoji} ${state.activeFamily.name} • ${filteredTransactions.size} entries"
+                        val n = filteredTransactions.size
+                        "${state.activeFamily.avatarEmoji} ${state.activeFamily.name} • $n ${if (n == 1) "entry" else "entries"}"
                     } else {
-                        "${filteredTransactions.size} records • Tap for details"
+                        val n = filteredTransactions.size
+                        "$n ${if (n == 1) "record" else "records"} • Tap for details"
                     },
                     fontSize = 12.sp,
                     color = if (state.activeMode == FinancialMode.FAMILY) ZenithTheme.accentCyan else ZenithTheme.textSecondary
@@ -327,6 +330,10 @@ fun TransactionsScreen(
                                 TransactionType.INCOME -> ZenithTheme.solidGreen
                                 null -> ZenithTheme.solidIndigo
                             }
+                            val activeFg = when (type) {
+                                null -> ZenithTheme.onAccentFill
+                                else -> Color.White
+                            }
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -341,7 +348,7 @@ fun TransactionsScreen(
                                     text = label,
                                     fontSize = 12.sp,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) Color.White else ZenithTheme.textSecondary,
+                                    color = if (isSelected) activeFg else ZenithTheme.textSecondary,
                                     maxLines = 1
                                 )
                             }
@@ -512,13 +519,14 @@ fun TransactionsScreen(
                                 .fillMaxWidth()
                                 .padding(16.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
-                                contentDescription = null,
-                                modifier = Modifier.size(44.dp),
-                                tint = ZenithTheme.textMuted
+                            com.zenith.app.ui.components.live.ZuppiMascot(
+                                sessionState = com.zenith.app.data.ai.live.LiveSessionState.Idle,
+                                userAudioLevel = 0f,
+                                modelAudioLevel = 0f,
+                                size = 78.dp,
+                                showRing = false
                             )
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = "No transactions found",
                                 fontSize = 16.sp,
@@ -572,7 +580,7 @@ fun TransactionsScreen(
                                 color = ZenithTheme.accentGreen
                             )
                             Text(
-                                text = "${filteredTransactions.size} entries",
+                                text = "${filteredTransactions.size} ${if (filteredTransactions.size == 1) "entry" else "entries"}",
                                 fontSize = 11.sp,
                                 color = ZenithTheme.textMuted
                             )
@@ -625,14 +633,23 @@ fun TransactionsScreen(
                         key = { "tx_${it.id}" },
                         contentType = { "tx_item" }
                     ) { tx ->
-                        TransactionItemCard(
-                            transaction = tx,
-                            currencySymbol = state.currencySymbol,
-                            isMasked = state.isBalanceHidden,
-                            familyAttribution = tx.serverId?.let { state.txAttributionByServerId[it] },
-                            onClick = openTransactionDetails,
-                            onLongClick = openTransactionDetails
-                        )
+                        com.zenith.app.ui.components.SwipeableTransactionRow(
+                            txId = tx.id,
+                            canDelete = canModifyTransaction(tx),
+                            transactionTitle = tx.title,
+                            formattedAmount = "${state.currencySymbol}${AmountFormatter.formatNumber(tx.amount, 2, ZenithTheme.numberFormat)}",
+                            onOpenDetails = { openTransactionDetails(tx) },
+                            onDelete = { onDeleteTransaction(tx) }
+                        ) {
+                            TransactionItemCard(
+                                transaction = tx,
+                                currencySymbol = state.currencySymbol,
+                                isMasked = state.isBalanceHidden,
+                                familyAttribution = tx.serverId?.let { state.txAttributionByServerId[it] },
+                                onClick = openTransactionDetails,
+                                onLongClick = openTransactionDetails
+                            )
+                        }
                     }
                 }
             }

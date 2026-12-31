@@ -27,12 +27,15 @@ class OledThemeAndOdometerTest {
     @Test
     fun testOledAndLightColorTokens() {
         assertEquals(Color(0xFF000000), OledPureBlackBackground)
-        assertEquals(Color(0xFF080808), OledPureBlackSurface)
-        assertEquals(Color(0xFF121212), OledPureBlackSurfaceVariant)
-        assertEquals(Color(0xFFF3F6FC), LightBackground)
+        assertEquals(Color(0xFF080A08), OledPureBlackSurface)
+        assertEquals(Color(0xFF111511), OledPureBlackSurfaceVariant)
+        assertEquals(Color(0xFFF4F8F0), LightBackground)
         assertEquals(Color(0xFFFFFFFF), LightSurface)
-        assertEquals(Color(0xFFEFF3F9), LightSurfaceVariant)
-        assertEquals(Color(0xFFD6DFEB), LightBorderSubtle)
+        assertEquals(Color(0xFFEDF3E8), LightSurfaceVariant)
+        assertEquals(Color(0xFFD6E0CE), LightBorderSubtle)
+        // Ensure Zuppi Lime buttons use dark ink and Light brand green stays accessible
+        assertEquals(Color(0xFF0A0A0A), ZenithAccentPreset.ZUPPI_LIME.onSolidFill)
+        assertEquals(ZuppiLightBrandGreen, ZenithAccentPreset.ZUPPI_LIME.lightAccent)
     }
 
     @Test

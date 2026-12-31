@@ -33,6 +33,7 @@ data class LiveVoiceUiState(
     val liveAssistantCaption: String = "",
     val transcriptHistory: List<LiveTranscriptEntry> = emptyList(),
     val activeActionCards: List<LiveActionCard> = emptyList(),
+    val suggestedFollowUps: List<String> = emptyList(),
     val activeVoice: LiveVoiceOption = LiveVoiceOption.ZEPHYR,
     val authModeLabel: String = "",
     val errorMessage: String? = null
@@ -51,6 +52,7 @@ class LiveVoiceCoordinator(
     private val toolHost: ZenithLiveToolHost,
     private val categoriesProvider: () -> List<String>,
     private val userNameProvider: () -> String,
+    private val screenContextProvider: () -> String = { "" },
     private val onFallbackToOffline: () -> Unit,
     private val onEndSessionRequested: (closeApp: Boolean) -> Unit = { _ -> }
 ) {
@@ -95,8 +97,8 @@ class LiveVoiceCoordinator(
         pendingCloseFullApp = closeApp
         val isTamil = _uiState.value.detectedLanguage == LiveDetectedLanguage.TAMIL
         val farewell = when {
-            closeApp && isTamil -> "Zenith close panren, paarkalam!"
-            closeApp -> "Closing Zenith. See you soon!"
+            closeApp && isTamil -> "Zuppi close panren, paarkalam!"
+            closeApp -> "Closing Zuppi. See you soon!"
             isTamil -> "Sari, paarkalam!"
             else -> "Bye! See you soon."
         }
@@ -177,11 +179,13 @@ class LiveVoiceCoordinator(
                 financialContext = toolHost.financialContext,
                 userName = userNameProvider(),
                 confirmThreshold = toolHost.confirmThreshold,
-                availableCategories = categoriesProvider()
+                availableCategories = categoriesProvider(),
+                screenContext = screenContextProvider()
             )
             val tools = ZenithLiveToolRegistry.buildToolDeclarations(isFamily)
 
             observeServerEvents()
+            startConnectProgressTimer()
 
             client.connect(
                 auth = auth,
@@ -258,6 +262,53 @@ class LiveVoiceCoordinator(
             return
         }
 
+        // Zero-latency local safety nets for unambiguous clear/confirm/cancel turns
+        if (normalized in CLEAR_CHAT_PHRASES) {
+            clearConversation("ALL")
+            _uiState.update {
+                it.copy(
+                    liveAssistantCaption = if (it.detectedLanguage == LiveDetectedLanguage.TAMIL) {
+                        "Ellam clear pannitten!"
+                    } else {
+                        "Cleared! Fresh slate."
+                    }
+                )
+            }
+            if (isSetupComplete) {
+                scope.launch(Dispatchers.IO) { client.sendTextMessage(clean) }
+            }
+            return
+        }
+        val hasPendingConfirm = _uiState.value.activeActionCards.any {
+            it is LiveActionCard.PendingConfirmation && !it.isResolved
+        }
+        if (hasPendingConfirm && normalized in CONFIRM_PHRASES) {
+            val outcome = confirmLatestPendingCard()
+            if (outcome != null) {
+                _uiState.update {
+                    it.copy(
+                        liveUserCaption = clean,
+                        liveAssistantCaption = "${outcome.resolution}!",
+                        suggestedFollowUps = listOf("Daily briefing", "Show budgets")
+                    )
+                }
+            }
+            return
+        }
+        if (hasPendingConfirm && normalized in CANCEL_PHRASES) {
+            val outcome = cancelLatestPendingCard()
+            if (outcome != null) {
+                _uiState.update {
+                    it.copy(
+                        liveUserCaption = clean,
+                        liveAssistantCaption = "Cancelled.",
+                        suggestedFollowUps = listOf("Monthly summary", "Daily briefing")
+                    )
+                }
+            }
+            return
+        }
+
         val displayClean = TamilTransliterator.sanitizeCaptionForUi(clean).ifBlank { clean }
         audioEngine.flushPlayback()
         _uiState.update {
@@ -280,10 +331,18 @@ class LiveVoiceCoordinator(
     }
 
     fun confirmPendingCard(cardId: String) {
-        val card = _uiState.value.activeActionCards
+        confirmLatestPendingCard(cardId)
+    }
+
+    fun confirmLatestPendingCard(cardId: String? = null): PendingConfirmOutcome? {
+        val unresolved = _uiState.value.activeActionCards
             .filterIsInstance<LiveActionCard.PendingConfirmation>()
-            .firstOrNull { it.cardId == cardId && !it.isResolved }
-            ?: return
+            .filterNot { it.isResolved }
+        val card = if (!cardId.isNullOrBlank()) {
+            unresolved.firstOrNull { it.cardId == cardId }
+        } else {
+            unresolved.firstOrNull()
+        } ?: return null
 
         val payload = runCatching { JSONObject(card.payloadJson) }.getOrDefault(JSONObject())
         val resolutionLabel = when (card.kind) {
@@ -293,7 +352,7 @@ class LiveVoiceCoordinator(
                 val type = if (payload.optString("type") == "INCOME") TransactionType.INCOME else TransactionType.EXPENSE
                 val category = payload.optString("category", "Other")
                 val method = payload.optString("payment_method", "UPI")
-                val note = payload.optString("note", "Confirmed via Zenith Live")
+                val note = payload.optString("note", "Confirmed via Zuppi Live")
                 if (amount > 0.0) {
                     toolHost.addTransaction(title, amount, type, category, method, note)
                     "Saved"
@@ -339,18 +398,72 @@ class LiveVoiceCoordinator(
                     "Marked Paid"
                 } else "Not found"
             }
+            PendingConfirmKind.SEND_FAMILY_MESSAGE -> {
+                val msg = payload.optString("text", "").trim()
+                if (msg.isNotBlank()) {
+                    toolHost.sendFamilyMessage(msg)
+                    "Sent"
+                } else "Empty"
+            }
             PendingConfirmKind.SET_BUDGET -> "Updated"
         }
 
         _uiState.update { state ->
             state.copy(
                 activeActionCards = state.activeActionCards.map { c ->
-                    if (c is LiveActionCard.PendingConfirmation && c.cardId == cardId) {
+                    if (c is LiveActionCard.PendingConfirmation && c.cardId == card.cardId) {
                         c.copy(isResolved = true, resolutionLabel = resolutionLabel)
                     } else c
                 }
             )
         }
+        return PendingConfirmOutcome(cardId = card.cardId, title = card.title, resolution = resolutionLabel)
+    }
+
+    fun cancelLatestPendingCard(cardId: String? = null): PendingConfirmOutcome? {
+        val unresolved = _uiState.value.activeActionCards
+            .filterIsInstance<LiveActionCard.PendingConfirmation>()
+            .filterNot { it.isResolved }
+        val card = if (!cardId.isNullOrBlank()) {
+            unresolved.firstOrNull { it.cardId == cardId }
+        } else {
+            unresolved.firstOrNull()
+        } ?: return null
+
+        _uiState.update { state ->
+            state.copy(
+                activeActionCards = state.activeActionCards.map { c ->
+                    if (c is LiveActionCard.PendingConfirmation && c.cardId == card.cardId) {
+                        c.copy(isResolved = true, resolutionLabel = "Cancelled")
+                    } else c
+                }
+            )
+        }
+        return PendingConfirmOutcome(cardId = card.cardId, title = card.title, resolution = "Cancelled")
+    }
+
+    fun clearConversation(scope: String = "ALL"): ClearConversationOutcome {
+        val normalized = scope.uppercase()
+        val clearCards = normalized == "ALL" || normalized == "CARDS_ONLY"
+        val clearChat = normalized == "ALL" || normalized == "CHAT_ONLY"
+        var removedCards = 0
+        var removedMessages = 0
+        if (clearChat) {
+            userRawCaptionBuffer.clear()
+            assistantRawCaptionBuffer.clear()
+        }
+        _uiState.update { state ->
+            if (clearCards) removedCards = state.activeActionCards.size
+            if (clearChat) removedMessages = state.transcriptHistory.size
+            state.copy(
+                activeActionCards = if (clearCards) emptyList() else state.activeActionCards,
+                transcriptHistory = if (clearChat) emptyList() else state.transcriptHistory,
+                liveUserCaption = if (clearChat) "" else state.liveUserCaption,
+                liveAssistantCaption = if (clearChat) "" else state.liveAssistantCaption,
+                suggestedFollowUps = if (clearCards || clearChat) emptyList() else state.suggestedFollowUps
+            )
+        }
+        return ClearConversationOutcome(clearedCards = removedCards, clearedMessages = removedMessages)
     }
 
     fun undoSettingCard(cardId: String) {
@@ -482,6 +595,7 @@ class LiveVoiceCoordinator(
             if (!isSetupComplete && _uiState.value.isActive && _uiState.value.sessionState is LiveSessionState.Connecting) {
                 audioEngine.stop()
                 client.disconnect()
+                runCatching { android.util.Log.w("GeminiLiveCoord", "Connect timed out at 8.5s (isSetupComplete=$isSetupComplete)") }
                 _uiState.update {
                     it.copy(
                         sessionState = LiveSessionState.Error("Connection timed out. Tap Retry or switch to Offline.", recoverable = true),
@@ -595,21 +709,51 @@ class LiveVoiceCoordinator(
                     }
                     is LiveServerEvent.ToolCalls -> {
                         commitUserCaptionIfPending()
-                        val label = ZenithLiveToolRegistry.humanLabelForTool(event.calls.first().name)
-                        if (!pendingEndSession) {
-                            _uiState.update { it.copy(sessionState = LiveSessionState.ToolCalling(label)) }
-                        }
-
+                        val totalCalls = event.calls.size
+                        val seenKeys = mutableSetOf<String>()
                         val responses = mutableListOf<LiveToolResponse>()
                         val newCards = mutableListOf<LiveActionCard>()
-                        for (call in event.calls) {
+                        for ((idx, call) in event.calls.withIndex()) {
+                            val baseLabel = ZenithLiveToolRegistry.humanLabelForTool(call.name)
+                            val stepLabel = if (totalCalls > 1) "${idx + 1}/$totalCalls • $baseLabel" else baseLabel
+                            if (!pendingEndSession) {
+                                _uiState.update { it.copy(sessionState = LiveSessionState.ToolCalling(stepLabel)) }
+                            }
+                            val dedupKey = "${call.name}:${call.args}"
+                            if (!seenKeys.add(dedupKey)) {
+                                responses.add(
+                                    LiveToolResponse(
+                                        id = call.id,
+                                        name = call.name,
+                                        response = org.json.JSONObject().put("status", "duplicate_skipped")
+                                    )
+                                )
+                                continue
+                            }
                             val result = toolExecutor.execute(call)
                             responses.add(result.toolResponse)
                             result.emittedCard?.let { newCards.add(it) }
                         }
                         if (newCards.isNotEmpty()) {
+                            val followUps = deriveFollowUpsForCard(newCards.first())
                             _uiState.update { state ->
-                                state.copy(activeActionCards = (newCards + state.activeActionCards).take(4))
+                                val incomingKeys = newCards.map(::cardDedupKey).toSet()
+                                val dedupedExisting = state.activeActionCards.filterNot { existing ->
+                                    if (existing is LiveActionCard.PendingConfirmation) {
+                                        !existing.isResolved &&
+                                            newCards.any { incoming ->
+                                                incoming is LiveActionCard.PendingConfirmation &&
+                                                    incoming.title == existing.title &&
+                                                    incoming.subtitle == existing.subtitle
+                                            }
+                                    } else {
+                                        cardDedupKey(existing) in incomingKeys
+                                    }
+                                }
+                                state.copy(
+                                    activeActionCards = (newCards + dedupedExisting).take(4),
+                                    suggestedFollowUps = followUps
+                                )
                             }
                         }
                         scope.launch(Dispatchers.IO) {
@@ -696,14 +840,51 @@ class LiveVoiceCoordinator(
         }
     }
 
+    private fun cardDedupKey(card: LiveActionCard): String = when (card) {
+        is LiveActionCard.TransactionList -> "tx_list:${card.heading.lowercase()}"
+        is LiveActionCard.MetricSummary -> "metric:${card.heading.lowercase()}"
+        is LiveActionCard.CategoryChart -> "cat_chart:${card.periodLabel.lowercase()}"
+        is LiveActionCard.FamilyChart -> "fam_chart:${card.heading.lowercase()}"
+        is LiveActionCard.BudgetsOverview -> "budgets_overview"
+        is LiveActionCard.GoalsOverview -> "goals_overview"
+        is LiveActionCard.BillsList -> "bills_list"
+        is LiveActionCard.QuickStatus -> "quick:${card.title.lowercase()}"
+        else -> card.cardId
+    }
+
+    private fun deriveFollowUpsForCard(card: LiveActionCard): List<String> = when (card) {
+        is LiveActionCard.PendingConfirmation -> if (card.isResolved) {
+            listOf("Daily briefing", "Monthly summary")
+        } else {
+            listOf("Confirm", "Cancel")
+        }
+        is LiveActionCard.LoggedTransaction -> listOf("Check ${card.category} budget", "Today's spend", "Undo last")
+        is LiveActionCard.MetricSummary -> listOf("Category breakdown", "Upcoming bills", "AI savings tip")
+        is LiveActionCard.CategoryChart -> listOf("Daily briefing", "Show budgets", "Filter activity")
+        is LiveActionCard.BudgetsOverview, is LiveActionCard.BudgetStatus -> listOf("Daily briefing", "Upcoming bills", "Open budgets")
+        is LiveActionCard.GoalsOverview, is LiveActionCard.GoalStatus -> listOf("Daily briefing", "Monthly summary")
+        is LiveActionCard.BillsList -> listOf("Daily briefing", "Show budgets")
+        else -> listOf("Daily briefing", "Clear chat")
+    }
+
     companion object {
         private val VOICE_EXIT_PHRASES = setOf(
             "bye", "goodbye", "good bye", "see you", "exit", "close",
             "close voice", "stop", "stop listening", "poitu varen", "mudichikalam"
         )
         private val FULL_APP_EXIT_PHRASES = setOf(
-            "close app", "close the app", "exit app", "exit zenith",
-            "close zenith", "app close pannu", "quit app"
+            "close app", "close the app", "exit app", "exit zuppi",
+            "close zuppi", "exit zenith", "close zenith", "app close pannu", "quit app"
+        )
+        private val CONFIRM_PHRASES = setOf(
+            "confirm", "yes confirm", "save it", "save pannu", "confirm pannu", "ok confirm", "yes save"
+        )
+        private val CANCEL_PHRASES = setOf(
+            "cancel", "cancel it", "vendam", "dont save", "don't save", "no cancel"
+        )
+        private val CLEAR_CHAT_PHRASES = setOf(
+            "clear chat", "clear the chat", "clear screen", "clear all", "clear cards",
+            "reset chat", "chat clear pannu", "ella clear pannu", "ellam clear pannu"
         )
     }
 }

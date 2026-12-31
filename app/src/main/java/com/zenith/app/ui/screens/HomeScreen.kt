@@ -410,7 +410,7 @@ fun HomeScreen(
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Zenith ${updateAvailableRelease.tagName} Available",
+                                    text = "Zuppi ${updateAvailableRelease.tagName} Available",
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = ZenithTheme.textPrimary,
@@ -474,7 +474,7 @@ fun HomeScreen(
                     label = "mode_personal_bg"
                 )
                 val personalPillText by animateColorAsState(
-                    targetValue = if (!isFamilyMode) Color.White else ZenithTheme.textSecondary,
+                    targetValue = if (!isFamilyMode) ZenithTheme.onAccentFill else ZenithTheme.textSecondary,
                     animationSpec = tween(motionDuration),
                     label = "mode_personal_txt"
                 )
@@ -562,10 +562,19 @@ fun HomeScreen(
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = activeFamily?.avatarEmoji ?: "🏠",
-                                    fontSize = 13.sp
-                                )
+                                if (activeFamily != null) {
+                                    Text(
+                                        text = activeFamily.avatarEmoji,
+                                        fontSize = 13.sp
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Groups,
+                                        contentDescription = null,
+                                        tint = familyPillText,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = activeFamily?.name ?: "Family Setup",
@@ -909,10 +918,10 @@ fun HomeScreen(
                 )
 
                 QuickActionCard(
-                    icon = Icons.Rounded.Mic,
-                    label = "Voice",
-                    accentColor = ZenithTheme.accentIndigo,
-                    containerColor = ZenithTheme.accentIndigo.copy(alpha = 0.14f),
+                    icon = Icons.Rounded.GraphicEq,
+                    label = "Quick Voice",
+                    accentColor = ZenithTheme.accentPreset.swatchColor,
+                    containerColor = ZenithTheme.accentPreset.swatchColor.copy(alpha = 0.14f),
                     testTag = "btn_voice_entry",
                     modifier = Modifier.weight(1f),
                     onClick = onOpenVoiceAssistant
@@ -1009,7 +1018,7 @@ fun HomeScreen(
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidIndigo)
                         ) {
-                            Text("Customize Widgets", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                            Text("Customize Widgets", color = ZenithTheme.onAccentFill, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
                         }
                     }
                 }
@@ -1203,14 +1212,23 @@ fun HomeScreen(
                             key = { "recent_${it.id}" },
                             contentType = { "tx_item" }
                         ) { tx ->
-                            TransactionItemCard(
-                                transaction = tx,
-                                currencySymbol = state.currencySymbol,
-                                isMasked = state.isBalanceHidden,
-                                familyAttribution = tx.serverId?.let { state.txAttributionByServerId[it] },
-                                onClick = openTransactionDetails,
-                                onLongClick = openTransactionDetails
-                            )
+                            com.zenith.app.ui.components.SwipeableTransactionRow(
+                                txId = tx.id,
+                                canDelete = canModifyTransaction(tx),
+                                transactionTitle = tx.title,
+                                formattedAmount = "${state.currencySymbol}${AmountFormatter.formatNumber(tx.amount, 2, ZenithTheme.numberFormat)}",
+                                onOpenDetails = { openTransactionDetails(tx) },
+                                onDelete = { onDeleteTransaction(tx) }
+                            ) {
+                                TransactionItemCard(
+                                    transaction = tx,
+                                    currencySymbol = state.currencySymbol,
+                                    isMasked = state.isBalanceHidden,
+                                    familyAttribution = tx.serverId?.let { state.txAttributionByServerId[it] },
+                                    onClick = openTransactionDetails,
+                                    onLongClick = openTransactionDetails
+                                )
+                            }
                         }
                         item(key = "widget_recent_transactions_spacer", contentType = "spacer") {
                             Spacer(modifier = Modifier.height(10.dp))

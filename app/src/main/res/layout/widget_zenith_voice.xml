@@ -22,7 +22,9 @@
             android:layout_height="22dp"
             android:layout_gravity="center"
             android:contentDescription="@string/widget_voice_label_title"
-            android:src="@drawable/ic_widget_mic" />
+            android:src="@drawable/ic_widget_mic"
+            android:tint="#0A0A0A"
+            tools:ignore="UseAppTint" />
     </FrameLayout>
 
     <LinearLayout
@@ -38,7 +40,7 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="Ask Zenith Live"
+            android:text="Ask Zuppi Live"
             android:textColor="#F8FAFC"
             android:textSize="14sp"
             android:textStyle="bold" />

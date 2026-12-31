@@ -262,7 +262,7 @@ object ReminderAlertEngine {
             .addAction(android.R.drawable.checkbox_on_background, "Mark Paid", markPaidPending)
 
         if (askZenithPending != null) {
-            builder.addAction(android.R.drawable.ic_btn_speak_now, "Ask Zenith", askZenithPending)
+            builder.addAction(android.R.drawable.ic_btn_speak_now, "Ask Zuppi", askZenithPending)
         }
         if (openPending != null) builder.setContentIntent(openPending)
         nm.notify(notifId, builder.build())
@@ -318,7 +318,7 @@ object ReminderAlertEngine {
             .setAutoCancel(true)
 
         if (askZenithPending != null) {
-            builder.addAction(android.R.drawable.ic_btn_speak_now, "Ask Zenith", askZenithPending)
+            builder.addAction(android.R.drawable.ic_btn_speak_now, "Ask Zuppi", askZenithPending)
         }
         if (openPending != null) builder.setContentIntent(openPending)
         nm.notify(notifId, builder.build())

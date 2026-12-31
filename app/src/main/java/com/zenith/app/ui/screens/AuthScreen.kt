@@ -132,7 +132,7 @@ fun AuthScreen(
                 if (result.isOffline) {
                     Toast.makeText(context, "Signed in using local vault session (Offline Mode).", Toast.LENGTH_SHORT).show()
                 } else {
-                    Toast.makeText(context, "Welcome back to Zenith!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Welcome back to Zuppi!", Toast.LENGTH_SHORT).show()
                 }
                 onAuthSuccess()
             } else {
@@ -175,7 +175,7 @@ fun AuthScreen(
                     password = ""
                     confirmPassword = ""
                 } else {
-                    Toast.makeText(context, "Account created successfully! Welcome to Zenith.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "Account created successfully! Welcome to Zuppi.", Toast.LENGTH_LONG).show()
                     onAuthSuccess()
                 }
             } else {
@@ -289,7 +289,7 @@ fun AuthScreen(
             ) { signUpMode ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = if (signUpMode) "Create Your Zenith Vault" else "Welcome Back to Zenith",
+                        text = if (signUpMode) "Create Your Zuppi Vault" else "Welcome Back to Zuppi",
                         fontSize = if (imeVisible) 20.sp else 24.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = ZenithTheme.textPrimary,
@@ -345,7 +345,7 @@ fun AuthScreen(
                             text = "Sign In",
                             fontSize = 13.5.sp,
                             fontWeight = if (!isSignUp) FontWeight.Bold else FontWeight.Medium,
-                            color = if (!isSignUp) Color.White else ZenithTheme.textSecondary
+                            color = if (!isSignUp) ZenithTheme.onAccentFill else ZenithTheme.textSecondary
                         )
                     }
 
@@ -673,9 +673,10 @@ fun AuthScreen(
                         containerColor = if (isSignUp) ZenithTheme.solidGreen else ZenithTheme.solidIndigo
                     )
                 ) {
+                    val submitFg = if (isSignUp) Color.White else ZenithTheme.onAccentFill
                     if (isLoading) {
                         CircularProgressIndicator(
-                            color = Color.White,
+                            color = submitFg,
                             strokeWidth = 2.5.dp,
                             modifier = Modifier.size(20.dp)
                         )
@@ -684,14 +685,14 @@ fun AuthScreen(
                             text = if (isSignUp) "Creating account..." else "Restoring vault...",
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = submitFg
                         )
                     } else {
                         Text(
                             text = if (isSignUp) "Create Account" else "Sign In",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = submitFg
                         )
                     }
                 }

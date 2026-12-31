@@ -275,13 +275,13 @@ fun ZenithLogo(
         modifier = modifier
             .size(size)
             .clip(logoShape)
-            .background(Color(0xFFFFF8E7))
+            .background(Color(0xFF0A0A0A))
             .border(
                 width = 1.dp,
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        Color(0xFF1F2A5A).copy(alpha = 0.22f),
-                        Color(0xFFE5484D).copy(alpha = 0.30f)
+                        Color(0xFFB6FF3B).copy(alpha = 0.65f),
+                        Color(0xFF5BE26B).copy(alpha = 0.35f)
                     )
                 ),
                 shape = logoShape
@@ -290,7 +290,7 @@ fun ZenithLogo(
     ) {
         Image(
             painter = painterResource(id = R.drawable.ic_zenith_inapp_mark),
-            contentDescription = "Zenith Logo",
+            contentDescription = "Zuppi Logo",
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
         )

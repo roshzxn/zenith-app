@@ -160,7 +160,7 @@ fun UpiPaymentFlow(
                     cancelled = false,
                     returnedTxnRef = returnedTxnRef,
                     status = UpiPaymentStatus.INITIATED,
-                    message = "Returned from $directAppLabel. Confirm only if the payment succeeded to note it in Zenith."
+                    message = "Returned from $directAppLabel. Confirm only if the payment succeeded to note it in Zuppi."
                 )
                 showPaymentConfirm = true
             }
@@ -190,7 +190,7 @@ fun UpiPaymentFlow(
         val hintText = if (copied) {
             "Copied ${request.vpa.trim()} — pay $currencySymbol$formattedAmt in $appLabel, then return to note it."
         } else {
-            "Complete $currencySymbol$formattedAmt payment in $appLabel, then return to Zenith to note it."
+            "Complete $currencySymbol$formattedAmt payment in $appLabel, then return to Zuppi to note it."
         }
         Toast.makeText(context, hintText, Toast.LENGTH_LONG).show()
 
@@ -400,7 +400,7 @@ fun UpiPaymentFlow(
                                         shape = RoundedCornerShape(10.dp),
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = ZenithTheme.solidIndigo,
-                                            contentColor = Color.White
+                                            contentColor = ZenithTheme.onAccentFill
                                         )
                                     ) {
                                         Text("Open Play Store", fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -652,7 +652,7 @@ fun UpiPaymentFlow(
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = ZenithTheme.solidIndigo,
-                                        contentColor = Color.White
+                                        contentColor = ZenithTheme.onAccentFill
                                     )
                                 ) {
                                     Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -755,6 +755,8 @@ fun UpiPaymentFlow(
                                             )
                                         ) { cat ->
                                             FilterChip(
+                                                colors = ZenithTheme.filterChipColors(),
+                                                border = ZenithTheme.filterChipBorder(selected = selectedCategory == cat),
                                                 selected = selectedCategory == cat,
                                                 onClick = {
                                                     hasEditedTitleOrCategory = true
@@ -775,7 +777,7 @@ fun UpiPaymentFlow(
                                 val ctaLabel = if (effectiveStatus == UpiPaymentStatus.SUCCESSFUL) {
                                     "Save Expense to Ledger"
                                 } else {
-                                    "Yes, Paid — Note in Zenith"
+                                    "Yes, Paid — Note in Zuppi"
                                 }
 
                                 Button(
@@ -799,7 +801,7 @@ fun UpiPaymentFlow(
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = ctaColor,
-                                        contentColor = Color.White
+                                        contentColor = if (effectiveStatus == UpiPaymentStatus.SUCCESSFUL) Color.White else ZenithTheme.onAccentFill
                                     )
                                 ) {
                                     Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))

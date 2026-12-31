@@ -270,7 +270,11 @@ fun NotificationAppSelectorDialog(
                                     },
                                     fontSize = 11.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selected) Color.White else ZenithTheme.textSecondary,
+                                    color = if (selected) {
+                                        if (mode == MessengerFilterMode.OFF) Color.White else ZenithTheme.onAccentFill
+                                    } else {
+                                        ZenithTheme.textSecondary
+                                    },
                                     maxLines = 1
                                 )
                             }
@@ -323,6 +327,8 @@ fun NotificationAppSelectorDialog(
             items(AppSelectorFilter.entries) { filter ->
                 val isSelected = activeFilter == filter
                 FilterChip(
+                    colors = ZenithTheme.filterChipColors(),
+                    border = ZenithTheme.filterChipBorder(selected = isSelected),
                     selected = isSelected,
                     onClick = { activeFilter = filter },
                     label = { Text(filter.label, fontSize = 11.5.sp, maxLines = 1) },
@@ -390,7 +396,7 @@ fun NotificationAppSelectorDialog(
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidIndigo)
                 ) {
-                    Text("Add", fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Add", fontSize = 12.sp, color = ZenithTheme.onAccentFill, fontWeight = FontWeight.Bold)
                 }
             }
         }

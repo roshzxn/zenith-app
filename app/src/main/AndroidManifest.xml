@@ -151,7 +151,7 @@
         <!-- Real-time UPI Payment Notification Listener -->
         <service
             android:name="com.zenith.app.data.upi.UpiNotificationListenerService"
-            android:label="Zenith UPI Payment Tracker"
+            android:label="Zuppi UPI Payment Tracker"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
             android:exported="true">
             <intent-filter>

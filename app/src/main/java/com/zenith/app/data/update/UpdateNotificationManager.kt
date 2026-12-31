@@ -128,7 +128,7 @@ object UpdateNotificationManager {
                 "App Updates",
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Notifications when a new version of Zenith is ready to install"
+                description = "Notifications when a new version of Zuppi is ready to install"
                 enableVibration(false)
             }
             nm.createNotificationChannel(channel)
@@ -205,7 +205,7 @@ object UpdateNotificationManager {
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_zenith)
-            .setContentTitle("Zenith ${release.tagName} is available")
+            .setContentTitle("Zuppi ${release.tagName} is available")
             .setContentText(summaryLine)
             .setStyle(NotificationCompat.BigTextStyle().bigText(expandedText))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

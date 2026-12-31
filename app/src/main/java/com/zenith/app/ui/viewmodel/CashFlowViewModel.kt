@@ -12,6 +12,7 @@ import com.zenith.app.data.ai.ParsedVoiceExpense
 import com.zenith.app.data.ai.VoiceAssistantIntent
 import com.zenith.app.data.ai.VoiceAssistantResponse
 import com.zenith.app.data.ai.live.GeminiLiveTokenProvider
+import com.zenith.app.data.ai.live.LiveSessionState
 import com.zenith.app.data.ai.live.LiveVoiceCoordinator
 import com.zenith.app.data.ai.live.LiveVoiceOption
 import com.zenith.app.data.ai.live.LiveVoiceUiState
@@ -267,7 +268,7 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
     val isAppLockEnabled: StateFlow<Boolean> = _isAppLockEnabled.asStateFlow()
 
     private val _accentPreset = MutableStateFlow(
-        ZenithAccentPreset.fromName(prefs.getString("accent_preset", ZenithAccentPreset.INDIGO.name))
+        ZenithAccentPreset.fromName(prefs.getString("accent_preset", ZenithAccentPreset.ZUPPI_LIME.name))
     )
     val accentPreset: StateFlow<ZenithAccentPreset> = _accentPreset.asStateFlow()
 
@@ -444,7 +445,7 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
                             val email = user.email.orEmpty()
                             val metaName = user.userMetadata?.get("full_name")?.toString()?.trim('"')?.takeIf { it.isNotBlank() }
                                 ?: user.userMetadata?.get("name")?.toString()?.trim('"')?.takeIf { it.isNotBlank() }
-                            val cleanName = metaName ?: email.substringBefore("@").ifBlank { "Zenith User" }
+                            val cleanName = metaName ?: email.substringBefore("@").ifBlank { "Zuppi User" }
                             bindAuthenticatedUserSession(
                                 userId = user.id,
                                 email = email,
@@ -834,7 +835,7 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
     private fun validateAuthenticatedFamilyActor(): Result<String> {
         val uid = currentUserId
         if (!_isAuthenticated.value || _isGuestMode.value || !isValidUuidString(uid)) {
-            return Result.failure(IllegalStateException("Sign in with a verified Zenith account to continue."))
+            return Result.failure(IllegalStateException("Sign in with a verified Zuppi account to continue."))
         }
         return Result.success(uid)
     }
@@ -1765,7 +1766,7 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
         avatarUrl: String? = null
     ) {
         authSessionSyncMutex.withLock {
-            val cleanName = fullName.ifBlank { email.substringBefore("@").ifBlank { "Zenith User" } }
+            val cleanName = fullName.ifBlank { email.substringBefore("@").ifBlank { "Zuppi User" } }
             val prevId = prefs.getString("last_authenticated_user_id", null)
             if (prevId != null && prevId != userId) {
                 clearLocalUserCache()
@@ -1842,7 +1843,7 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
                 val resolvedAvatar = user?.avatarUrl ?: fallbackAvatarUrl
                 val cleanName = user?.fullName?.ifBlank { null }
                     ?: fallbackName?.ifBlank { null }
-                    ?: resolvedEmail.substringBefore("@").ifBlank { "Zenith User" }
+                    ?: resolvedEmail.substringBefore("@").ifBlank { "Zuppi User" }
                 val userId = user?.id
                 if (userId != null) {
                     bindAuthenticatedUserSession(userId, resolvedEmail, cleanName, isGuest = false, avatarUrl = resolvedAvatar)
@@ -1986,7 +1987,7 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
         }
         val userId = authService.currentUser.value?.id ?: _userSupabaseId.value
         if (userId.isNullOrBlank() || !syncEngine.isValidUuid(userId)) {
-            _syncUiState.value = SyncUiState.Error("Please sign in with a Zenith account to sync.")
+            _syncUiState.value = SyncUiState.Error("Please sign in with a Zuppi account to sync.")
             return@withContext false
         }
         return@withContext restoreAllCloudData(userId)
@@ -2954,6 +2955,12 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
                     val old = _accentPreset.value
                     val next = com.zenith.app.ui.theme.ZenithAccentPreset.entries.firstOrNull {
                         it.name.equals(clean, true) || it.displayName.equals(clean, true)
+                    } ?: when (clean.lowercase()) {
+                        "zuppi", "lime", "zuppi lime", "neon green" -> com.zenith.app.ui.theme.ZenithAccentPreset.ZUPPI_LIME
+                        "ocean", "blue" -> com.zenith.app.ui.theme.ZenithAccentPreset.CYAN
+                        "purple", "violet" -> com.zenith.app.ui.theme.ZenithAccentPreset.ROSHZEN
+                        "gold", "yellow" -> com.zenith.app.ui.theme.ZenithAccentPreset.AMBER
+                        else -> null
                     } ?: return null
                     setAccentPreset(next)
                     com.zenith.app.data.ai.live.SettingChangeOutcome("Accent Color", old.displayName, next.displayName, old.name)
@@ -3115,6 +3122,22 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
                     updateUserDisplayName(clean)
                     com.zenith.app.data.ai.live.SettingChangeOutcome("Display Name", old, clean, old)
                 }
+                "default_upi_app" -> {
+                    val app = getApplication<Application>()
+                    val installed = com.zenith.app.data.upi.UpiService.installedUpiApps(app)
+                    val oldPkg = _defaultUpiAppPackage.value
+                    val oldLabel = installed.firstOrNull { it.packageName == oldPkg }?.label ?: "System Chooser"
+                    if (clean.equals("system", true) || clean.equals("chooser", true) || clean.equals("default", true)) {
+                        setDefaultUpiAppPackage(null)
+                        com.zenith.app.data.ai.live.SettingChangeOutcome("Default UPI App", oldLabel, "System Chooser", oldPkg ?: "system")
+                    } else {
+                        val match = installed.firstOrNull {
+                            it.label.contains(clean, true) || it.packageName.contains(clean, true)
+                        } ?: return null
+                        setDefaultUpiAppPackage(match.packageName)
+                        com.zenith.app.data.ai.live.SettingChangeOutcome("Default UPI App", oldLabel, match.label, oldPkg ?: "system")
+                    }
+                }
                 else -> null
             }
         }
@@ -3220,6 +3243,94 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
         override fun onRequestEndSession(closeApp: Boolean, reason: String) {
             liveVoiceCoordinator.requestGracefulExit(closeApp = closeApp, reason = reason)
         }
+
+        override fun onConfirmPendingAction(cardId: String?) =
+            liveVoiceCoordinator.confirmLatestPendingCard(cardId)
+
+        override fun onCancelPendingAction(cardId: String?) =
+            liveVoiceCoordinator.cancelLatestPendingCard(cardId)
+
+        override fun onClearConversation(scope: String) =
+            liveVoiceCoordinator.clearConversation(scope)
+
+        override val budgetAlertThresholdPct: Int
+            get() = _budgetAlertThresholdPct.value
+
+        override fun getPendingUpiSummary(): List<String> =
+            pendingUpiDetections.value.map { "${it.payeeName} • ${_currencySymbol.value}${it.amount.toLong()}" }
+
+        override fun managePendingUpi(action: String): String? {
+            val list = pendingUpiDetections.value
+            return when (action.uppercase()) {
+                "LOG_LATEST" -> {
+                    val first = list.firstOrNull() ?: return null
+                    logPendingUpiDetection(first)
+                    "Logged ${first.payeeName}"
+                }
+                "DISMISS_LATEST" -> {
+                    val first = list.firstOrNull() ?: return null
+                    dismissPendingUpiDetection(first)
+                    "Dismissed ${first.payeeName}"
+                }
+                "DISMISS_ALL" -> {
+                    if (list.isEmpty()) return null
+                    dismissAllPendingUpiDetections()
+                    "Dismissed ${list.size} alerts"
+                }
+                else -> null
+            }
+        }
+
+        override fun getRecurringSuggestionsSummary(): List<String> =
+            recurringSuggestions.value.map { "${it.title} • ${_currencySymbol.value}${it.amount.toLong()}" }
+
+        override fun manageRecurringSuggestion(action: String, title: String?): String? {
+            val target = recurringSuggestions.value.firstOrNull {
+                title.isNullOrBlank() || it.title.contains(title, true)
+            } ?: return null
+            return when (action.uppercase()) {
+                "ACCEPT" -> {
+                    acceptRecurringSuggestion(target)
+                    "Added ${target.title} bill"
+                }
+                "DISMISS" -> {
+                    dismissRecurringSuggestion(target)
+                    "Dismissed ${target.title}"
+                }
+                else -> null
+            }
+        }
+
+        override fun applyActivityFilters(query: String?, type: TransactionType?, category: String?, clear: Boolean) {
+            if (clear) {
+                setSearchQuery("")
+                setFilterType(null)
+                setFilterCategory(null)
+                setFilterLabel(null)
+                setFilterMemberId(null)
+            }
+            if (query != null) setSearchQuery(query)
+            if (type != null) setFilterType(type)
+            if (category != null) setFilterCategory(category)
+        }
+
+        override fun openAppFeature(feature: String): String? = when (feature.lowercase()) {
+            "scan_and_pay" -> { _liveToolNavigationEvents.tryEmit("scan_qr"); "Opened Scan & Pay" }
+            "upi_pay" -> { _liveToolNavigationEvents.tryEmit("upi_pay"); "Opened UPI Pay" }
+            "receipt_scanner" -> { _liveToolNavigationEvents.tryEmit("scan_receipt"); "Opened Receipt Scanner" }
+            "quick_voice" -> { _liveToolNavigationEvents.tryEmit("quick_voice"); "Opened Quick Voice" }
+            "add_transaction" -> { _liveToolNavigationEvents.tryEmit("manual_add"); "Opened Add Transaction" }
+            "notification_apps" -> { _liveToolNavigationEvents.tryEmit("notification_apps"); "Opened Settings" }
+            "family_setup" -> { _liveToolNavigationEvents.tryEmit("family_setup"); "Opened Family Setup" }
+            "family_invite_qr" -> { _liveToolNavigationEvents.tryEmit("family_invite_qr"); "Opened Family QR" }
+            "family_qr_scanner" -> { _liveToolNavigationEvents.tryEmit("family_qr_scanner"); "Opened Family Scanner" }
+            "budgets_tab", "goals_tab", "autopay_tab" -> { setTab(2); "Opened Budgets & Goals" }
+            else -> null
+        }
+
+        override fun sendFamilyMessage(text: String) {
+            sendFamilyChatMessage(text)
+        }
     }
 
     private val liveVoiceCoordinator: LiveVoiceCoordinator = LiveVoiceCoordinator(
@@ -3227,6 +3338,19 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
         toolHost = liveToolHost,
         categoriesProvider = { uiState.value.categories.map { it.name } },
         userNameProvider = { currentUserName },
+        screenContextProvider = {
+            val tabName = when (_selectedTab.value) {
+                0 -> "Home"
+                1 -> "Activity"
+                2 -> "Budgets & Goals"
+                3 -> "Analytics"
+                4 -> "Profile & Settings"
+                else -> "Home"
+            }
+            val pendingAlerts = pendingUpiDetections.value.size
+            val recs = recurringSuggestions.value.size
+            "Active tab: $tabName; Pending UPI alerts: $pendingAlerts; Bill suggestions: $recs"
+        },
         onFallbackToOffline = { switchLiveToOfflineVoice() },
         onEndSessionRequested = { closeApp ->
             _isLiveVoiceModeShowing.value = false
@@ -3294,9 +3418,20 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
         liveVoiceCoordinator.prewarmNetwork()
     }
 
-    fun startLiveVoiceSession() {
+    fun startLiveVoiceSession(forceRestart: Boolean = false) {
         val contextPrompt = pendingVoiceContextPrompt
         pendingVoiceContextPrompt = null
+        val currentState = liveVoiceCoordinator.uiState.value
+        val hasResumableSession = currentState.isActive ||
+            currentState.sessionState !is LiveSessionState.Idle ||
+            currentState.transcriptHistory.isNotEmpty() ||
+            currentState.activeActionCards.isNotEmpty()
+        if (!forceRestart && hasResumableSession) {
+            if (!contextPrompt.isNullOrBlank() && currentState.sessionState !is LiveSessionState.Error) {
+                liveVoiceCoordinator.sendTextTurn(contextPrompt)
+            }
+            return
+        }
         liveVoiceCoordinator.startSession(
             voice = _liveVoiceName.value,
             allowDevDirectKey = _liveAllowDevDirectKey.value,
@@ -3338,6 +3473,19 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
         liveVoiceCoordinator.stopSession()
         _isLiveVoiceModeShowing.value = false
         _isLiveVoiceMinimized.value = false
+    }
+
+    fun openQuickVoiceEntry() {
+        if (_isLiveVoiceModeShowing.value) {
+            liveVoiceCoordinator.stopSession()
+            _isLiveVoiceModeShowing.value = false
+            _isLiveVoiceMinimized.value = false
+        }
+        pendingVoiceContextPrompt = null
+        _voiceDialogShowing.value = true
+        _parsedVoice.value = null
+        _voiceUserEditing.value = false
+        _voiceChatMessages.value = emptyList()
     }
 
     fun openVoiceDialog(contextPrompt: String? = null) {
@@ -3509,6 +3657,18 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun processReceiptImage(imageBase64: String, ocrFallbackText: String = "") {
+        viewModelScope.launch {
+            _receiptProcessing.value = true
+            val parsed = GeminiAiService.parseReceiptImage(
+                imageBase64 = imageBase64,
+                ocrFallbackText = ocrFallbackText
+            )
+            _parsedReceipt.value = parsed
+            _receiptProcessing.value = false
+        }
+    }
+
     fun getReceiptForTransaction(transactionId: Long): Flow<ReceiptEntity?> = repository.getReceiptForTransaction(transactionId)
     fun getItemsForTransaction(transactionId: Long): Flow<List<ReceiptItemEntity>> = repository.getItemsForTransaction(transactionId)
 
@@ -3517,10 +3677,13 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
             .joinToString(" ")
         if (combined.isBlank()) return System.currentTimeMillis()
         val patterns = listOf(
+            "yyyy-MM-dd HH:mm:ss",
             "yyyy-MM-dd HH:mm",
             "yyyy-MM-dd",
+            "dd/MM/yyyy HH:mm:ss",
             "dd/MM/yyyy HH:mm",
             "dd/MM/yyyy",
+            "dd-MM-yyyy HH:mm:ss",
             "dd-MM-yyyy HH:mm",
             "dd-MM-yyyy",
             "dd MMM yyyy HH:mm",
@@ -3553,7 +3716,18 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
         rawText: String?
     ) {
         val parsedDateMillis = parseReceiptDateMillis(dateStr, timeStr)
-        val summaryNote = if (items.isNotEmpty()) "${items.size} item${if (items.size > 1) "s" else ""}: " + items.take(2).joinToString { it.name } else "Receipt Scan"
+        val summaryNote = buildString {
+            when {
+                items.isNotEmpty() -> {
+                    append("${items.size} item${if (items.size > 1) "s" else ""}")
+                    if (!receiptNumber.isNullOrBlank()) append(" • Bill #$receiptNumber")
+                    append(": ")
+                    append(items.take(3).joinToString { it.name })
+                }
+                !receiptNumber.isNullOrBlank() -> append("Bill #$receiptNumber")
+                else -> append("Scanned Bill")
+            }
+        }
         if (_financialContext.value.isFamilyModeActive) {
             val itemDetail = if (items.isNotEmpty()) {
                 " | Items: " + items.take(6).joinToString("; ") { "${it.name} (${it.totalPrice})" }

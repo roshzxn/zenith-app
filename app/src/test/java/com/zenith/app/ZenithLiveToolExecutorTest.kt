@@ -1,8 +1,10 @@
 package com.zenith.app
 
+import com.zenith.app.data.ai.live.ClearConversationOutcome
 import com.zenith.app.data.ai.live.LiveActionCard
 import com.zenith.app.data.ai.live.LiveToolCall
 import com.zenith.app.data.ai.live.PendingConfirmKind
+import com.zenith.app.data.ai.live.PendingConfirmOutcome
 import com.zenith.app.data.ai.live.SettingChangeOutcome
 import com.zenith.app.data.ai.live.ZenithLiveToolExecutor
 import com.zenith.app.data.ai.live.ZenithLiveToolHost
@@ -50,6 +52,16 @@ class ZenithLiveToolExecutorTest {
         var navigateRedirectCount = 0
         var lastEndSessionCloseApp: Boolean? = null
         var lastEndSessionReason: String? = null
+        var lastConfirmCardId: String? = null
+        var lastCancelCardId: String? = null
+        var lastClearScope: String? = null
+        var lastFilterArgs: String? = null
+        var lastAnalyticsRange: String? = null
+        var lastOpenedFeature: String? = null
+        var lastUpiAction: String? = null
+        var lastRecurringAction: Pair<String, String?>? = null
+        var lastFamilyMessage: String? = null
+        var throwOnSync = false
         var lastCreatedCategory: Pair<String, String>? = null
         var lastWidgetAction: Pair<String, String?>? = null
         var lastPausedBill: Pair<Long, Boolean>? = null
@@ -155,7 +167,7 @@ class ZenithLiveToolExecutorTest {
         override fun runAppAction(action: String): String? = when (action) {
             "close_current_modal" -> "Closed dialog"
             "open_export" -> "Opened Export"
-            "sync_now" -> "Sync started"
+            "sync_now" -> if (throwOnSync) error("boom sync") else "Sync started"
             else -> null
         }
 
@@ -170,6 +182,45 @@ class ZenithLiveToolExecutorTest {
         override fun onRequestEndSession(closeApp: Boolean, reason: String) {
             lastEndSessionCloseApp = closeApp
             lastEndSessionReason = reason
+        }
+
+        override fun onConfirmPendingAction(cardId: String?): PendingConfirmOutcome? {
+            lastConfirmCardId = cardId ?: "latest"
+            return PendingConfirmOutcome(cardId = cardId ?: "card-1", title = "Confirm Income", resolution = "Saved")
+        }
+
+        override fun onCancelPendingAction(cardId: String?): PendingConfirmOutcome? {
+            lastCancelCardId = cardId ?: "latest"
+            return PendingConfirmOutcome(cardId = cardId ?: "card-1", title = "Confirm Income", resolution = "Cancelled")
+        }
+
+        override fun onClearConversation(scope: String): ClearConversationOutcome {
+            lastClearScope = scope
+            return ClearConversationOutcome(clearedCards = 3, clearedMessages = 6)
+        }
+
+        override fun getPendingUpiSummary(): List<String> = listOf("Swiggy • ₹320")
+        override fun managePendingUpi(action: String): String {
+            lastUpiAction = action
+            return "Handled $action"
+        }
+        override fun getRecurringSuggestionsSummary(): List<String> = listOf("Spotify • ₹119")
+        override fun manageRecurringSuggestion(action: String, title: String?): String {
+            lastRecurringAction = action to title
+            return "Recurring $action"
+        }
+        override fun applyActivityFilters(query: String?, type: TransactionType?, category: String?, clear: Boolean) {
+            lastFilterArgs = "$query|${type?.name}|$category|$clear"
+        }
+        override fun setAnalyticsRange(range: String) {
+            lastAnalyticsRange = range
+        }
+        override fun openAppFeature(feature: String): String {
+            lastOpenedFeature = feature
+            return "Opened $feature"
+        }
+        override fun sendFamilyMessage(text: String) {
+            lastFamilyMessage = text
         }
 
         override fun setBalanceHidden(hidden: Boolean) {
@@ -465,7 +516,181 @@ class ZenithLiveToolExecutorTest {
         assertTrue(prompt.contains("end_voice_session(close_app = false)"))
         assertTrue(prompt.contains("end_voice_session(close_app = true)"))
         assertTrue(prompt.contains("close_current_modal"))
+        assertTrue(prompt.contains("confirm_pending_action"))
+        assertTrue(prompt.contains("clear_conversation"))
         assertTrue(prompt.contains("STRICTLY in clean standard English"))
         assertTrue(prompt.none { it.code in 0x0B80..0x0BFF })
+    }
+
+    @Test
+    fun confirmPendingAction_confirm_callsHostAndReturnsSaved() {
+        val host = FakeToolHost()
+        val executor = ZenithLiveToolExecutor(host)
+        val res = executor.execute(LiveToolCall("1", "confirm_pending_action", JSONObject().put("action", "CONFIRM")))
+        assertEquals("latest", host.lastConfirmCardId)
+        assertEquals("saved", res.toolResponse.response.getString("status"))
+        assertEquals("Saved", res.toolResponse.response.getString("resolution"))
+    }
+
+    @Test
+    fun confirmPendingAction_cancel_callsHostAndReturnsCancelled() {
+        val host = FakeToolHost()
+        val executor = ZenithLiveToolExecutor(host)
+        val res = executor.execute(
+            LiveToolCall("1", "confirm_pending_action", JSONObject().put("action", "CANCEL").put("card_id", "c-9"))
+        )
+        assertEquals("c-9", host.lastCancelCardId)
+        assertEquals("cancelled", res.toolResponse.response.getString("status"))
+        assertEquals("Cancelled", res.toolResponse.response.getString("resolution"))
+    }
+
+    @Test
+    fun clearConversation_all_clearsCardsAndTranscript() {
+        val host = FakeToolHost()
+        val executor = ZenithLiveToolExecutor(host)
+        val res = executor.execute(LiveToolCall("1", "clear_conversation", JSONObject()))
+        assertEquals("ALL", host.lastClearScope)
+        assertEquals("cleared", res.toolResponse.response.getString("status"))
+        assertEquals(3, res.toolResponse.response.getInt("cleared_cards"))
+        assertEquals(6, res.toolResponse.response.getInt("cleared_messages"))
+    }
+
+    @Test
+    fun getSmartBriefing_computesRealTotalsAlertsAndTip() {
+        val host = FakeToolHost().apply {
+            txList.add(TransactionEntity(id = 1, title = "Salary", amount = 20000.0, type = TransactionType.INCOME, category = "Salary & Income"))
+            txList.add(TransactionEntity(id = 2, title = "Food", amount = 4500.0, type = TransactionType.EXPENSE, category = "Food & Dining"))
+            budgetList.add(BudgetEntity(id = 1, categoryName = "Food & Dining", monthlyLimit = 5000.0))
+        }
+        val res = ZenithLiveToolExecutor(host).execute(LiveToolCall("1", "get_smart_briefing", JSONObject()))
+        assertEquals(20000.0, res.toolResponse.response.getDouble("income"), 0.01)
+        assertEquals(4500.0, res.toolResponse.response.getDouble("expense"), 0.01)
+        assertEquals(1, res.toolResponse.response.getJSONArray("budgets_near_limit").length())
+        assertTrue(res.emittedCard is LiveActionCard.MetricSummary)
+        assertEquals("Daily Briefing", (res.emittedCard as LiveActionCard.MetricSummary).heading)
+    }
+
+    @Test
+    fun filterAnalyticsOpenFeature_upiRecurringDuplicateAndFamilyMsg_workProperly() {
+        val familyCtx = FinancialContext(
+            mode = FinancialMode.FAMILY,
+            isFamilyEnabled = true,
+            activeFamilyId = "fam-1",
+            activeFamily = FamilyInfo(id = "fam-1", name = "Home"),
+            membershipRole = FamilyRole.ADMIN,
+            familyMembershipStatus = FamilyMembershipStatus.ACTIVE
+        )
+        val host = FakeToolHost(financialContext = familyCtx, confirmThreshold = 2000.0).apply {
+            txList.add(TransactionEntity(id = 1, title = "Coffee", amount = 120.0, type = TransactionType.EXPENSE, category = "Food & Dining"))
+        }
+        val exec = ZenithLiveToolExecutor(host)
+
+        val filterRes = exec.execute(LiveToolCall("1", "filter_transactions", JSONObject().put("category", "Food & Dining").put("type", "EXPENSE")))
+        assertEquals("filtered", filterRes.toolResponse.response.getString("status"))
+        assertEquals("null|EXPENSE|Food & Dining|false", host.lastFilterArgs)
+
+        val rangeRes = exec.execute(LiveToolCall("2", "set_analytics_range", JSONObject().put("range", "7_DAYS")))
+        assertEquals("7_DAYS", host.lastAnalyticsRange)
+        assertEquals("updated", rangeRes.toolResponse.response.getString("status"))
+
+        val featRes = exec.execute(LiveToolCall("3", "open_app_feature", JSONObject().put("feature", "quick_voice")))
+        assertEquals("quick_voice", host.lastOpenedFeature)
+        assertEquals("opened", featRes.toolResponse.response.getString("status"))
+
+        val upiList = exec.execute(LiveToolCall("4", "manage_pending_upi", JSONObject().put("action", "LIST")))
+        assertEquals(1, upiList.toolResponse.response.getInt("count"))
+        exec.execute(LiveToolCall("5", "manage_pending_upi", JSONObject().put("action", "LOG_LATEST")))
+        assertEquals("LOG_LATEST", host.lastUpiAction)
+
+        exec.execute(LiveToolCall("6", "manage_recurring_suggestions", JSONObject().put("action", "ACCEPT").put("title", "Spotify")))
+        assertEquals("ACCEPT" to "Spotify", host.lastRecurringAction)
+
+        val dupRes = exec.execute(LiveToolCall("7", "duplicate_transaction", JSONObject().put("match_query", "Coffee")))
+        assertEquals("saved", dupRes.toolResponse.response.getString("status"))
+        assertEquals(2, host.txList.size)
+
+        val famMsg = exec.execute(LiveToolCall("8", "send_family_message", JSONObject().put("text", "Paid rent")))
+        assertEquals("pending_confirmation", famMsg.toolResponse.response.getString("status"))
+        assertEquals(PendingConfirmKind.SEND_FAMILY_MESSAGE, (famMsg.emittedCard as LiveActionCard.PendingConfirmation).kind)
+
+        // Period label humanization check
+        val catBreakdown = exec.execute(
+            LiveToolCall("9", "get_category_breakdown", JSONObject().put("category", "Food & Dining").put("period", "this_month"))
+        )
+        val summaryCard = catBreakdown.emittedCard as LiveActionCard.MetricSummary
+        assertEquals("Spent (This Month)", summaryCard.metrics.first().first)
+    }
+
+    @Test
+    fun execute_containsUnexpectedHostException() {
+        val host = FakeToolHost().apply { throwOnSync = true }
+        val res = ZenithLiveToolExecutor(host).execute(
+            LiveToolCall("e1", "run_app_action", JSONObject().put("action", "sync_now"))
+        )
+        assertTrue(res.toolResponse.response.getString("error").contains("boom sync"))
+    }
+
+    @Test
+    fun dateFilteredTools_findOldRecordsBeyondRecentTenLimit() {
+        val dec23 = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 23, 20, 15, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val dec15 = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 15, 11, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val nov12 = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.NOVEMBER, 12, 9, 30, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val dec28 = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 28, 12, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+        val host = FakeToolHost().apply {
+            // 12 newer records pushing Dec 23 past the old limit=10 window
+            for (i in 1..12) {
+                txList.add(
+                    TransactionEntity(
+                        id = i.toLong(),
+                        title = "Recent $i",
+                        amount = 100.0,
+                        type = TransactionType.EXPENSE,
+                        category = "Food & Dining",
+                        dateMillis = dec28 + i * 60_000L
+                    )
+                )
+            }
+            txList.add(TransactionEntity(id = 200, title = "Jeni Stores", amount = 1705.0, type = TransactionType.EXPENSE, category = "Shopping", note = "Bill #JS/24-25/031237", dateMillis = dec23))
+            txList.add(TransactionEntity(id = 201, title = "Bonus Refund", amount = 300.0, type = TransactionType.INCOME, category = "Other", dateMillis = dec23 + 30_000L))
+            txList.add(TransactionEntity(id = 202, title = "Fuel", amount = 500.0, type = TransactionType.EXPENSE, category = "Transportation", dateMillis = dec15))
+            txList.add(TransactionEntity(id = 203, title = "Nov Rent", amount = 9000.0, type = TransactionType.EXPENSE, category = "Housing & Rent", dateMillis = nov12))
+        }
+        val exec = ZenithLiveToolExecutor(host)
+
+        val exactSearch = exec.execute(LiveToolCall("d1", "search_transactions", JSONObject().put("date", "2026-12-23")))
+        val sJson = exactSearch.toolResponse.response
+        assertEquals(2, sJson.getInt("total_count"))
+        assertEquals(1705.0, sJson.getDouble("expense_total"), 0.01)
+        assertEquals(300.0, sJson.getDouble("income_total"), 0.01)
+        val sCard = exactSearch.emittedCard as LiveActionCard.TransactionList
+        assertEquals("Records • 23 Dec 2026", sCard.heading)
+        assertTrue(sCard.items.any { it.title == "Jeni Stores" })
+
+        val exactSummary = exec.execute(LiveToolCall("d2", "get_financial_summary", JSONObject().put("date", "23-12-2026")))
+        assertEquals(1705.0, exactSummary.toolResponse.response.getDouble("expense"), 0.01)
+        assertEquals(300.0, exactSummary.toolResponse.response.getDouble("income"), 0.01)
+        assertEquals("23 Dec 2026", (exactSummary.emittedCard as LiveActionCard.MetricSummary).heading)
+
+        val rangeSearch = exec.execute(
+            LiveToolCall("d3", "search_transactions", JSONObject().put("start_date", "2026-12-10").put("end_date", "2026-12-24"))
+        )
+        assertEquals(3, rangeSearch.toolResponse.response.getInt("total_count"))
+
+        val monthCat = exec.execute(LiveToolCall("d4", "get_category_breakdown", JSONObject().put("date", "2026-11")))
+        assertEquals(9000.0, monthCat.toolResponse.response.getDouble("total_expense"), 0.01)
+        assertEquals("Nov 2026", (monthCat.emittedCard as LiveActionCard.CategoryChart).periodLabel)
     }
 }

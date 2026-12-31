@@ -104,7 +104,7 @@ fun ExportDataModal(
                             color = ZenithTheme.textPrimary
                         )
                         Text(
-                            text = "Download your Zenith financial activity.",
+                            text = "Download your Zuppi financial activity.",
                             fontSize = 12.sp,
                             color = ZenithTheme.textSecondary
                         )
@@ -203,6 +203,8 @@ fun ExportDataModal(
                     ) {
                         DateFilterType.entries.forEach { df ->
                             FilterChip(
+                                colors = ZenithTheme.filterChipColors(),
+                                border = ZenithTheme.filterChipBorder(selected = selectedDateFilter == df),
                                 selected = selectedDateFilter == df,
                                 onClick = { selectedDateFilter = df },
                                 label = { Text(df.label, fontSize = 11.sp) },
@@ -217,16 +219,22 @@ fun ExportDataModal(
                     Spacer(modifier = Modifier.height(4.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(
+                            colors = ZenithTheme.filterChipColors(),
+                            border = ZenithTheme.filterChipBorder(selected = selectedTypeFilter == null),
                             selected = selectedTypeFilter == null,
                             onClick = { selectedTypeFilter = null },
                             label = { Text("All", fontSize = 11.sp) }
                         )
                         FilterChip(
+                            colors = ZenithTheme.filterChipColors(),
+                            border = ZenithTheme.filterChipBorder(selected = selectedTypeFilter == TransactionType.EXPENSE),
                             selected = selectedTypeFilter == TransactionType.EXPENSE,
                             onClick = { selectedTypeFilter = TransactionType.EXPENSE },
                             label = { Text("Expense", fontSize = 11.sp) }
                         )
                         FilterChip(
+                            colors = ZenithTheme.filterChipColors(),
+                            border = ZenithTheme.filterChipBorder(selected = selectedTypeFilter == TransactionType.INCOME),
                             selected = selectedTypeFilter == TransactionType.INCOME,
                             onClick = { selectedTypeFilter = TransactionType.INCOME },
                             label = { Text("Income", fontSize = 11.sp) }
@@ -376,7 +384,7 @@ fun ExportDataModal(
                         )
 
                         Text(
-                            text = "Your Zenith transaction data has been exported successfully.",
+                            text = "Your Zuppi transaction data has been exported successfully.",
                             fontSize = 12.sp,
                             color = ZenithTheme.textSecondary
                         )

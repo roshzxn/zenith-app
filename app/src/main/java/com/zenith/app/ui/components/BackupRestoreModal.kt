@@ -143,7 +143,7 @@ fun BackupRestoreModal(
                             goals = parsedGoals
                         )
                     } catch (_: Exception) {
-                        Toast.makeText(context, "Invalid Zenith backup file", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Invalid Zuppi backup file", Toast.LENGTH_SHORT).show()
                     }
                 }
                 isReadingRestoreFile = false
@@ -366,7 +366,7 @@ fun BackupRestoreModal(
                                 Spacer(modifier = Modifier.height(12.dp))
 
                                 Text(
-                                    text = if (isReadingRestoreFile) "Reading Backup..." else "Select Zenith JSON Backup",
+                                    text = if (isReadingRestoreFile) "Reading Backup..." else "Select Zuppi JSON Backup",
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = ZenithTheme.textPrimary

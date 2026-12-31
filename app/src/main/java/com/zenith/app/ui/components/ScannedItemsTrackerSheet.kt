@@ -233,9 +233,9 @@ fun ScannedItemsTrackerSheet(
                             .height(52.dp)
                             .testTag("btn_save_scanned_item")
                     ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Add, contentDescription = null, tint = ZenithTheme.onAccentFill, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Save", fontWeight = FontWeight.Bold, color = Color.White)
+                        Text("Save", fontWeight = FontWeight.Bold, color = ZenithTheme.onAccentFill)
                     }
                 }
             }

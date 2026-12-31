@@ -831,6 +831,8 @@ fun AddTransactionDialog(
                         "${member.avatarEmoji} ${member.displayName}"
                     }
                     FilterChip(
+                        colors = ZenithTheme.filterChipColors(),
+                        border = ZenithTheme.filterChipBorder(selected = selectedPaidByUserId == member.userId),
                         selected = selectedPaidByUserId == member.userId,
                         onClick = { selectedPaidByUserId = member.userId },
                         modifier = Modifier.testTag("paid_by_chip_${member.userId}"),

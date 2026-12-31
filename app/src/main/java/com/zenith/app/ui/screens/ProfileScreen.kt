@@ -274,7 +274,7 @@ fun ProfileScreen(
                 },
                 onSyncClick = {
                     if (isGuestMode || !isAuthenticated) {
-                        Toast.makeText(context, "Please sign in or create an account to sync with Zenith Cloud.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, "Please sign in or create an account to sync with Zuppi Cloud.", Toast.LENGTH_LONG).show()
                     } else {
                         viewModel.syncNow { success ->
                             if (success) {
@@ -287,7 +287,7 @@ fun ProfileScreen(
                 },
                 onSignOutClick = {
                     viewModel.signOut()
-                    Toast.makeText(context, "Signed out of Zenith account.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Signed out of Zuppi account.", Toast.LENGTH_SHORT).show()
                 },
                 isSyncing = syncState is com.zenith.app.ui.viewmodel.SyncUiState.Syncing
             )
@@ -337,7 +337,7 @@ fun ProfileScreen(
                                 text = curr,
                                 fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
                                 fontSize = 14.sp,
-                                color = if (isSelected) Color.White else ZenithTheme.textSecondary
+                                color = if (isSelected) ZenithTheme.onAccentFill else ZenithTheme.textSecondary
                             )
                         }
                     }
@@ -399,7 +399,7 @@ fun ProfileScreen(
                                 text = shortLabel,
                                 fontSize = 11.5.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) Color.White else ZenithTheme.textSecondary,
+                                color = if (isSelected) ZenithTheme.onAccentFill else ZenithTheme.textSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -451,6 +451,8 @@ fun ProfileScreen(
                         FilterChip(
                             selected = fontPreset == preset,
                             onClick = { viewModel.setFontPreset(preset) },
+                            colors = ZenithTheme.filterChipColors(),
+                            border = ZenithTheme.filterChipBorder(selected = fontPreset == preset),
                             label = {
                                 Text(
                                     text = preset.label,
@@ -477,7 +479,7 @@ fun ProfileScreen(
                     color = ZenithTheme.textPrimary
                 )
                 Text(
-                    text = "Choose which tab opens first when you launch Zenith",
+                    text = "Choose which tab opens first when you launch Zuppi",
                     fontSize = 11.sp,
                     color = ZenithTheme.textSecondary
                 )
@@ -510,7 +512,7 @@ fun ProfileScreen(
                                 text = tabLabel,
                                 fontSize = 11.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) Color.White else ZenithTheme.textSecondary,
+                                color = if (isSelected) ZenithTheme.onAccentFill else ZenithTheme.textSecondary,
                                 maxLines = 1
                             )
                         }
@@ -556,7 +558,7 @@ fun ProfileScreen(
                                 text = "$pct%",
                                 fontSize = 12.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) Color.White else ZenithTheme.textSecondary
+                                color = if (isSelected) ZenithTheme.onAccentFill else ZenithTheme.textSecondary
                             )
                         }
                     }
@@ -586,6 +588,15 @@ fun ProfileScreen(
                     FilterChip(
                         selected = defaultUpiAppPackage == null,
                         onClick = { viewModel.setDefaultUpiAppPackage(null) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = ZenithTheme.accentPreset.solidFill.copy(alpha = 0.20f),
+                            selectedLabelColor = ZenithTheme.accentPreset.swatchColor
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = defaultUpiAppPackage == null,
+                            selectedBorderColor = ZenithTheme.accentPreset.swatchColor
+                        ),
                         label = {
                             Text(
                                 text = "System Chooser",
@@ -599,6 +610,15 @@ fun ProfileScreen(
                         FilterChip(
                             selected = isSelected,
                             onClick = { viewModel.setDefaultUpiAppPackage(app.packageName) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = ZenithTheme.accentPreset.solidFill.copy(alpha = 0.20f),
+                                selectedLabelColor = ZenithTheme.accentPreset.swatchColor
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = isSelected,
+                                selectedBorderColor = ZenithTheme.accentPreset.swatchColor
+                            ),
                             label = {
                                 Text(
                                     text = app.label,
@@ -664,7 +684,7 @@ fun ProfileScreen(
                     when {
                         !isCloudSignedIn -> {
                             Text(
-                                text = "Sign in to your Zenith account above to create or join a family.",
+                                text = "Sign in to your Zuppi account above to create or join a family.",
                                 fontSize = 12.sp,
                                 color = ZenithTheme.accentAmber
                             )
@@ -723,6 +743,8 @@ fun ProfileScreen(
                                     }
                                 }
                                 FilterChip(
+                                    colors = ZenithTheme.filterChipColors(),
+                                    border = ZenithTheme.filterChipBorder(selected = financialContext.mode == com.zenith.app.domain.FinancialMode.FAMILY),
                                     selected = financialContext.mode == com.zenith.app.domain.FinancialMode.FAMILY,
                                     onClick = {
                                         val nextMode = if (financialContext.mode == com.zenith.app.domain.FinancialMode.FAMILY) {
@@ -790,11 +812,11 @@ fun ProfileScreen(
                                     Icon(
                                         imageVector = Icons.Default.Forum,
                                         contentDescription = null,
-                                        tint = Color.White,
+                                        tint = ZenithTheme.onAccentFill,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Chat", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                                    Text("Chat", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.onAccentFill, maxLines = 1)
                                 }
                             }
                         }
@@ -882,7 +904,7 @@ fun ProfileScreen(
                     color = ZenithTheme.textPrimary
                 )
                 Text(
-                    text = "Switch cleanly between Crisp Light, Obsidian Navy, or OLED Black",
+                    text = "Switch cleanly between Crisp Light, Obsidian Carbon, or OLED Black",
                     fontSize = 11.sp,
                     color = ZenithTheme.textSecondary
                 )
@@ -929,14 +951,14 @@ fun ProfileScreen(
                                 Icon(
                                     imageVector = icon,
                                     contentDescription = label,
-                                    tint = if (isSelected) Color.White else ZenithTheme.textSecondary,
+                                    tint = if (isSelected) ZenithTheme.onAccentFill else ZenithTheme.textSecondary,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
                                     text = label,
                                     fontSize = 12.sp,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) Color.White else ZenithTheme.textSecondary
+                                    color = if (isSelected) ZenithTheme.onAccentFill else ZenithTheme.textSecondary
                                 )
                             }
                         }
@@ -1041,7 +1063,7 @@ fun ProfileScreen(
                                 text = spec.label,
                                 fontSize = 11.5.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) Color.White else ZenithTheme.textSecondary,
+                                color = if (isSelected) ZenithTheme.onAccentFill else ZenithTheme.textSecondary,
                                 maxLines = 1
                             )
                         }
@@ -1087,7 +1109,7 @@ fun ProfileScreen(
                                 text = density.label,
                                 fontSize = 11.5.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) Color.White else ZenithTheme.textSecondary,
+                                color = if (isSelected) ZenithTheme.onAccentFill else ZenithTheme.textSecondary,
                                 maxLines = 1
                             )
                         }
@@ -1259,7 +1281,7 @@ fun ProfileScreen(
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = when {
-                                    !isUpiNotifGranted -> "Tap to grant Android Notification Access so Zenith can auto-detect receipts."
+                                    !isUpiNotifGranted -> "Tap to grant Android Notification Access so Zuppi can auto-detect receipts."
                                     !isUpiAutoDetectionEnabled -> "Detection is temporarily paused in settings. Tap to configure."
                                     !isUpiListenerBound -> "Notification Access granted, but background listener is disconnected. Tap to reconnect."
                                     else -> "Active: Intercepts GPay, PhonePe, Paytm, CRED, Bank & SMS alerts on-device."
@@ -1318,7 +1340,7 @@ fun ProfileScreen(
                 viewModel.getLiveVoiceAuthModeLabel()
             }
 
-            ProfileSectionTitle("Zenith Live Voice & AI")
+            ProfileSectionTitle("Zuppi Live Voice & AI")
             CleanCard(
                 modifier = Modifier.fillMaxWidth(),
                 backgroundColor = ZenithTheme.cardGlassBackground
@@ -1406,6 +1428,8 @@ fun ProfileScreen(
                         FilterChip(
                             selected = selected,
                             onClick = { viewModel.setLiveVoiceOption(option) },
+                            colors = ZenithTheme.filterChipColors(),
+                            border = ZenithTheme.filterChipBorder(selected = selected),
                             label = { Text(option.displayLabel, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) }
                         )
                     }
@@ -1436,9 +1460,12 @@ fun ProfileScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     listOf(0.0 to "Always", 500.0 to "${state.currencySymbol}500", 2000.0 to "${state.currencySymbol}2k", 5000.0 to "${state.currencySymbol}5k", 1000000.0 to "Instant").forEach { (amt, label) ->
+                        val chipSelected = kotlin.math.abs(liveConfirmThreshold - amt) < 1.0
                         FilterChip(
-                            selected = kotlin.math.abs(liveConfirmThreshold - amt) < 1.0,
+                            selected = chipSelected,
                             onClick = { viewModel.setLiveConfirmThreshold(amt) },
+                            colors = ZenithTheme.filterChipColors(),
+                            border = ZenithTheme.filterChipBorder(selected = chipSelected),
                             label = { Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) }
                         )
                     }
@@ -1484,7 +1511,7 @@ fun ProfileScreen(
                 PreferenceActionRow(
                     icon = Icons.Default.FileUpload,
                     title = "Import Transactions",
-                    subtitle = "Load CSV, Excel or JSON records into Zenith",
+                    subtitle = "Load CSV, Excel or JSON records into Zuppi",
                     actionLabel = "Import",
                     onClick = { showImportModal = true }
                 )
@@ -1578,7 +1605,7 @@ fun ProfileScreen(
 
                 PreferenceActionRow(
                     icon = Icons.Default.Info,
-                    title = "About Zenith",
+                    title = "About Zuppi",
                     subtitle = "v${BuildConfig.VERSION_NAME} • Crafted by Arun Roshan (RoshZen)",
                     actionLabel = "Info",
                     onClick = { showAboutDialog = true }
@@ -1616,7 +1643,7 @@ fun ProfileScreen(
                     PreferenceActionRow(
                         icon = Icons.Default.DeleteForever,
                         title = "Delete Account & Cloud Data",
-                        subtitle = "Permanently remove your Zenith account & synced records",
+                        subtitle = "Permanently remove your Zuppi account & synced records",
                         actionLabel = "Delete",
                         accentColor = ZenithTheme.accentRed,
                         onClick = { showDeleteAccountDialog = true }
@@ -1810,7 +1837,7 @@ fun ProfileScreen(
                 ZenithLogo(size = 50.dp)
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    "ZENITH",
+                    "ZUPPI",
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Black,
                     letterSpacing = 2.sp,
@@ -1825,7 +1852,7 @@ fun ProfileScreen(
                 )
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
-                    text = "Zenith is an offline-first personal & family finance manager with on-device OCR receipt scanning, Gemini voice capture, auto UPI tracking, and encrypted Supabase sync.",
+                    text = "Zuppi is an offline-first personal & family finance manager with on-device OCR receipt scanning, Gemini voice capture, auto UPI tracking, and encrypted Supabase sync.",
                     fontSize = 12.5.sp,
                     color = ZenithTheme.textSecondary,
                     lineHeight = 18.sp,
@@ -1925,13 +1952,13 @@ fun ProfileScreen(
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidIndigo)
                 ) {
-                    Text("Understood", fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("Understood", fontWeight = FontWeight.Bold, color = ZenithTheme.onAccentFill)
                 }
             }
         ) {
             listOf(
-                "On-Device Financial Storage" to "Your ledger records live in a local Room SQLite database on your device so Zenith works 100% offline.",
-                "Notification Listener Disclosure" to "When enabled, Zenith inspects incoming UPI & bank payment notifications on-device to extract merchant, amount, and account mode. Personal chats, OTPs, and unrelated alerts are ignored and never uploaded or sold.",
+                "On-Device Financial Storage" to "Your ledger records live in a local Room SQLite database on your device so Zuppi works 100% offline.",
+                "Notification Listener Disclosure" to "When enabled, Zuppi inspects incoming UPI & bank payment notifications on-device to extract merchant, amount, and account mode. Personal chats, OTPs, and unrelated alerts are ignored and never uploaded or sold.",
                 "Receipt OCR & Voice Parsing" to "Receipt text extraction uses ML Kit on-device. Voice text or image hints sent to Gemini API (when triggered) are used strictly to structure your transaction.",
                 "Cloud Sync & Account Deletion" to "When signed in, ledgers sync via HTTPS/TLS to Supabase with Row-Level Security. You can export your data anytime or permanently erase your account from Account Actions."
             ).forEach { (heading, body) ->
@@ -1949,7 +1976,7 @@ fun ProfileScreen(
             title = { Text("Delete Account Permanently?", color = ZenithTheme.textPrimary) },
             text = {
                 Text(
-                    "This permanently deletes your Zenith user account and synced personal cloud data on Supabase as well as local records on this device. This action cannot be undone.",
+                    "This permanently deletes your Zuppi user account and synced personal cloud data on Supabase as well as local records on this device. This action cannot be undone.",
                     color = ZenithTheme.textSecondary,
                     fontSize = 12.5.sp
                 )
@@ -2081,7 +2108,7 @@ fun ProfileScreen(
                 viewModel.signIn(email, pass) { result ->
                     if (result.success) {
                         showAuthDialog = false
-                        Toast.makeText(context, "Welcome back to Zenith!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Welcome back to Zuppi!", Toast.LENGTH_SHORT).show()
                     } else {
                         Toast.makeText(context, result.message ?: "Sign in failed. Please verify credentials.", Toast.LENGTH_SHORT).show()
                     }
@@ -2093,7 +2120,7 @@ fun ProfileScreen(
                         showAuthDialog = false
                         Toast.makeText(
                             context,
-                            result.message ?: "Zenith account created successfully!",
+                            result.message ?: "Zuppi account created successfully!",
                             Toast.LENGTH_SHORT
                         ).show()
                     } else {
@@ -2368,7 +2395,7 @@ fun EditNameDialog(
         header = {
             Column {
                 Text("Edit Display Name", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.textPrimary)
-                Text("Personalize your greeting in Zenith", fontSize = 12.sp, color = ZenithTheme.textSecondary, modifier = Modifier.padding(top = 2.dp))
+                Text("Personalize your greeting in Zuppi", fontSize = 12.sp, color = ZenithTheme.textSecondary, modifier = Modifier.padding(top = 2.dp))
             }
         },
         footer = {
@@ -2582,7 +2609,7 @@ fun AuthDialog(
                     ZenithLogo(size = 38.dp)
                     Column {
                         Text(
-                            text = if (isSignUp) "Create Zenith Account" else "Sign In to Zenith",
+                            text = if (isSignUp) "Create Zuppi Account" else "Sign In to Zuppi",
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
                             color = ZenithTheme.textPrimary
@@ -2649,7 +2676,7 @@ fun AuthDialog(
                     Text(
                         text = if (isSignUp) "Already have an account? Sign In" else "Don't have an account? Create one",
                         fontSize = 12.sp,
-                        color = ZenithTheme.accentAmber
+                        color = ZenithTheme.accentPreset.swatchColor
                     )
                 }
             }
@@ -2869,7 +2896,7 @@ fun UpiNotificationSettingsDialog(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                text = "Data Disclosure: Zenith reads notifications only from apps you allow below. Personal WhatsApp chats, OTPs, and non-financial alerts are filtered on-device and never uploaded.",
+                text = "Data Disclosure: Zuppi reads notifications only from apps you allow below. Personal WhatsApp chats, OTPs, and non-financial alerts are filtered on-device and never uploaded.",
                 fontSize = 10.5.sp,
                 color = ZenithTheme.textSecondary,
                 lineHeight = 14.sp,
@@ -2917,10 +2944,10 @@ fun UpiNotificationSettingsDialog(
 
                 Text(
                     text = when {
-                        !isPermissionGranted -> "Enable Notification Access for Zenith. On Android 13+ sideloaded APKs, first open App Info -> ⋮ menu -> Allow restricted settings."
+                        !isPermissionGranted -> "Enable Notification Access for Zuppi. On Android 13+ sideloaded APKs, first open App Info -> ⋮ menu -> Allow restricted settings."
                         !isAutoDetectEnabled -> "Notification listener is granted in system, but paused by your in-app preference."
                         !isListenerBound -> "Permission is granted, but Android unbound the background listener. Tap Reconnect below."
-                        else -> "Zenith is monitoring $enabledAppCount selected app(s) on-device."
+                        else -> "Zuppi is monitoring $enabledAppCount selected app(s) on-device."
                     },
                     fontSize = 11.sp,
                     color = ZenithTheme.textSecondary,
@@ -2989,9 +3016,9 @@ fun UpiNotificationSettingsDialog(
                             .fillMaxWidth()
                             .height(38.dp)
                     ) {
-                        Icon(Icons.Default.Notifications, contentDescription = null, modifier = Modifier.size(16.dp), tint = Color.White)
+                        Icon(Icons.Default.Notifications, contentDescription = null, modifier = Modifier.size(16.dp), tint = ZenithTheme.onAccentFill)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Allow Shade Confirmations", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text("Allow Shade Confirmations", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.onAccentFill)
                     }
                 }
             }
@@ -3061,7 +3088,7 @@ fun UpiNotificationSettingsDialog(
             PreferenceSwitchRow(
                 icon = Icons.Default.PowerSettingsNew,
                 title = "Enable Auto-Detection",
-                subtitle = "Toggle payment interceptor inside Zenith",
+                subtitle = "Toggle payment interceptor inside Zuppi",
                 checked = isAutoDetectEnabled,
                 onCheckedChange = onToggleAutoDetect
             )

@@ -142,7 +142,7 @@ fun FamilyInviteQrCard(
             }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Scan with Zenith QR to join ${family.name}",
+                text = "Scan with Zuppi QR to join ${family.name}",
                 fontSize = 11.sp,
                 color = ZenithTheme.textSecondary,
                 textAlign = TextAlign.Center
@@ -156,7 +156,7 @@ fun FamilyInviteQrCard(
             OutlinedButton(
                 onClick = {
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cm.setPrimaryClip(ClipData.newPlainText("Zenith Invite", invite.inviteCode))
+                    cm.setPrimaryClip(ClipData.newPlainText("Zuppi Invite", invite.inviteCode))
                     Toast.makeText(context, "Copied ${invite.inviteCode}", Toast.LENGTH_SHORT).show()
                 },
                 shape = RoundedCornerShape(10.dp),
@@ -170,7 +170,7 @@ fun FamilyInviteQrCard(
                         type = "text/plain"
                         putExtra(
                             Intent.EXTRA_TEXT,
-                            "Join ${family.name} ${family.avatarEmoji} on Zenith! Code: ${invite.inviteCode} or Link: $joinUrl"
+                            "Join ${family.name} ${family.avatarEmoji} on Zuppi! Code: ${invite.inviteCode} or Link: $joinUrl"
                         )
                     }
                     context.startActivity(Intent.createChooser(shareIntent, "Share Family Invite"))
@@ -308,7 +308,7 @@ fun FamilyInviteQrScannerDialog(
                         scanError = null
                         onInviteScanned(decoded)
                     } else {
-                        scanError = "No valid Zenith Family invite QR found in the selected image."
+                        scanError = "No valid Zuppi Family invite QR found in the selected image."
                     }
                 }
                 .addOnFailureListener {
@@ -383,7 +383,7 @@ fun FamilyInviteQrScannerDialog(
                                     scanError = null
                                     onInviteScanned(invite)
                                 } else {
-                                    scanError = "Not a Zenith Family invite QR. Ask the family admin to share an invite QR."
+                                    scanError = "Not a Zuppi Family invite QR. Ask the family admin to share an invite QR."
                                 }
                             }
                         }

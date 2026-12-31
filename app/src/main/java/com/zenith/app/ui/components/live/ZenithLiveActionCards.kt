@@ -1,5 +1,7 @@
 package com.zenith.app.ui.components.live
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -7,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,6 +31,7 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
@@ -47,8 +52,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -57,13 +67,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import com.zenith.app.data.ai.live.BillPreviewItem
 import com.zenith.app.data.ai.live.ChartBarItem
 import com.zenith.app.data.ai.live.LiveActionCard
@@ -94,21 +111,111 @@ fun ZenithLiveActionCardItem(
     onOpenTransaction: (Long) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = ZenithTheme.cardSurface.copy(alpha = if (ZenithTheme.isDark) 0.88f else 0.96f),
-        border = BorderStroke(
-            width = 1.dp,
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = if (ZenithTheme.isDark) 0.22f else 0.85f),
-                    ZenithTheme.borderColor.copy(alpha = 0.7f)
+    val isPendingConfirm = card is LiveActionCard.PendingConfirmation && !card.isResolved
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val reducedMotion = ZenithTheme.motionSpec.isReduced
+    val thresholdPx = with(density) { 96.dp.toPx() }
+    val offsetX = remember(card.cardId) { Animatable(0f) }
+    var armed by remember(card.cardId) { mutableStateOf(false) }
+    val progress = (abs(offsetX.value) / thresholdPx).coerceIn(0f, 1f)
+    val swipeBg = when {
+        offsetX.value > 6f && isPendingConfirm -> ZenithTheme.accentPreset.solidFill.copy(alpha = 0.22f + 0.5f * progress)
+        offsetX.value < -6f -> ZenithTheme.accentRed.copy(alpha = 0.16f + 0.45f * progress)
+        offsetX.value > 6f -> ZenithTheme.textSecondary.copy(alpha = 0.18f + 0.3f * progress)
+        else -> Color.Transparent
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(swipeBg)
+    ) {
+        if (offsetX.value > 10f) {
+            Text(
+                text = if (isPendingConfirm) "Confirm" else "Dismiss",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (isPendingConfirm) ZenithTheme.onAccentFill else ZenithTheme.textPrimary,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 16.dp)
+                    .alpha(progress)
+            )
+        } else if (offsetX.value < -10f) {
+            Text(
+                text = if (isPendingConfirm) "Cancel" else "Dismiss",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 16.dp)
+                    .alpha(progress)
+            )
+        }
+
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .offset { IntOffset(offsetX.value.roundToInt(), 0) }
+                .pointerInput(card.cardId, isPendingConfirm, reducedMotion) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { armed = false },
+                        onDragEnd = {
+                            val current = offsetX.value
+                            if (current >= thresholdPx) {
+                                if (isPendingConfirm) onConfirmPending(card.cardId) else onDismiss(card.cardId)
+                            } else if (current <= -thresholdPx) {
+                                onDismiss(card.cardId)
+                            }
+                            armed = false
+                            scope.launch {
+                                offsetX.animateTo(
+                                    0f,
+                                    if (reducedMotion) tween(1) else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 420f)
+                                )
+                            }
+                        },
+                        onDragCancel = {
+                            armed = false
+                            scope.launch {
+                                offsetX.animateTo(
+                                    0f,
+                                    if (reducedMotion) tween(1) else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 420f)
+                                )
+                            }
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            val next = (offsetX.value + dragAmount).coerceIn(-thresholdPx * 1.35f, thresholdPx * 1.35f)
+                            if (abs(next) >= thresholdPx && !armed) {
+                                armed = true
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            } else if (abs(next) < thresholdPx * 0.85f && armed) {
+                                armed = false
+                            }
+                            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                offsetX.snapTo(next)
+                            }
+                        }
+                    )
+                },
+            shape = RoundedCornerShape(20.dp),
+            color = ZenithTheme.cardSurface.copy(alpha = if (ZenithTheme.isDark) 0.88f else 0.96f),
+            border = BorderStroke(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (ZenithTheme.isDark) 0.22f else 0.85f),
+                        ZenithTheme.borderColor.copy(alpha = 0.7f)
+                    )
                 )
             )
-        )
-    ) {
-        when (card) {
+        ) {
+            when (card) {
             is LiveActionCard.LoggedTransaction -> LoggedTxContent(card, onUndoLogged, onDismiss)
             is LiveActionCard.TransactionList -> TransactionListContent(card, onOpenTransaction, onDismiss)
             is LiveActionCard.PendingConfirmation -> PendingConfirmContent(card, onConfirmPending, onDismiss)
@@ -123,6 +230,7 @@ fun ZenithLiveActionCardItem(
             is LiveActionCard.SettingChanged -> SettingChangedContent(card, onUndoSetting, onDismiss)
             is LiveActionCard.QuickStatus -> QuickStatusContent(card, onDismiss)
             is LiveActionCard.NavigationNotice -> NavigationNoticeContent(card, onDismiss)
+        }
         }
     }
 }
@@ -329,45 +437,88 @@ private fun PendingConfirmContent(
     onDismiss: (String) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
-    Column(modifier = Modifier.padding(14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(card.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.textPrimary)
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(card.subtitle, fontSize = 12.sp, color = ZenithTheme.textSecondary, style = TabularStyle)
-            }
-            if (card.isResolved) {
-                StatusPill(label = card.resolutionLabel.ifBlank { "Done" }, color = ZenithTheme.accentGreen)
-            }
+    val isCancelled = card.isResolved && card.resolutionLabel.equals("Cancelled", ignoreCase = true)
+    val badgeColor = if (isCancelled) ZenithTheme.textSecondary else ZenithTheme.accentGreen
+    val displayTitle = if (card.isResolved) {
+        when (card.resolutionLabel.lowercase(Locale.US)) {
+            "saved" -> "Saved to Ledger"
+            "deleted" -> "Removed from Ledger"
+            "marked paid" -> "Marked as Paid"
+            "cancelled" -> "Cancelled"
+            "updated" -> "Updated"
+            else -> card.resolutionLabel.ifBlank { "Done" }
         }
-        if (!card.isResolved) {
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onDismiss(card.cardId)
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, ZenithTheme.borderColor),
-                    modifier = Modifier.weight(1f).height(40.dp)
-                ) {
-                    Text("Cancel", fontSize = 12.sp, color = ZenithTheme.textSecondary, fontWeight = FontWeight.SemiBold)
+    } else {
+        card.title
+    }
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (card.isResolved && !isCancelled) ZenithTheme.accentGreen.copy(alpha = 0.08f) else Color.Transparent,
+        border = if (card.isResolved && !isCancelled) BorderStroke(1.dp, ZenithTheme.accentGreen.copy(alpha = 0.36f)) else null
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (card.isResolved) {
+                    Icon(
+                        imageVector = if (isCancelled) Icons.Rounded.Cancel else Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = badgeColor,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
-                Button(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onConfirmPending(card.cardId)
-                    },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (card.confirmLabel.contains("Delete", true)) ZenithTheme.accentRed else ZenithTheme.accentPreset.solidFill,
-                        contentColor = Color.White
-                    ),
-                    modifier = Modifier.weight(1f).height(40.dp)
-                ) {
-                    Text(card.confirmLabel, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(displayTitle, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.textPrimary)
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(card.subtitle, fontSize = 12.sp, color = ZenithTheme.textSecondary, style = TabularStyle)
                 }
+                if (card.isResolved) {
+                    Box(modifier = Modifier.testTag("pending_confirm_status_${card.cardId}")) {
+                        StatusPill(label = card.resolutionLabel.ifBlank { "Done" }, color = badgeColor)
+                    }
+                    IconButton(onClick = { onDismiss(card.cardId) }, modifier = Modifier.size(24.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Dismiss", tint = ZenithTheme.textSecondary, modifier = Modifier.size(15.dp))
+                    }
+                }
+            }
+            if (!card.isResolved) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onDismiss(card.cardId)
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, ZenithTheme.borderColor),
+                        modifier = Modifier.weight(1f).height(40.dp)
+                    ) {
+                        Text("Cancel", fontSize = 12.sp, color = ZenithTheme.textSecondary, fontWeight = FontWeight.SemiBold)
+                    }
+                    Button(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onConfirmPending(card.cardId)
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (card.confirmLabel.contains("Delete", true)) ZenithTheme.accentRed else ZenithTheme.accentPreset.solidFill,
+                            contentColor = if (card.confirmLabel.contains("Delete", true)) Color.White else ZenithTheme.onAccentFill
+                        ),
+                        modifier = Modifier.weight(1f).height(40.dp)
+                    ) {
+                        Text(card.confirmLabel, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Swipe right or say \"confirm\" • Swipe left to dismiss",
+                    fontSize = 10.sp,
+                    color = ZenithTheme.textSecondary.copy(alpha = 0.8f)
+                )
             }
         }
     }
@@ -484,19 +635,54 @@ private fun CategoryChartContent(card: LiveActionCard.CategoryChart, onDismiss: 
             onDismiss = { onDismiss(card.cardId) }
         )
         Spacer(modifier = Modifier.height(8.dp))
+        val total = card.totalAmount.coerceAtLeast(0.01)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Total", fontSize = 11.sp, color = ZenithTheme.textSecondary)
-            Text(
-                "${card.currencySymbol}${formatMoney(card.totalAmount)}",
-                style = TabularStyle,
-                fontSize = 14.5.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = ZenithTheme.textPrimary
-            )
+            Canvas(modifier = Modifier.size(56.dp)) {
+                val stroke = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Butt)
+                var startAngle = -90f
+                drawArc(
+                    color = Color.White.copy(alpha = 0.08f),
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    style = stroke
+                )
+                card.items.forEachIndexed { idx, item ->
+                    val sweep = ((item.amount / total) * 360.0).toFloat().coerceAtLeast(2f)
+                    drawArc(
+                        color = ChartPalette[(item.colorIndex + idx) % ChartPalette.size],
+                        startAngle = startAngle,
+                        sweepAngle = sweep,
+                        useCenter = false,
+                        style = stroke
+                    )
+                    startAngle += sweep
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Total Spend", fontSize = 10.5.sp, color = ZenithTheme.textSecondary)
+                Text(
+                    "${card.currencySymbol}${formatMoney(card.totalAmount)}",
+                    style = TabularStyle,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = ZenithTheme.textPrimary
+                )
+                card.items.firstOrNull()?.let { top ->
+                    Text(
+                        "Top: ${top.label} (${top.percent}%)",
+                        fontSize = 10.5.sp,
+                        color = ChartPalette[top.colorIndex % ChartPalette.size],
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
         Spacer(modifier = Modifier.height(10.dp))
         val maxAmt = card.items.maxOfOrNull { it.amount }?.coerceAtLeast(1.0) ?: 1.0

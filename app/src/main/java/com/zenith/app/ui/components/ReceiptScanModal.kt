@@ -4,11 +4,14 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.util.Base64
 import android.widget.Toast
+import java.io.ByteArrayOutputStream
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
@@ -79,6 +82,7 @@ fun ReceiptScanModal(
     currencySymbol: String,
     onDismiss: () -> Unit,
     onProcessReceipt: (String) -> Unit,
+    onProcessReceiptImage: ((imageBase64: String, ocrFallbackText: String) -> Unit)? = null,
     onConfirmSave: () -> Unit,
     onSaveReceiptDetails: ((
         merchant: String,
@@ -131,11 +135,13 @@ fun ReceiptScanModal(
     var newItemName by remember { mutableStateOf("") }
     var newItemQty by remember { mutableStateOf("1") }
     var newItemUnitPrice by remember { mutableStateOf("") }
+    var showPhotoZoom by remember { mutableStateOf(false) }
+    var manualPhotoMode by remember { mutableStateOf(false) }
 
     // Validation Alert State
     var showMismatchWarning by remember { mutableStateOf(false) }
 
-    val categories = listOf("Food & Dining", "Shopping", "Transportation", "Bills & Utilities", "Healthcare", "Entertainment", "Other")
+    val categories = listOf("Food & Dining", "Shopping", "Transportation", "Bills & Utilities", "Healthcare", "Entertainment", "Housing & Rent", "Subscriptions", "Education", "Other")
     val paymentMethods = listOf("UPI", "Cash", "Card", "Bank Transfer", "Other")
 
     // Update review fields when parsed receipt is ready
@@ -161,8 +167,48 @@ fun ReceiptScanModal(
                     totalPrice = it.totalPrice
                 )
             }
+            manualPhotoMode = false
             ocrFailed = false
             showMismatchWarning = false
+        }
+    }
+
+    suspend fun encodeBitmapForVision(bitmap: Bitmap): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val maxEdge = 1600
+            val w = bitmap.width
+            val h = bitmap.height
+            val scale = minOf(1f, maxEdge.toFloat() / maxOf(w, h).coerceAtLeast(1))
+            val scaled = if (scale < 0.99f) {
+                Bitmap.createScaledBitmap(bitmap, (w * scale).toInt().coerceAtLeast(1), (h * scale).toInt().coerceAtLeast(1), true)
+            } else {
+                bitmap
+            }
+            val out = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
+            Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+        }.getOrNull()
+    }
+
+    fun dispatchExtractedBill(bitmap: Bitmap?, ocrText: String) {
+        if (onProcessReceiptImage != null && bitmap != null) {
+            coroutineScope.launch {
+                val b64 = encodeBitmapForVision(bitmap)
+                if (!b64.isNullOrBlank()) {
+                    onProcessReceiptImage(b64, ocrText)
+                } else if (ocrText.isNotBlank()) {
+                    onProcessReceipt(ocrText)
+                } else {
+                    ocrFailed = true
+                }
+                isOcrRunning = false
+            }
+        } else if (ocrText.isNotBlank()) {
+            onProcessReceipt(ocrText)
+            isOcrRunning = false
+        } else {
+            ocrFailed = true
+            isOcrRunning = false
         }
     }
 
@@ -239,22 +285,23 @@ fun ReceiptScanModal(
                 }
                 selectedImageUri = persistedUri
 
-                withContext(Dispatchers.IO) {
-                    try {
-                        val bm = if (Build.VERSION.SDK_INT >= 28) {
+                val decodedBitmap = withContext(Dispatchers.IO) {
+                    runCatching {
+                        if (Build.VERSION.SDK_INT >= 28) {
                             val source = ImageDecoder.createSource(context.contentResolver, persistedUri)
                             ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
+                                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                                 decoder.isMutableRequired = true
                             }
                         } else {
                             @Suppress("DEPRECATION")
                             MediaStore.Images.Media.getBitmap(context.contentResolver, persistedUri)
                         }
-                        selectedBitmap = bm
-                    } catch (e: Exception) {
-                        e.printStackTrace()
-                    }
+                    }.getOrNull() ?: runCatching {
+                        context.contentResolver.openInputStream(persistedUri)?.use { BitmapFactory.decodeStream(it) }
+                    }.getOrNull()
                 }
+                selectedBitmap = decodedBitmap
 
                 BarcodeScanning.getClient().process(image)
                     .addOnSuccessListener { barcodes ->
@@ -268,18 +315,11 @@ fun ReceiptScanModal(
                 recognizer.process(image)
                     .addOnSuccessListener { visionText ->
                         val text = visionText.text.trim()
-                        if (text.isNotBlank()) {
-                            extractedRawText = text
-                            onProcessReceipt(text)
-                        } else {
-                            ocrFailed = true
-                        }
-                        isOcrRunning = false
+                        if (text.isNotBlank()) extractedRawText = text
+                        dispatchExtractedBill(decodedBitmap, text)
                     }
-                    .addOnFailureListener { e ->
-                        e.printStackTrace()
-                        ocrFailed = true
-                        isOcrRunning = false
+                    .addOnFailureListener {
+                        dispatchExtractedBill(decodedBitmap, "")
                     }
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -321,17 +361,11 @@ fun ReceiptScanModal(
                 recognizer.process(image)
                     .addOnSuccessListener { visionText ->
                         val text = visionText.text.trim()
-                        if (text.isNotBlank()) {
-                            extractedRawText = text
-                            onProcessReceipt(text)
-                        } else {
-                            ocrFailed = true
-                        }
-                        isOcrRunning = false
+                        if (text.isNotBlank()) extractedRawText = text
+                        dispatchExtractedBill(bitmap, text)
                     }
                     .addOnFailureListener {
-                        ocrFailed = true
-                        isOcrRunning = false
+                        dispatchExtractedBill(bitmap, "")
                     }
             }
         }
@@ -474,13 +508,13 @@ fun ReceiptScanModal(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "Receipt Scanner",
+                            text = "Bill & Receipt Scanner",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             color = ZenithTheme.textPrimary
                         )
                         Text(
-                            text = "Itemized expense & tax extraction",
+                            text = "All bill types • 1 entry with full item details",
                             fontSize = 11.sp,
                             color = ZenithTheme.textSecondary
                         )
@@ -492,7 +526,7 @@ fun ReceiptScanModal(
                 }
             }
         },
-        footer = if (!isOcrRunning && !isProcessing && !ocrFailed && parsedReceipt != null) {
+        footer = if (!isOcrRunning && !isProcessing && !ocrFailed && (parsedReceipt != null || manualPhotoMode)) {
             {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Button(
@@ -504,13 +538,18 @@ fun ReceiptScanModal(
                         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("confirm_receipt_save_button"),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = Color.White
+                            containerColor = ZenithTheme.solidIndigo,
+                            contentColor = ZenithTheme.onAccentFill
                         )
                     ) {
                         Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Save Scanned Expense", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        val btnText = if (receiptItems.isNotEmpty()) {
+                            "Save Bill as 1 Entry (${receiptItems.size} items)"
+                        } else {
+                            "Save Bill as 1 Entry"
+                        }
+                        Text(btnText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     }
 
                     TextButton(
@@ -521,6 +560,7 @@ fun ReceiptScanModal(
                             extractedRawText = null
                             detectedBarcodeValue = null
                             receiptItems = emptyList()
+                            manualPhotoMode = false
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -642,6 +682,26 @@ fun ReceiptScanModal(
                                 }
                             }
 
+                            if (selectedImageUri != null || selectedBitmap != null) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Button(
+                                    onClick = {
+                                        ocrFailed = false
+                                        manualPhotoMode = true
+                                        editMerchant = ""
+                                        editTotal = ""
+                                        editDate = "Today"
+                                    },
+                                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = ZenithTheme.solidIndigo,
+                                        contentColor = ZenithTheme.onAccentFill
+                                    )
+                                ) {
+                                    Text("Enter Bill Manually (Keep Photo)", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                                }
+                            }
                             if (onOpenManualAdd != null) {
                                 Spacer(modifier = Modifier.height(8.dp))
                                 TextButton(
@@ -655,7 +715,7 @@ fun ReceiptScanModal(
                             }
                         }
                     }
-                } else if (parsedReceipt != null) {
+                } else if (parsedReceipt != null || manualPhotoMode) {
                     // --- FULL OCR REVIEW & EDIT CARD ---
                     Surface(
                         shape = RoundedCornerShape(16.dp),
@@ -664,17 +724,64 @@ fun ReceiptScanModal(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
+                            val badgeLabel = when (parsedReceipt?.extractionSource) {
+                                "VISION_AI" -> "✓ Vision AI • 1 Entry"
+                                "TEXT_AI" -> "✓ AI Extracted • 1 Entry"
+                                "OFFLINE_OCR" -> "Offline OCR • Verify"
+                                else -> "Photo Attached • 1 Entry"
+                            }
+                            val badgeColor = when (parsedReceipt?.extractionSource) {
+                                "VISION_AI", "TEXT_AI" -> ZenithTheme.accentGreen
+                                "OFFLINE_OCR" -> ZenithTheme.accentAmber
+                                else -> ZenithTheme.accentCyan
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("REVIEW RECEIPT DETAILS", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.accentPurple, letterSpacing = 1.sp)
+                                Text("REVIEW BILL DETAILS", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.accentPurple, letterSpacing = 1.sp)
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = ZenithTheme.accentGreen.copy(alpha = 0.16f)
+                                    color = badgeColor.copy(alpha = 0.16f)
                                 ) {
-                                    Text("✓ OCR Extracted", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.accentGreen, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                    Text(badgeLabel, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = badgeColor, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                }
+                            }
+
+                            selectedBitmap?.let { previewBm ->
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(132.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .border(1.dp, ZenithTheme.borderColor, RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            if (selectedImageUri != null) showPhotoZoom = true
+                                        }
+                                ) {
+                                    Image(
+                                        bitmap = previewBm.asImageBitmap(),
+                                        contentDescription = "Scanned bill preview",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = Color.Black.copy(alpha = 0.65f),
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .padding(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "Tap to zoom",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
                                 }
                             }
 
@@ -750,6 +857,8 @@ fun ReceiptScanModal(
                             ) {
                                 items(categories) { cat ->
                                     FilterChip(
+                                        colors = ZenithTheme.filterChipColors(),
+                                        border = ZenithTheme.filterChipBorder(selected = editCategory == cat),
                                         selected = editCategory == cat,
                                         onClick = { editCategory = cat },
                                         label = {
@@ -952,8 +1061,8 @@ fun ReceiptScanModal(
                                         onClick = { handleSaveExecution(force = true) },
                                         modifier = Modifier.weight(1f).height(36.dp),
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = MaterialTheme.colorScheme.primary,
-                                            contentColor = Color.White
+                                            containerColor = ZenithTheme.solidIndigo,
+                                            contentColor = ZenithTheme.onAccentFill
                                         )
                                     ) {
                                         Text("Save Anyway", fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -999,9 +1108,11 @@ fun ReceiptScanModal(
                             )
 
                             Text(
-                                text = "Take a photo or select a receipt image to begin.",
+                                text = "Scan Tamil, English, GST, utility, pharmacy or handwritten bills.\nSaved as 1 entry with all item details viewable.",
                                 fontSize = 12.sp,
                                 color = ZenithTheme.textSecondary,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                lineHeight = 17.sp,
                                 modifier = Modifier.padding(top = 4.dp)
                             )
                         }
@@ -1019,8 +1130,8 @@ fun ReceiptScanModal(
                             modifier = Modifier.weight(1f).height(46.dp).testTag("btn_take_photo"),
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = LightPurpleAccent,
-                                contentColor = Color.White
+                                containerColor = ZenithTheme.solidIndigo,
+                                contentColor = ZenithTheme.onAccentFill
                             )
                         ) {
                             Icon(Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1137,8 +1248,8 @@ fun ReceiptScanModal(
                         }
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = Color.White
+                        containerColor = ZenithTheme.solidIndigo,
+                        contentColor = ZenithTheme.onAccentFill
                     )
                 ) {
                     Text("Add to Receipt")
@@ -1149,6 +1260,13 @@ fun ReceiptScanModal(
                     Text("Cancel")
                 }
             }
+        )
+    }
+
+    if (showPhotoZoom && selectedImageUri != null) {
+        ReceiptImageViewerDialog(
+            imageUriString = selectedImageUri.toString(),
+            onDismiss = { showPhotoZoom = false }
         )
     }
 }

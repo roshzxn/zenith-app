@@ -1,8 +1,13 @@
 package com.zenith.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -43,12 +48,15 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zenith.app.data.ai.live.LiveSessionState
+import com.zenith.app.ui.components.live.ZuppiMascot
 import com.zenith.app.ui.theme.*
 
 enum class ZenithNavTab(
@@ -111,8 +119,8 @@ fun ZenithFloatingNavigationBar(
     val dockScrimBrush = remember(scrimColor) {
         Brush.verticalGradient(
             0f to Color.Transparent,
-            0.35f to scrimColor.copy(alpha = 0.72f),
-            1f to scrimColor.copy(alpha = 0.96f)
+            0.22f to scrimColor.copy(alpha = 0.86f),
+            1f to scrimColor.copy(alpha = 0.99f)
         )
     }
     Box(
@@ -261,59 +269,69 @@ fun ZenithFloatingNavigationBar(
             }
         }
 
-        // 2. Detached Inline Liquid Glass Voice/AI Action Button on the same horizontal line
+        // 2. Detached Inline Floating Animated Zuppi Voice/AI Action Button
         if (onVoiceClick != null) {
             val voiceInteraction = remember { MutableInteractionSource() }
             val voiceStart = if (isDark) accentSwatch else accentSolid
-            val voiceEnd = if (isDark) accentGlow else Color(0xFF0E7490)
-            val voiceBgBrush = remember(voiceStart, voiceEnd, isDark) {
-                Brush.linearGradient(
-                    colors = listOf(
-                        voiceStart.copy(alpha = if (isDark) 0.92f else 0.96f),
-                        voiceEnd.copy(alpha = if (isDark) 0.86f else 0.94f)
-                    )
-                )
+            val voiceEnd = if (isDark && ZenithTheme.accentPreset == ZenithAccentPreset.ZUPPI_LIME) {
+                ZuppiGlowGreen
+            } else if (isDark) {
+                accentGlow
+            } else {
+                Color(0xFF3F6212)
             }
+            val fabWellColor = if (isDark) Color(0xFF0D120D) else Color(0xFF121A12)
+            val fabRimBrush = remember(voiceStart, voiceEnd) {
+                Brush.linearGradient(colors = listOf(voiceStart, voiceEnd))
+            }
+            val floatOffsetDp = if (!reducedMotion) {
+                val floatTransition = rememberInfiniteTransition(label = "nav_zuppi_float")
+                floatTransition.animateFloat(
+                    initialValue = -2.2f,
+                    targetValue = 2.2f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Reverse
+                    ),
+                    label = "nav_zuppi_float_y"
+                ).value
+            } else {
+                0f
+            }
+
             Box(
                 modifier = Modifier
                     .size(58.dp)
                     .shadow(
-                        elevation = if (isOled) 4.dp else 10.dp,
+                        elevation = if (isOled) 6.dp else 12.dp,
                         shape = CircleShape,
-                        spotColor = voiceStart.copy(alpha = 0.45f),
-                        ambientColor = Color.Black.copy(alpha = 0.25f)
+                        spotColor = voiceStart.copy(alpha = 0.50f),
+                        ambientColor = Color.Black.copy(alpha = 0.30f)
                     )
-                .clip(CircleShape)
-                .background(brush = voiceBgBrush)
-                .border(width = 1.25.dp, brush = VoiceRimBrush, shape = CircleShape)
-                .clickable(
-                    interactionSource = voiceInteraction,
-                    indication = ripple(bounded = true, radius = 29.dp)
-                ) {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onVoiceClick()
-                }
-                .testTag("nav_voice_button"),
-            contentAlignment = Alignment.Center
-        ) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .padding(3.dp)
                     .clip(CircleShape)
-                    .border(
-                        width = 0.8.dp,
-                        color = Color.White.copy(alpha = if (isDark) 0.22f else 0.34f),
-                        shape = CircleShape
-                    )
-            )
-            Icon(
-                imageVector = Icons.Rounded.Mic,
-                contentDescription = "Voice Assistant",
-                tint = Color.White,
-                modifier = Modifier.size(23.dp)
-            )
-        }
+                    .background(fabWellColor)
+                    .border(width = 2.dp, brush = fabRimBrush, shape = CircleShape)
+                    .semantics { contentDescription = "Voice Assistant" }
+                    .clickable(
+                        interactionSource = voiceInteraction,
+                        indication = ripple(bounded = true, radius = 29.dp)
+                    ) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onVoiceClick()
+                    }
+                    .testTag("nav_voice_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                ZuppiMascot(
+                    sessionState = LiveSessionState.Idle,
+                    userAudioLevel = 0f,
+                    modelAudioLevel = 0f,
+                    size = 46.dp,
+                    showRing = false,
+                    isCompact = true,
+                    modifier = Modifier.offset(y = floatOffsetDp.dp)
+                )
+            }
         }
         }
     }

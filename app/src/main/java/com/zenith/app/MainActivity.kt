@@ -22,7 +22,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.*
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -549,7 +552,7 @@ private fun AppLockOverlay(
             try {
                 onPromptStateChanged(true)
                 val builder = BiometricPrompt.Builder(activity)
-                    .setTitle("Unlock Zenith")
+                    .setTitle("Unlock Zuppi")
                     .setSubtitle("Verify your identity to open your personal ledger")
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -564,7 +567,7 @@ private fun AppLockOverlay(
                     builder.setNegativeButton("Use PIN", activity.mainExecutor) { _, _ ->
                         @Suppress("DEPRECATION")
                         val intent = keyguardManager.createConfirmDeviceCredentialIntent(
-                            "Unlock Zenith",
+                            "Unlock Zuppi",
                             "Verify device credential"
                         )
                         if (intent != null) legacyKeyguardLauncher.launch(intent)
@@ -601,7 +604,7 @@ private fun AppLockOverlay(
 
         @Suppress("DEPRECATION")
         val confirmIntent = keyguardManager.createConfirmDeviceCredentialIntent(
-            "Unlock Zenith",
+            "Unlock Zuppi",
             "Verify your device credential"
         )
         if (confirmIntent != null) {
@@ -654,7 +657,7 @@ private fun AppLockOverlay(
                 }
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
-                    text = "Zenith Vault Locked",
+                    text = "Zuppi Vault Locked",
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = ZenithTheme.textPrimary
@@ -670,14 +673,14 @@ private fun AppLockOverlay(
                 Button(
                     onClick = { triggerAuth() },
                     shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.accentIndigo),
+                    colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.accentPreset.solidFill),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
                 ) {
-                    Icon(Icons.Rounded.Fingerprint, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Rounded.Fingerprint, contentDescription = null, tint = ZenithTheme.onAccentFill, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Unlock Zenith", fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("Unlock Zuppi", fontWeight = FontWeight.Bold, color = ZenithTheme.onAccentFill)
                 }
             }
         }
@@ -698,11 +701,11 @@ private fun ZenithColdStartIntroOverlay() {
         modifier = Modifier
             .fillMaxSize()
             .background(
-                Brush.linearGradient(
+                Brush.radialGradient(
                     colors = listOf(
-                        Color(0xFF0F172A),
-                        Color(0xFF162038),
-                        Color(0xFF0B1120)
+                        Color(0xFF1A3109),
+                        Color(0xFF0A0F0A),
+                        Color(0xFF0A0A0A)
                     )
                 )
             ),
@@ -716,37 +719,27 @@ private fun ZenithColdStartIntroOverlay() {
                 alpha = logoAlpha.value
             }
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Box(
-                    modifier = Modifier
-                        .size(124.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    Color(0xFFE5484D).copy(alpha = 0.28f),
-                                    Color(0xFFFFF8E7).copy(alpha = 0.14f),
-                                    Color.Transparent
-                                )
-                            )
-                        )
-                )
-                ZenithLogo(size = 82.dp)
-            }
-            Spacer(modifier = Modifier.height(18.dp))
+            com.zenith.app.ui.components.live.ZuppiMascot(
+                sessionState = com.zenith.app.data.ai.live.LiveSessionState.Listening,
+                userAudioLevel = 0.25f,
+                modelAudioLevel = 0f,
+                size = 128.dp,
+                showRing = true
+            )
+            Spacer(modifier = Modifier.height(14.dp))
             Text(
-                text = "ZENITH",
-                fontSize = 28.sp,
+                text = "ZUPPI",
+                fontSize = 30.sp,
                 fontWeight = FontWeight.Black,
                 letterSpacing = 6.sp,
-                color = Color(0xFFFFF8E7)
+                color = Color(0xFFB6FF3B)
             )
             Text(
-                text = "Personal & Family Finance",
-                fontSize = 12.sp,
+                text = "Your Money. Your Control.",
+                fontSize = 12.5.sp,
                 fontWeight = FontWeight.Medium,
-                letterSpacing = 1.2.sp,
-                color = Color(0xFFFFF8E7).copy(alpha = 0.78f),
+                letterSpacing = 0.8.sp,
+                color = Color(0xFFF8FAFC).copy(alpha = 0.82f),
                 modifier = Modifier.padding(top = 4.dp)
             )
         }
@@ -866,6 +859,24 @@ fun CashFlowMainApp(
                         "scan_receipt" -> viewModel.openReceiptDialog()
                         "family_manage" -> showFamilyManageSheet = true
                         "family_chat" -> if (financialContext.activeFamily != null) showFamilyChatSheet = true
+                        "quick_voice" -> viewModel.openQuickVoiceEntry()
+                        "notification_apps" -> viewModel.setTab(4)
+                        "family_setup" -> activeFamilySetupTab = com.zenith.app.ui.components.FamilySetupTab.CREATE
+                        "family_qr_scanner" -> showFamilyQuickQrScanner = true
+                        "family_invite_qr" -> {
+                            val famId = financialContext.activeFamily?.id
+                            quickInviteInfo = famId?.let { viewModel.getCachedFamilyInvitation(it) }
+                            quickInviteError = null
+                            showFamilyInviteQrDialog = true
+                            if (quickInviteInfo == null) {
+                                quickInviteLoading = true
+                                viewModel.getOrCreateQuickFamilyInvitation { res ->
+                                    quickInviteLoading = false
+                                    res.onSuccess { quickInviteInfo = it }
+                                        .onFailure { quickInviteError = it.message ?: "Unable to generate Family QR." }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -921,6 +932,7 @@ fun CashFlowMainApp(
 
     val openAddDialog = remember { { showAddDialog = true } }
     val openVoiceDialog = remember(viewModel) { { viewModel.openVoiceDialog() } }
+    val openQuickVoiceDialog = remember(viewModel) { { viewModel.openQuickVoiceEntry() } }
     val openReceiptDialog = remember(viewModel) { { viewModel.openReceiptDialog() } }
     val openUpiDialog = remember(viewModel) { { viewModel.openUpiDialog() } }
     val openUpiScanDialog = remember(viewModel) { { viewModel.openUpiScanDialog() } }
@@ -970,9 +982,34 @@ fun CashFlowMainApp(
     val onSelectMemberFilter = remember(viewModel) { { memberId: String? -> viewModel.setFilterMemberId(memberId) } }
     val onSelectLabelFilter = remember(viewModel) { { label: String? -> viewModel.setFilterLabel(label) } }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    val liveReducedMotion = ZenithTheme.motionSpec.isReduced
+    val isLiveVoiceFullscreen = isLiveVoiceShowing && !isLiveVoiceMinimized
+    val appDepthScale by animateFloatAsState(
+        targetValue = if (isLiveVoiceFullscreen && !liveReducedMotion) 0.955f else 1f,
+        animationSpec = if (liveReducedMotion) tween(1) else spring(dampingRatio = 0.86f, stiffness = 360f),
+        label = "ios_voice_depth_scale"
+    )
+    val appDepthCorner by animateDpAsState(
+        targetValue = if (isLiveVoiceFullscreen && !liveReducedMotion) 24.dp else 0.dp,
+        animationSpec = if (liveReducedMotion) tween(1) else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 380f),
+        label = "ios_voice_depth_corner"
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(if (isLiveVoiceFullscreen) Color.Black else Color.Transparent)
+    ) {
         Scaffold(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val safeCorner = appDepthCorner.coerceAtLeast(0.dp)
+                    scaleX = appDepthScale
+                    scaleY = appDepthScale
+                    shape = RoundedCornerShape(safeCorner)
+                    clip = safeCorner > 0.dp
+                },
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             snackbarHost = {
@@ -1027,7 +1064,7 @@ fun CashFlowMainApp(
                         totalExpense = totalExpense,
                         netBalance = netBalance,
                         onOpenAddTransaction = openAddDialog,
-                        onOpenVoiceAssistant = openVoiceDialog,
+                        onOpenVoiceAssistant = openQuickVoiceDialog,
                         onOpenReceiptScanner = openReceiptDialog,
                         onOpenUpiPay = openUpiDialog,
                         onOpenUpiScanner = openUpiScanDialog,
@@ -1187,18 +1224,6 @@ fun CashFlowMainApp(
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
-
-        ZenithLiveMiniPill(
-            visible = isLiveVoiceShowing && isLiveVoiceMinimized,
-            state = liveVoiceState,
-            onExpand = viewModel::expandLiveVoiceOverlay,
-            onToggleMute = viewModel::toggleLiveVoiceMute,
-            onEnd = viewModel::closeLiveVoiceOverlay,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(start = 14.dp, end = 14.dp, bottom = 84.dp)
-        )
 
         liveSelectedTransactionForDetail?.let { tx ->
             TransactionDetailModal(
@@ -1528,22 +1553,29 @@ fun CashFlowMainApp(
             )
         }
 
-        val liveReducedMotion = ZenithTheme.motionSpec.isReduced
+        ZenithLiveMiniPill(
+            visible = isLiveVoiceShowing && isLiveVoiceMinimized,
+            state = liveVoiceState,
+            onExpand = viewModel::expandLiveVoiceOverlay,
+            onToggleMute = viewModel::toggleLiveVoiceMute,
+            onEnd = viewModel::closeLiveVoiceOverlay,
+            modifier = Modifier.fillMaxSize()
+        )
+
         AnimatedVisibility(
             visible = isLiveVoiceShowing && !isLiveVoiceMinimized,
             enter = if (liveReducedMotion) {
                 fadeIn(tween(1))
             } else {
-                slideInVertically(tween(280)) { it / 10 } +
-                    scaleIn(tween(280), initialScale = 0.96f) +
-                    fadeIn(tween(220))
+                slideInVertically(spring(dampingRatio = 0.86f, stiffness = 360f)) { it / 4 } +
+                    scaleIn(tween(260), initialScale = 0.94f) +
+                    fadeIn(tween(200))
             },
             exit = if (liveReducedMotion) {
                 fadeOut(tween(1))
             } else {
-                slideOutVertically(tween(220)) { it / 12 } +
-                    scaleOut(tween(220), targetScale = 0.97f) +
-                    fadeOut(tween(180))
+                fadeOut(tween(180)) +
+                    slideOutVertically(tween(220, easing = FastOutLinearInEasing)) { it / 6 }
             }
         ) {
             ZenithLiveAssistantScreen(
@@ -1552,7 +1584,8 @@ fun CashFlowMainApp(
                 showCaptions = liveShowCaptions,
                 onToggleCaptions = viewModel::toggleLiveCaptions,
                 onSelectVoice = viewModel::setLiveVoiceOption,
-                onStartSession = viewModel::startLiveVoiceSession,
+                onStartSession = { viewModel.startLiveVoiceSession(forceRestart = false) },
+                onRetrySession = { viewModel.startLiveVoiceSession(forceRestart = true) },
                 onToggleMute = viewModel::toggleLiveVoiceMute,
                 onSendText = viewModel::sendLiveVoiceText,
                 onConfirmCard = viewModel::confirmLiveVoiceCard,
@@ -1621,6 +1654,7 @@ fun CashFlowMainApp(
                 currencySymbol = uiState.currencySymbol,
                 onDismiss = { viewModel.closeReceiptDialog() },
                 onProcessReceipt = { text -> viewModel.processReceiptText(text) },
+                onProcessReceiptImage = { imageBase64, ocrText -> viewModel.processReceiptImage(imageBase64, ocrText) },
                 onConfirmSave = { viewModel.confirmReceiptExpense() },
                 onSaveReceiptDetails = { merchant, amount, category, paymentMethod, dateStr, timeStr, receiptNumber, subtotal, discount, tax, items, imageUri, rawText ->
                     viewModel.saveReceiptExpense(

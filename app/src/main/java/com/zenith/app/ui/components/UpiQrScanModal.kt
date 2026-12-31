@@ -467,7 +467,7 @@ fun UpiQrScanModal(
                             shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = ZenithTheme.solidIndigo,
-                                contentColor = Color.White
+                                contentColor = ZenithTheme.onAccentFill
                             )
                         ) {
                             Icon(
@@ -658,7 +658,7 @@ fun UpiQrScanModal(
                                     text = failure?.reason ?: if (hasNotificationAccess) {
                                         "Did you complete the payment in $launchedAppName? If you backed out or cancelled, close without logging."
                                     } else {
-                                        "Notification Access is off, so Zenith couldn't read the payment receipt automatically. Confirm below only if paid."
+                                        "Notification Access is off, so Zuppi couldn't read the payment receipt automatically. Confirm below only if paid."
                                     },
                                     fontSize = 12.sp,
                                     color = ZenithTheme.textSecondary,
@@ -715,9 +715,9 @@ fun UpiQrScanModal(
                                 shape = RoundedCornerShape(14.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = ZenithTheme.solidIndigo)
                             ) {
-                                Icon(Icons.Default.Refresh, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Refresh, contentDescription = null, tint = ZenithTheme.onAccentFill, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Try Another UPI App", fontWeight = FontWeight.Bold, color = Color.White)
+                                Text("Try Another UPI App", fontWeight = FontWeight.Bold, color = ZenithTheme.onAccentFill)
                             }
                         }
 

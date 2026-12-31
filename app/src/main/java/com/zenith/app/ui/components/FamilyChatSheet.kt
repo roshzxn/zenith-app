@@ -152,6 +152,7 @@ private fun rememberChatPalette(): ChatPalette {
     val accent = ZenithTheme.accentPreset
     return remember(isDark, isOled, accent) {
         val outgoingDarkBg = when (accent) {
+            ZenithAccentPreset.ZUPPI_LIME -> Color(0xFF1B2D0E)
             ZenithAccentPreset.INDIGO -> Color(0xFF1D2448)
             ZenithAccentPreset.EMERALD -> Color(0xFF0B352D)
             ZenithAccentPreset.ROSHZEN -> Color(0xFF281842)
@@ -160,6 +161,7 @@ private fun rememberChatPalette(): ChatPalette {
         }
         val outgoingDarkBorder = accent.swatchColor.copy(alpha = 0.45f)
         val outgoingLightBg = when (accent) {
+            ZenithAccentPreset.ZUPPI_LIME -> Color(0xFFEAF7D2)
             ZenithAccentPreset.INDIGO -> Color(0xFFE8EDFF)
             ZenithAccentPreset.EMERALD -> Color(0xFFE4F8F0)
             ZenithAccentPreset.ROSHZEN -> Color(0xFFF3E8FF)
@@ -189,23 +191,23 @@ private fun rememberChatPalette(): ChatPalette {
                 inputPillBorder = Color(0xFF283142)
             )
             isDark -> ChatPalette(
-                canvasBg = Color(0xFF090E1A),
-                patternTint = Color.White.copy(alpha = 0.035f),
-                headerBg = Color(0xFF101726),
-                headerBorder = Color(0xFF243045),
-                datePillBg = Color(0xFF151E2E),
-                incomingBubbleBg = Color(0xFF172033),
-                incomingBubbleBorder = Color(0xFF29364F),
+                canvasBg = Color(0xFF090C09),
+                patternTint = Color.White.copy(alpha = 0.032f),
+                headerBg = Color(0xFF101510),
+                headerBorder = Color(0xFF222C22),
+                datePillBg = Color(0xFF151C15),
+                incomingBubbleBg = Color(0xFF161E16),
+                incomingBubbleBorder = Color(0xFF263326),
                 outgoingBubbleBg = outgoingDarkBg,
                 outgoingBubbleBorder = outgoingDarkBorder,
                 bubbleTextPrimary = Color(0xFFF8FAFC),
-                bubbleTextSecondary = Color(0xFFC2CED9),
-                timestampMuted = Color(0xFFA2B3C6),
+                bubbleTextSecondary = Color(0xFFC2CEC4),
+                timestampMuted = Color(0xFF9FB0A2),
                 syncedTickTint = accent.darkAccent,
                 linkColor = Color(0xFF38BDF8),
-                composerDockBg = Color(0xFF0E1524),
-                inputPillBg = Color(0xFF182235),
-                inputPillBorder = Color(0xFF31415E)
+                composerDockBg = Color(0xFF0C110C),
+                inputPillBg = Color(0xFF141B14),
+                inputPillBorder = Color(0xFF2B3A2B)
             )
             else -> ChatPalette(
                 canvasBg = Color(0xFFF2F5FA),
@@ -1597,6 +1599,8 @@ private fun FamilyComposerDock(
                                 val isExp = tx.type == TransactionType.EXPENSE
                                 val sign = if (isExp) "-" else "+"
                                 FilterChip(
+                                    colors = ZenithTheme.filterChipColors(),
+                                    border = ZenithTheme.filterChipBorder(selected = attachedTx?.id == tx.id),
                                     selected = attachedTx?.id == tx.id,
                                     onClick = { onSelectTransaction(tx) },
                                     label = {
@@ -1724,7 +1728,7 @@ private fun FamilyComposerDock(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Send,
                         contentDescription = "Send",
-                        tint = if (canSend) Color.White else ZenithTheme.textMuted,
+                        tint = if (canSend) ZenithTheme.onAccentFill else ZenithTheme.textMuted,
                         modifier = Modifier.size(20.dp)
                     )
                 }

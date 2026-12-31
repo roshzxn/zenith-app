@@ -31,9 +31,9 @@ fun GoogleSignInButton(
     enabled: Boolean = true
 ) {
     val isDark = ZenithTheme.isDark
-    val containerColor = if (isDark) Color(0xFF131B2E) else Color.White
-    val contentColor = if (isDark) Color(0xFFF8FAFC) else Color(0xFF1F2937)
-    val borderColor = if (isDark) Color.White.copy(alpha = 0.20f) else Color(0xFFD1D5DB)
+    val containerColor = if (isDark) Color(0xFF141A14) else Color.White
+    val contentColor = if (isDark) Color(0xFFF4F7F2) else Color(0xFF1F2937)
+    val borderColor = if (isDark) Color(0xFF2B362B) else Color(0xFFD1D5DB)
 
     OutlinedButton(
         onClick = onClick,

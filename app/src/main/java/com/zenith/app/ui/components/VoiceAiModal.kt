@@ -1071,7 +1071,7 @@ fun VoiceAiModal(
                                 Icon(
                                     imageVector = if (isActivelyListening) Icons.Default.Stop else Icons.Default.Mic,
                                     contentDescription = "Microphone",
-                                    tint = Color.White,
+                                    tint = ZenithTheme.onAccentFill,
                                     modifier = Modifier.size(36.dp)
                                 )
                             }
@@ -1095,6 +1095,8 @@ fun VoiceAiModal(
                                     }
                                 },
                                 label = { Text("EN / Tanglish", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+                                colors = ZenithTheme.filterChipColors(),
+                                border = ZenithTheme.filterChipBorder(selected = !useTamilSpeechLocale),
                                 modifier = Modifier.height(30.dp)
                             )
                             FilterChip(
@@ -1107,6 +1109,8 @@ fun VoiceAiModal(
                                     }
                                 },
                                 label = { Text("Tamil → English", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+                                colors = ZenithTheme.filterChipColors(),
+                                border = ZenithTheme.filterChipBorder(selected = useTamilSpeechLocale),
                                 modifier = Modifier.height(30.dp)
                             )
                         }

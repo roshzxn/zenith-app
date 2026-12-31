@@ -111,7 +111,7 @@ fun ImportDataModal(
                             color = ZenithTheme.textPrimary
                         )
                         Text(
-                            text = "Bring your existing financial records into Zenith.",
+                            text = "Bring your existing financial records into Zuppi.",
                             fontSize = 12.sp,
                             color = ZenithTheme.textSecondary
                         )
@@ -385,7 +385,7 @@ fun ImportDataModal(
                         )
 
                         Text(
-                            text = "$importedCount transactions have been recorded in your Zenith ledger.",
+                            text = "$importedCount transactions have been recorded in your Zuppi ledger.",
                             fontSize = 12.sp,
                             color = ZenithTheme.textSecondary,
                             modifier = Modifier.padding(top = 2.dp)

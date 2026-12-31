@@ -243,7 +243,7 @@ object ExportImportService {
         xmlBuilder.append("  <Style ss:ID=\"Expense\"><Font ss:Color=\"#F43F5E\" ss:Bold=\"1\"/></Style>\n")
         xmlBuilder.append("  <Style ss:ID=\"Number\"><NumberFormat ss:Format=\"#,##0.00\"/></Style>\n")
         xmlBuilder.append(" </Styles>\n")
-        xmlBuilder.append(" <Worksheet ss:Name=\"Zenith Transactions\">\n")
+        xmlBuilder.append(" <Worksheet ss:Name=\"Zuppi Transactions\">\n")
         xmlBuilder.append("  <Table>\n")
 
         // Columns (honoring ExportOptions toggles)
@@ -414,7 +414,7 @@ object ExportImportService {
 
             if (pageIndex == 0) {
                 // Header Banner
-                canvas.drawText(if (isFamily) "ZENITH FAMILY ($workspaceName)" else "ZENITH", margin, y + 20f, titlePaint)
+                canvas.drawText(if (isFamily) "ZUPPI FAMILY ($workspaceName)" else "ZUPPI", margin, y + 20f, titlePaint)
                 canvas.drawText(
                     if (isFamily) "Family Financial Summary Report" else "Transaction & Financial Summary Report",
                     margin, y + 34f, subPaint
@@ -502,7 +502,7 @@ object ExportImportService {
             // Footer
             val footerY = pageHeight - margin + 10f
             canvas.drawLine(margin, footerY - 14f, pageWidth - margin, footerY - 14f, linePaint)
-            val footerText = "Zenith Financial Clarity • Page ${pageIndex + 1} of $totalPages"
+            val footerText = "Zuppi Financial Clarity • Page ${pageIndex + 1} of $totalPages"
             canvas.drawText(footerText, margin, footerY, subPaint)
             val confText = "Confidential Financial Record"
             canvas.drawText(confText, pageWidth - margin - subPaint.measureText(confText), footerY, subPaint)
@@ -645,7 +645,7 @@ object ExportImportService {
         return ExportResult(
             file = file,
             fileName = fileName,
-            fileType = "Zenith Full JSON Backup",
+            fileType = "Zuppi Full JSON Backup",
             transactionCount = transactions.size,
             fileSizeFormatted = formatFileSize(file.length()),
             contentUri = uri
@@ -915,11 +915,11 @@ object ExportImportService {
                     else -> "*/*"
                 }
                 putExtra(Intent.EXTRA_STREAM, exportResult.contentUri)
-                putExtra(Intent.EXTRA_SUBJECT, "Zenith Export: ${exportResult.fileName}")
+                putExtra(Intent.EXTRA_SUBJECT, "Zuppi Export: ${exportResult.fileName}")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            val chooser = Intent.createChooser(intent, "Share Zenith Financial Data").apply {
+            val chooser = Intent.createChooser(intent, "Share Zuppi Financial Data").apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(chooser)

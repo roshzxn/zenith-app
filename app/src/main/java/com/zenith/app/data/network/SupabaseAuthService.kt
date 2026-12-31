@@ -120,7 +120,7 @@ class SupabaseAuthService(
                 storeOfflineCredential(cleanEmail, password)
                 return@withContext AuthResult(
                     success = true,
-                    message = "Welcome back to Zenith!",
+                    message = "Welcome back to Zuppi!",
                     user = authUser
                 )
             }
@@ -149,7 +149,7 @@ class SupabaseAuthService(
                 }
                 return@withContext AuthResult(
                     success = false,
-                    message = "Network error: Unable to reach Zenith Cloud. Please check your internet connection or open Offline Vault."
+                    message = "Network error: Unable to reach Zuppi Cloud. Please check your internet connection or open Offline Vault."
                 )
             }
 
@@ -235,7 +235,7 @@ class SupabaseAuthService(
                 }
                 AuthResult(
                     success = true,
-                    message = "Account created successfully! Welcome to Zenith.",
+                    message = "Account created successfully! Welcome to Zuppi.",
                     user = authUser
                 )
             } else {
@@ -280,7 +280,7 @@ class SupabaseAuthService(
         if (!SupabaseClientConfig.isConfigured) {
             return@withContext AuthResult(
                 success = false,
-                message = "Zenith Cloud (Supabase) is not configured yet. Please add SUPABASE_URL and SUPABASE_ANON_KEY in .env."
+                message = "Zuppi Cloud (Supabase) is not configured yet. Please add SUPABASE_URL and SUPABASE_ANON_KEY in .env."
             )
         }
         try {
@@ -332,7 +332,7 @@ class SupabaseAuthService(
             if (isNetworkException(e)) {
                 return@withContext AuthResult(
                     success = false,
-                    message = "Network error: Unable to reach Zenith Cloud for Google Sign-In."
+                    message = "Network error: Unable to reach Zuppi Cloud for Google Sign-In."
                 )
             }
             val friendly = when {
@@ -355,7 +355,7 @@ class SupabaseAuthService(
         if (!SupabaseClientConfig.isConfigured) {
             return@withContext AuthResult(
                 success = false,
-                message = "Zenith Cloud (Supabase) is not configured yet. Please add SUPABASE_URL and SUPABASE_ANON_KEY in .env."
+                message = "Zuppi Cloud (Supabase) is not configured yet. Please add SUPABASE_URL and SUPABASE_ANON_KEY in .env."
             )
         }
         try {
@@ -431,7 +431,7 @@ class SupabaseAuthService(
         _currentUser.value = null
         AuthResult(
             success = true,
-            message = "Your Zenith account and personal cloud records have been deleted."
+            message = "Your Zuppi account and personal cloud records have been deleted."
         )
     }
 

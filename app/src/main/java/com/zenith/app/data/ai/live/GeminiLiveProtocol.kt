@@ -234,7 +234,8 @@ enum class PendingConfirmKind {
     DELETE_BUDGET,
     DELETE_GOAL,
     MARK_BILL_PAID,
-    DELETE_BILL
+    DELETE_BILL,
+    SEND_FAMILY_MESSAGE
 }
 
 object GeminiLiveProtocol {

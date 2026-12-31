@@ -97,6 +97,30 @@ object TamilTransliterator {
     private val MULTI_SPACE_REGEX = Regex("\\s{2,}")
     private val SPACE_BEFORE_PUNCT_REGEX = Regex("\\s+([.,!?;:])")
 
+    // Smooth common Romanized English finance/app loanwords coming out of Tamil TTS captions
+    private val LOANWORD_FIXES: List<Pair<Regex, String>> = listOf(
+        Regex("\\bhoom\\s+pejirku\\b", RegexOption.IGNORE_CASE) to "home page-ku",
+        Regex("\\bhoom\\s+peej\\b", RegexOption.IGNORE_CASE) to "home page",
+        Regex("\\bpoonasai\\b", RegexOption.IGNORE_CASE) to "bonus-ai",
+        Regex("\\bpoonas\\b", RegexOption.IGNORE_CASE) to "bonus",
+        Regex("\\bkanhpaarm\\b", RegexOption.IGNORE_CASE) to "confirm",
+        Regex("\\bkanpaarm\\b", RegexOption.IGNORE_CASE) to "confirm",
+        Regex("\\bkliyar\\b", RegexOption.IGNORE_CASE) to "clear",
+        Regex("\\bkiliyar\\b", RegexOption.IGNORE_CASE) to "clear",
+        Regex("\\bsev\\s+pattan\\b", RegexOption.IGNORE_CASE) to "save button",
+        Regex("\\bsev\\s+pattanaith\\b", RegexOption.IGNORE_CASE) to "save button-ai",
+        Regex("\\bbajet\\b", RegexOption.IGNORE_CASE) to "budget",
+        Regex("\\bpeylans\\b", RegexOption.IGNORE_CASE) to "balance",
+        Regex("\\bsetings\\b", RegexOption.IGNORE_CASE) to "settings",
+        Regex("\\bsamari\\b", RegexOption.IGNORE_CASE) to "summary",
+        Regex("\\btileet\\b", RegexOption.IGNORE_CASE) to "delete",
+        Regex("\\btisampar\\b", RegexOption.IGNORE_CASE) to "December",
+        Regex("\\bnavampar\\b", RegexOption.IGNORE_CASE) to "November",
+        Regex("\\baktoopar\\b", RegexOption.IGNORE_CASE) to "October",
+        Regex("\\bmenuvalaa\\b", RegexOption.IGNORE_CASE) to "manual-aa",
+        Regex("\\baad\\s+pann", RegexOption.IGNORE_CASE) to "add pann"
+    )
+
     fun containsTamilScript(text: String): Boolean {
         for (ch in text) {
             if (ch in '\u0B80'..'\u0BFF') return true
@@ -242,9 +266,17 @@ object TamilTransliterator {
                 else -> Unit // drop Devanagari, Telugu, Malayalam, Kannada, Arabic, CJK, etc.
             }
         }
-        val clean = normalizeSpacing(filtered.toString())
+        val clean = normalizeSpacing(smoothLoanwords(filtered.toString()))
         val hasSubstance = clean.any { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' }
         return if (hasSubstance) clean else ""
+    }
+
+    private fun smoothLoanwords(text: String): String {
+        var out = text
+        for ((pattern, replacement) in LOANWORD_FIXES) {
+            out = pattern.replace(out, replacement)
+        }
+        return out
     }
 
     /**

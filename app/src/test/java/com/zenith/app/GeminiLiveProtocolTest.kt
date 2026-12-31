@@ -1,13 +1,16 @@
 package com.zenith.app
 
 import com.zenith.app.data.ai.live.GEMINI_LIVE_DEFAULT_MODEL
+import com.zenith.app.data.ai.live.GeminiLiveClient
 import com.zenith.app.data.ai.live.GeminiLiveProtocol
 import com.zenith.app.data.ai.live.LiveServerEvent
 import com.zenith.app.data.ai.live.LiveToolResponse
 import com.zenith.app.data.ai.live.ZenithLiveToolRegistry
+import io.ktor.websocket.CloseReason
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -127,5 +130,38 @@ class GeminiLiveProtocolTest {
 
         val direct = GeminiLiveProtocol.buildDirectKeyWsUrl("key123")
         assertTrue(direct.contains("BidiGenerateContent?key=key123&alt=ws"))
+    }
+
+    @Test
+    fun clientSanitizeErrorMessage_redactsSecretsAndUrls() {
+        val raw = "Failed connecting to wss://generativelanguage.googleapis.com/ws?key=AIzaFake123&access_token=tok999"
+        val clean = GeminiLiveClient.sanitizeErrorMessage(raw)
+        assertFalse(clean.contains("AIzaFake123"))
+        assertFalse(clean.contains("tok999"))
+        assertTrue(clean.contains("wss://[redacted]"))
+
+        val keyParam = GeminiLiveClient.sanitizeErrorMessage("Error key=SECRET_ABC&apikey=SECRET_XYZ")
+        assertFalse(keyParam.contains("SECRET_ABC"))
+        assertFalse(keyParam.contains("SECRET_XYZ"))
+        assertTrue(keyParam.contains("key=[redacted]"))
+    }
+
+    @Test
+    fun clientFormatCloseError_surfacesQuotaAndSetupRejections() {
+        val quota = GeminiLiveClient.formatCloseError(
+            CloseReason(1011, "You exceeded your current quota, please check your plan and billing details."),
+            receivedSetupComplete = false
+        )
+        assertTrue(quota.contains("1011"))
+        assertTrue(quota.contains("quota", ignoreCase = true))
+
+        val badSetup = GeminiLiveClient.formatCloseError(
+            CloseReason(1007, ""),
+            receivedSetupComplete = false
+        )
+        assertEquals("Live voice rejected setup (code 1007).", badSetup)
+
+        val closedEarly = GeminiLiveClient.formatCloseError(null, receivedSetupComplete = false)
+        assertEquals("Live voice closed before setup completed.", closedEarly)
     }
 }

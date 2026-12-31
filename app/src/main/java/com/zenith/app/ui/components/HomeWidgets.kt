@@ -392,7 +392,7 @@ fun MonthlyIncomeExpenseWidgetCard(
                     color = ZenithTheme.textPrimary
                 )
                 Text(
-                    text = "${summary.monthLabel} • ${summary.transactionCount} entries",
+                    text = "${summary.monthLabel} • ${summary.transactionCount} ${if (summary.transactionCount == 1) "entry" else "entries"}",
                     fontSize = 11.sp,
                     color = ZenithTheme.textSecondary,
                     maxLines = 1,
@@ -480,9 +480,15 @@ fun MonthlyIncomeExpenseWidgetCard(
                 .fillMaxWidth()
                 .height(8.dp)
                 .clip(RoundedCornerShape(5.dp))
-                .background(ZenithTheme.accentRed.copy(alpha = 0.30f))
+                .background(
+                    if (summary.income == 0.0 && summary.expense == 0.0) {
+                        ZenithTheme.cardVariantSurface
+                    } else {
+                        ZenithTheme.accentRed.copy(alpha = 0.30f)
+                    }
+                )
         ) {
-            if (summary.income > 0.0 || summary.expense == 0.0) {
+            if (summary.income > 0.0) {
                 Box(
                     modifier = Modifier
                         .fillMaxHeight()
@@ -702,8 +708,8 @@ fun BudgetProgressWidgetCard(
     val heroBgBrush = if (ZenithTheme.isDark) {
         Brush.linearGradient(
             listOf(
-                Color(0xFF141D35),
-                Color(0xFF0E1528),
+                Color(0xFF141A14),
+                Color(0xFF0D120D),
                 heroColor.copy(alpha = 0.14f)
             )
         )
@@ -1091,7 +1097,7 @@ fun requestPinVoiceLauncherWidget(context: Context) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
         Toast.makeText(
             context,
-            "Long-press your Android home screen → Widgets → Zenith Live Voice.",
+            "Long-press your Android home screen → Widgets → Zuppi Live Voice.",
             Toast.LENGTH_LONG
         ).show()
         return
@@ -1100,7 +1106,7 @@ fun requestPinVoiceLauncherWidget(context: Context) {
     if (!manager.isRequestPinAppWidgetSupported) {
         Toast.makeText(
             context,
-            "Your launcher requires adding widgets manually: long-press home screen → Widgets → Zenith Live Voice.",
+            "Your launcher requires adding widgets manually: long-press home screen → Widgets → Zuppi Live Voice.",
             Toast.LENGTH_LONG
         ).show()
         return
@@ -1111,7 +1117,7 @@ fun requestPinVoiceLauncherWidget(context: Context) {
     if (!requested) {
         Toast.makeText(
             context,
-            "Open your home screen widget picker to add Zenith Live Voice.",
+            "Open your home screen widget picker to add Zuppi Live Voice.",
             Toast.LENGTH_SHORT
         ).show()
     }
@@ -1121,7 +1127,7 @@ fun requestPinZenithLauncherWidget(context: Context, widgetType: HomeWidgetType)
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
         Toast.makeText(
             context,
-            "Long-press your Android home screen → Widgets → Zenith to place ${widgetType.title}.",
+            "Long-press your Android home screen → Widgets → Zuppi to place ${widgetType.title}.",
             Toast.LENGTH_LONG
         ).show()
         return
@@ -1130,7 +1136,7 @@ fun requestPinZenithLauncherWidget(context: Context, widgetType: HomeWidgetType)
     if (!manager.isRequestPinAppWidgetSupported) {
         Toast.makeText(
             context,
-            "Your launcher requires adding widgets manually: long-press home screen → Widgets → Zenith.",
+            "Your launcher requires adding widgets manually: long-press home screen → Widgets → Zuppi.",
             Toast.LENGTH_LONG
         ).show()
         return
@@ -1140,7 +1146,7 @@ fun requestPinZenithLauncherWidget(context: Context, widgetType: HomeWidgetType)
     if (!requested) {
         Toast.makeText(
             context,
-            "Open your home screen widget picker to add Zenith ${widgetType.title}.",
+            "Open your home screen widget picker to add Zuppi ${widgetType.title}.",
             Toast.LENGTH_SHORT
         ).show()
     }

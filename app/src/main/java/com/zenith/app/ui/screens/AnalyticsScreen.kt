@@ -26,10 +26,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zenith.app.data.ai.live.LiveSessionState
 import com.zenith.app.data.models.TransactionType
 import com.zenith.app.domain.FinancialMode
 import com.zenith.app.ui.components.CleanCard
 import com.zenith.app.ui.components.GlassCard
+import com.zenith.app.ui.components.live.ZuppiMascot
 import com.zenith.app.ui.theme.ZenithTheme
 import com.zenith.app.ui.viewmodel.CashFlowUiState
 import java.util.*
@@ -204,7 +206,7 @@ fun AnalyticsScreen(
                             .weight(1f)
                             .height(34.dp)
                             .clip(RoundedCornerShape(11.dp))
-                            .background(if (isSelected) ZenithTheme.solidGreen else Color.Transparent)
+                            .background(if (isSelected) ZenithTheme.solidIndigo else Color.Transparent)
                             .clickable { selectedTimeRange = range }
                             .padding(horizontal = 2.dp),
                         contentAlignment = Alignment.Center
@@ -213,7 +215,7 @@ fun AnalyticsScreen(
                             text = range.label,
                             fontSize = 10.5.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) Color.White else ZenithTheme.textSecondary,
+                            color = if (isSelected) ZenithTheme.onAccentFill else ZenithTheme.textSecondary,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
@@ -240,11 +242,13 @@ fun AnalyticsScreen(
                             .padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PieChart,
-                            contentDescription = null,
-                            tint = ZenithTheme.textMuted,
-                            modifier = Modifier.size(44.dp)
+                        ZuppiMascot(
+                            sessionState = LiveSessionState.Idle,
+                            userAudioLevel = 0f,
+                            modelAudioLevel = 0f,
+                            size = 76.dp,
+                            showRing = false,
+                            isCompact = true
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
@@ -916,24 +920,18 @@ fun AnalyticsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.weight(1f, fill = false)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(Brush.linearGradient(listOf(ZenithTheme.solidGreen, ZenithTheme.solidIndigo))),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.AutoAwesome,
-                                        contentDescription = "AI Coach",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
+                                com.zenith.app.ui.components.live.ZuppiMascot(
+                                    sessionState = com.zenith.app.data.ai.live.LiveSessionState.Thinking,
+                                    userAudioLevel = 0f,
+                                    modelAudioLevel = 0f,
+                                    size = 44.dp,
+                                    showRing = false,
+                                    isCompact = true
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Column {
                                     Text(
-                                        text = "Gemini Financial Coach",
+                                        text = "Zuppi AI Coach",
                                         fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = ZenithTheme.textPrimary,

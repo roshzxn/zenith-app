@@ -4,49 +4,57 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 
 // =========================================================================
-// ZENITH CLEAN MINIMALIST DESIGN SYSTEM & MULTI-THEME PALETTE
+// ZUPPI DESIGN SYSTEM & MULTI-THEME PALETTE ("Your Money. Your Control.")
 // =========================================================================
 
-// --- Dark Surface Architecture (Obsidian Navy) ---
-val SlateDarkBackground = Color(0xFF070A12)      // Deep ambient slate base
-val SlateDarkSurface = Color(0xFF101727)         // Primary card surface
-val SlateDarkSurfaceVariant = Color(0xFF182235)  // Elevated container / input fields
-val SlateDarkBorder = Color(0xFF283549)          // Clean outline border
-val SlateDarkBorderSubtle = Color(0x1E94A3B8)    // 12% subtle glass border
+// --- Core Zuppi Brand Tokens ---
+val ZuppiLime = Color(0xFFB6FF3B)                // Brand primary (16.36:1 AAA on #0A0A0A)
+val ZuppiGlowGreen = Color(0xFF5BE26B)           // Secondary brand glow (11.82:1 AAA on #0A0A0A)
+val ZuppiDeepBlack = Color(0xFF0A0A0A)           // Deep carbon base & ink on lime fills
+val ZuppiCharcoal = Color(0xFF1F1F1F)            // Brand slate card
+val ZuppiLightBrandGreen = Color(0xFF3F6212)     // Light-mode Lime-800 (7.08:1 AAA on white)
+val ZuppiLightBrandFill = Color(0xFF4D7C0F)      // Light-mode button fill (5.12:1 AA w/ white)
 
-// --- Light Surface Architecture (Crisp Porcelain & Frost) ---
-val LightBackground = Color(0xFFF3F6FC)          // Crisp cool porcelain canvas
+// --- Dark Surface Architecture (Zuppi Carbon Charcoal) ---
+val SlateDarkBackground = Color(0xFF0A0D0A)      // Deep moss-carbon base
+val SlateDarkSurface = Color(0xFF111611)         // Primary dark card surface
+val SlateDarkSurfaceVariant = Color(0xFF192119)  // Elevated container / input fields
+val SlateDarkBorder = Color(0xFF283428)          // Clean outline border
+val SlateDarkBorderSubtle = Color(0x22B6FF3B)    // Subtle lime-tinted glass border
+
+// --- Light Surface Architecture (Crisp Fresh Porcelain) ---
+val LightBackground = Color(0xFFF4F8F0)          // Crisp fresh sage-porcelain canvas
 val LightSurface = Color(0xFFFFFFFF)             // Pure white card surface
-val LightSurfaceVariant = Color(0xFFEFF3F9)      // Elevated container / input fields
-val LightBorder = Color(0xFFCBD5E1)              // Crisp slate border
-val LightBorderSubtle = Color(0xFFD6DFEB)        // Clear card outline on porcelain
+val LightSurfaceVariant = Color(0xFFEDF3E8)      // Elevated container / input fields
+val LightBorder = Color(0xFFCBD5C4)              // Crisp soft-sage border
+val LightBorderSubtle = Color(0xFFD6E0CE)        // Clear card outline on porcelain
 
 // --- Typography Tokens ---
 val SlateDarkTextPrimary = Color(0xFFF8FAFC)     // Ultra-crisp primary text (dark)
-val SlateDarkTextSecondary = Color(0xFF94A3B8)   // Muted slate subtitle (dark)
-val SlateDarkTextMuted = Color(0xFF8394AB)       // Accessible tertiary captions & placeholders (>=4.5:1)
+val SlateDarkTextSecondary = Color(0xFF9AA79B)   // Muted sage-slate subtitle (dark)
+val SlateDarkTextMuted = Color(0xFF839386)       // Accessible tertiary captions (>=4.5:1)
 
-val LightTextPrimary = Color(0xFF0F172A)         // Charcoal primary text (light)
-val LightTextSecondary = Color(0xFF475569)       // Slate secondary subtitle (light)
-val LightTextMuted = Color(0xFF526075)           // Accessible tertiary captions (>=5.7:1 on frost)
+val LightTextPrimary = Color(0xFF0F1711)         // Deep charcoal-green primary text (light)
+val LightTextSecondary = Color(0xFF435247)       // Slate-sage secondary subtitle (light)
+val LightTextMuted = Color(0xFF526256)           // Accessible tertiary captions (>=5.6:1 on frost)
 
 // --- Minimalist Glass & Elevation Tokens ---
 val GlassCardBg = Color(0x16FFFFFF)              // 8.5% clean translucent glass
 val GlassCardBgElevated = Color(0x22FFFFFF)      // 13% elevated glass
 val GlassCardBgHover = Color(0x2BFFFFFF)         // 17% hover
-val GlassBorderColor = Color(0x14FFFFFF)         // 8% refined hairline border
-val GlassBorderHighlight = Color(0x45818CF8)     // Soft pastel indigo glow
-val GlassSurfaceDark = Color(0xCC0F172A)         // 80% surface glass
+val GlassBorderColor = Color(0x16FFFFFF)         // Hairline glass border
+val GlassBorderHighlight = Color(0x45B6FF3B)     // Soft Zuppi Lime glow
+val GlassSurfaceDark = Color(0xCC0C120C)         // 80% dark carbon glass
 
-// --- Brand Primary (Electric Indigo) ---
-val EmeraldDarkPrimary = Color(0xFF6366F1)       // Electric Indigo primary
-val LightIndigoPrimary = Color(0xFF4F46E5)       // Crisp Indigo for light surfaces
-val EmeraldDarkContainer = Color(0xFF1E1B4B)     // Deep indigo container
-val LightIndigoContainer = Color(0xFFE0E7FF)     // Soft indigo container (light)
-val EmeraldOnPrimary = Color(0xFFFFFFFF)
-val EmeraldOnContainer = Color(0xFFE0E7FF)
-val PastelIndigo = Color(0xFF818CF8)
-val PastelIndigoContainer = Color(0x26818CF8)
+// --- Brand Primary & Secondary (Mapped cleanly to Zuppi Lime / Glow) ---
+val EmeraldDarkPrimary = ZuppiLime               // Electric Lime primary (dark/OLED)
+val LightIndigoPrimary = ZuppiLightBrandGreen    // WCAG AAA Lime-800 for light surfaces
+val EmeraldDarkContainer = Color(0xFF1A290D)     // Deep lime-moss container
+val LightIndigoContainer = Color(0xFFE7F5D0)     // Soft lime-tinted light container
+val EmeraldOnPrimary = ZuppiDeepBlack            // #0A0A0A ink on #B6FF3B (16.36:1 AAA)
+val EmeraldOnContainer = Color(0xFFE5FFAC)
+val PastelIndigo = ZuppiLime
+val PastelIndigoContainer = Color(0x24B6FF3B)
 
 // --- Secondary Accent (Mint Cyan & Soft Teal) ---
 val GoldAccent = Color(0xFF06B6D4)               // Clean Cyan accent
@@ -57,9 +65,9 @@ val GoldOnContainer = Color(0xFFCFFAFE)
 val PastelCyan = Color(0xFF22D3EE)
 val PastelCyanContainer = Color(0x2622D3EE)
 
-// --- Semantic Financial Indicators ---
-val IncomeGreen = Color(0xFF10B981)              // Mint Emerald
-val LightIncomeGreen = Color(0xFF059669)         // High-contrast emerald for light cards
+// --- Semantic Financial Indicators (Cool Mint Emerald kept distinct from Brand Lime) ---
+val IncomeGreen = Color(0xFF10B981)              // Mint Emerald (Income)
+val LightIncomeGreen = Color(0xFF047857)         // High-contrast emerald for light cards
 val IncomeGreenContainer = Color(0xFF064E3B)
 val IncomeGreenOnContainer = Color(0xFFA7F3D0)
 val PastelGreen = Color(0xFF34D399)
@@ -73,7 +81,7 @@ val PastelRose = Color(0xFFFB7185)
 val PastelRoseContainer = Color(0x26FB7185)
 
 val GoalAmber = Color(0xFFF59E0B)                // Warm Sunset Amber
-val LightGoalAmber = Color(0xFFB45309)           // High-contrast accessible amber (>=4.7:1) for light cards
+val LightGoalAmber = Color(0xFFB45309)           // High-contrast accessible amber (>=4.7:1)
 val GoalAmberContainer = Color(0xFF78350F)
 val GoalAmberOnContainer = Color(0xFFFEF3C7)
 val PastelAmber = Color(0xFFFBBF24)
@@ -86,33 +94,33 @@ val PastelPurpleContainer = Color(0x26A78BFA)
 // --- Ambient & Gradient Brushes ---
 val AmbientBackgroundBrush = Brush.verticalGradient(
     colors = listOf(
-        Color(0xFF0E1322), // Soft ambient indigo zenith
-        Color(0xFF090D16), // Slate carbon base
-        Color(0xFF060910)  // Deep floor
+        Color(0xFF111C0A), // Soft ambient moss-lime zenith
+        Color(0xFF0A0E0A), // Zuppi carbon base
+        Color(0xFF070907)  // Deep floor
     )
 )
 
 val LightBackgroundBrush = Brush.verticalGradient(
     colors = listOf(
-        Color(0xFFEEF2FF), // Soft frosted indigo top wash
-        Color(0xFFF4F7FC), // Clean porcelain body
-        Color(0xFFEFF3FA)  // Subtle cool slate floor
+        Color(0xFFEDF6E2), // Soft fresh lime-tint top wash
+        Color(0xFFF5F8F2), // Clean porcelain body
+        Color(0xFFF0F4EC)  // Subtle cool sage floor
     )
 )
 
 val HeroCardGradient = Brush.linearGradient(
     colors = listOf(
-        Color(0xFF1E1B4B), // Electric Indigo core
-        Color(0xFF0F172A), // Slate Navy
-        Color(0xFF090D16)  // Base dark
+        Color(0xFF1A2B0E), // Deep Zuppi moss glow corner
+        Color(0xFF0E140E), // Carbon Slate
+        Color(0xFF080A08)  // Base dark
     )
 )
 
 val LightHeroCardGradient = Brush.linearGradient(
     colors = listOf(
         Color(0xFFFFFFFF), // Crisp white highlight
-        Color(0xFFEFF3FF), // Soft indigo tint
-        Color(0xFFDDE7FF)  // Layered frosted indigo finish
+        Color(0xFFF1F8E8), // Soft fresh lime wash
+        Color(0xFFDFECCB)  // Layered frosted lime finish
     )
 )
 
@@ -120,26 +128,26 @@ val FamilyHeroCardGradient = HeroCardGradient
 
 val AiCardGradient = Brush.linearGradient(
     colors = listOf(
-        Color(0xFF2E1065), // Deep Violet
-        Color(0xFF1E1B4B), // Indigo
-        Color(0xFF0E7490)  // Cyan
+        Color(0xFF12260A), // Deep Moss
+        Color(0xFF0E1714), // Carbon Teal
+        Color(0xFF0C2A24)  // Glow Emerald-Teal
     )
 )
 
 val GlassBorderBrush = Brush.linearGradient(
     colors = listOf(
         Color.White.copy(alpha = 0.28f),
-        Color(0xFF818CF8).copy(alpha = 0.35f),
+        Color(0xFFB6FF3B).copy(alpha = 0.36f),
         Color.White.copy(alpha = 0.08f)
     )
 )
 
 // --- OLED Pure Black (#000000) Tokens ---
 val OledPureBlackBackground = Color(0xFF000000)      // True #000000 pure black
-val OledPureBlackSurface = Color(0xFF080808)         // Pitch card surface
-val OledPureBlackSurfaceVariant = Color(0xFF121212)  // Elevated container
-val OledPureBlackBorder = Color(0xFF1E1E24)          // Refined subtle contrast outline
-val OledPureBlackBorderSubtle = Color(0x29444444)
+val OledPureBlackSurface = Color(0xFF080A08)         // Pitch moss-black card surface
+val OledPureBlackSurfaceVariant = Color(0xFF111511)  // Elevated container
+val OledPureBlackBorder = Color(0xFF1E291C)          // Subtle lime-tinted contrast outline
+val OledPureBlackBorderSubtle = Color(0x2EB6FF3B)
 
 val OledBackgroundBrush = Brush.verticalGradient(
     colors = listOf(
@@ -151,8 +159,8 @@ val OledBackgroundBrush = Brush.verticalGradient(
 
 val OledHeroCardGradient = Brush.linearGradient(
     colors = listOf(
-        Color(0xFF111119),
-        Color(0xFF08080E),
+        Color(0xFF101C09),
+        Color(0xFF070A07),
         Color(0xFF000000)
     )
 )

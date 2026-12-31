@@ -43,6 +43,8 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,11 +59,12 @@ import kotlin.math.absoluteValue
 private const val ONBOARDING_PREFS_NAME = "zenith_app_prefs"
 private const val KEY_HAS_SEEN_ONBOARDING = "has_seen_onboarding"
 
-// Brand palette matched to the Zenith mark (Navy / Cream / Coral)
-private val ZenithNavy = Color(0xFF0F172A)
-private val ZenithCream = Color(0xFFFFF8E7)
-private val ZenithCoral = Color(0xFFE5484D)
-private val ZenithCoralDeep = Color(0xFFC9383D)
+// Brand palette matched to Zuppi (Electric Lime / Glow Green / Deep Black)
+private val ZenithNavy = Color(0xFF0A0A0A)
+private val ZenithCream = Color(0xFFB6FF3B)
+private val ZenithCoral = Color(0xFFB6FF3B)
+private val ZenithCoralDeep = Color(0xFF5BE26B)
+private val ZuppiCtaInk = Color(0xFF0A0A0A)
 
 private enum class OnboardingSlideType {
     WEALTH,
@@ -123,8 +126,8 @@ fun SplashScreen(
                 badge = "WEALTH LEDGER",
                 title = "Track Every Rupee Clearly",
                 description = "Monitor income, spending, and net balance in real time with calm, instant clarity.",
-                accentDark = Color(0xFFFF7B7F),
-                accentLight = ZenithCoral
+                accentDark = Color(0xFFB6FF3B),
+                accentLight = Color(0xFF3F6212)
             ),
             OnboardingSlide(
                 type = OnboardingSlideType.SCAN_UPI,
@@ -278,7 +281,7 @@ private fun OnboardingSliderStep(
             ) {
                 ZenithLogo(size = 34.dp)
                 Text(
-                    text = "ZENITH",
+                    text = "ZUPPI",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Black,
                     letterSpacing = 3.2.sp,
@@ -413,6 +416,7 @@ private fun OnboardingSliderStep(
                             .size(width = width, height = 7.dp)
                             .clip(CircleShape)
                             .background(color)
+                            .semantics { contentDescription = "Slide ${index + 1} of ${slides.size}" }
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
@@ -465,12 +469,12 @@ private fun OnboardingSliderStep(
                             text = if (isLastSlide) "Get Started" else "Next",
                             fontSize = 15.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = ZuppiCtaInk
                         )
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = ZuppiCtaInk,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -539,28 +543,18 @@ private fun OnboardingGetStartedStep(
                     .padding(vertical = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(116.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    (if (isDark) ZenithCream else ZenithNavy).copy(alpha = if (isDark) 0.14f else 0.08f),
-                                    ZenithCoral.copy(alpha = if (isDark) 0.10f else 0.06f),
-                                    Color.Transparent
-                                )
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    ZenithLogo(size = 84.dp)
-                }
+                com.zenith.app.ui.components.live.ZuppiMascot(
+                    sessionState = com.zenith.app.data.ai.live.LiveSessionState.Listening,
+                    userAudioLevel = 0.25f,
+                    modelAudioLevel = 0f,
+                    size = 128.dp,
+                    showRing = true
+                )
 
-                Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 Text(
-                    text = "Welcome to Zenith",
+                    text = "Welcome to Zuppi",
                     fontSize = 28.sp,
                     fontWeight = FontWeight.Black,
                     color = ZenithTheme.textPrimary,
@@ -571,7 +565,7 @@ private fun OnboardingGetStartedStep(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = "Track smarter. Spend with clarity.",
+                    text = "Your Money. Your Control.",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
                     color = ZenithTheme.textSecondary,
@@ -649,12 +643,12 @@ private fun OnboardingGetStartedStep(
                                 text = "Get Started",
                                 fontSize = 15.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = ZuppiCtaInk
                             )
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = ZuppiCtaInk,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
