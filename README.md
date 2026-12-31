@@ -68,6 +68,13 @@ Log an expense by typing, speaking, or scanning a receipt, pay through your UPI 
 <p align="center"><img src="docs/readme/use-cases.png" width="720" alt="Zenith use cases"></p>
 </details>
 
+## What's New in v2.8.0
+
+- **Zuppi Rebrand & Mascot:** New adaptive safe-zone Zuppi icon, Electric Lime default palette, animated Floating Zuppi, and iOS swipe-down minimize with seamless conversation resume
+- **Tamil/Tanglish/English Live Voice (35 Tools):** Full app control, confirm-by-voice, clear chat, and exact date / date-range lookup for older records (`YYYY-MM-DD`, `dd-MM-yyyy`, `YYYY-MM`, `yesterday`)
+- **Universal Vision Bill Scanner:** Reads Tamil, English, GST, utility, pharmacy, and handwritten bills into **1 ledger entry** with full itemized details and zoomable photo preview
+- **Flagship Analytics & Polish:** `Sora` + `Inter ExtraBold` typography, specular glass cards, cleaned bank-SMS titles, swipe-to-delete warning dialog, Home balance sparkline, scrubbable Cash Flow Trend curve, 28-day Spend Heatmap, Top Merchants, **Safe-to-Spend**, **Subscriptions Burn Rate**, **Monthly Wrapped**, and **Bill Split**
+
 ## What's New in v2.7.0
 
 - **Real-Time Gemini Live Voice Assistant:** Full-duplex speech-to-speech conversations with expressive voices (`Zephyr`, `Kore`, `Puck`, `Aoede`, `Charon`), hardware echo cancellation, instant barge-in interruption, and word-by-word live captions
@@ -90,7 +97,7 @@ Download the latest signed APK from [GitHub Releases](https://github.com/roshzxn
 To verify the download against the attached checksum:
 
 ```bash
-sha256sum -c zenith-v2.7.0-release.apk.sha256
+sha256sum -c zuppi-v2.8.0-release.apk.sha256
 ```
 
 ## Setup

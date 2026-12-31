@@ -82,6 +82,23 @@ private data class GitHubReleaseAssetDto(
 object BundledUpgradeLog {
     val entries: List<AppReleaseEntry> = listOf(
         AppReleaseEntry(
+            tagName = "v2.8.0",
+            title = "Zuppi Rebrand, Mascot, Tamil Live Voice, Vision Bill Scanner & Analytics",
+            publishedDate = "Dec 2026",
+            summaryBullets = listOf(
+                "Full Zuppi rebrand with safe-zone adaptive app icon, Electric Lime default theme & animated Zuppi mascot",
+                "Draggable edge-snapping Floating Zuppi with iOS swipe-down minimize & seamless resume without restarting",
+                "Tamil/Tanglish/English Live Voice with 35 full-app tools, date/range record queries, confirm-by-voice & clear chat",
+                "Universal Vision AI Bill Scanner saving Tamil, English, GST, utility & handwritten bills as 1 entry with full item details",
+                "Swipe-to-edit & delete confirmation warning dialog, plus cleaned bank-SMS merchant titles",
+                "Sora + Inter ExtraBold typography, specular glass cards, Home balance sparkline & Monthly Wrapped recap",
+                "Scrubbable Daily Cash Flow Trend curve, 28-day Spend Heatmap, Top Merchants, Safe-to-Spend, Subscriptions Hub & Bill Split"
+            ),
+            rawBody = "",
+            htmlUrl = "https://github.com/roshzxn/zuppi-app/releases",
+            isBundledFallback = true
+        ),
+        AppReleaseEntry(
             tagName = "v2.7.0",
             title = "Gemini Live Voice, Widgets, Inter Fonts & Receipt UI",
             publishedDate = "Dec 2026",
