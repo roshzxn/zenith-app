@@ -5,10 +5,10 @@
 <h3 align="center">An offline-first personal & family expense tracker for Android, built for UPI.</h3>
 
 <p align="center">
-  <a href="https://github.com/roshzxn/zenith-app/releases/latest"><img src="https://img.shields.io/github/v/release/roshzxn/zenith-app?label=download%20APK&color=E5484D" alt="Download the latest APK"></a>
+  <a href="https://github.com/roshzxn/zuppi-app/releases/latest"><img src="https://img.shields.io/github/v/release/roshzxn/zuppi-app?label=download%20APK&color=E5484D" alt="Download the latest APK"></a>
   <img src="https://img.shields.io/badge/Android-7.0%2B%20(minSdk%2024)-3DDC84?logo=android&logoColor=white" alt="Android 7.0 or newer">
   <img src="https://img.shields.io/badge/Kotlin-Jetpack_Compose-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin and Jetpack Compose">
-  <a href="https://github.com/roshzxn/zenith-app/stargazers"><img src="https://img.shields.io/github/stars/roshzxn/zenith-app?style=flat&color=E5484D" alt="Stars"></a>
+  <a href="https://github.com/roshzxn/zuppi-app/stargazers"><img src="https://img.shields.io/github/stars/roshzxn/zuppi-app?style=flat&color=E5484D" alt="Stars"></a>
 </p>
 
 <p align="center">
@@ -18,7 +18,7 @@
   <a href="#setup"><b>Setup</b></a> ·
   <a href="#build-it-yourself"><b>Build</b></a> ·
   <a href="#privacy-and-payment-safety"><b>Privacy</b></a> ·
-  <a href="https://github.com/roshzxn/zenith-app/issues"><b>Issues</b></a>
+  <a href="https://github.com/roshzxn/zuppi-app/issues"><b>Issues</b></a>
 </p>
 
 <table>
@@ -85,7 +85,7 @@ Log an expense by typing, speaking, or scanning a receipt, pay through your UPI 
 
 ## Get the app
 
-Download the latest signed APK from [GitHub Releases](https://github.com/roshzxn/zenith-app/releases/latest). Your phone may ask you to allow installs from your browser or file manager.
+Download the latest signed APK from [GitHub Releases](https://github.com/roshzxn/zuppi-app/releases/latest). Your phone may ask you to allow installs from your browser or file manager.
 
 To verify the download against the attached checksum:
 
@@ -110,8 +110,8 @@ sha256sum -c zenith-v2.7.0-release.apk.sha256
 Requirements: **JDK 21**, **Android SDK 36** (`minSdk 24`, `targetSdk 36`), **AGP 9.1.1**, and **Kotlin 2.2.10**.
 
 ```bash
-git clone https://github.com/roshzxn/zenith-app.git
-cd zenith-app
+git clone https://github.com/roshzxn/zuppi-app.git
+cd zuppi-app
 cp .env.example .env
 ./gradlew testDebugUnitTest   # 220+ unit & Compose tests
 ./gradlew assembleDebug
@@ -134,4 +134,4 @@ Kotlin · Jetpack Compose (Material 3) · Room · Supabase · CameraX · ML Kit 
 
 ## Feedback
 
-Found a bug or have an idea? [Open an issue](https://github.com/roshzxn/zenith-app/issues).
+Found a bug or have an idea? [Open an issue](https://github.com/roshzxn/zuppi-app/issues).

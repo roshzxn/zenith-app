@@ -95,7 +95,7 @@ object BundledUpgradeLog {
                 "Fixed Supabase cloud sync created_at constraint on savings goals, budgets, auto-pay, and family records"
             ),
             rawBody = "",
-            htmlUrl = "https://github.com/roshzxn/zenith-app/releases",
+            htmlUrl = "https://github.com/roshzxn/zuppi-app/releases",
             isBundledFallback = true
         ),
         AppReleaseEntry(
@@ -110,7 +110,7 @@ object BundledUpgradeLog {
                 "Faster startup, smoother transitions, and overall stability improvements"
             ),
             rawBody = "",
-            htmlUrl = "https://github.com/roshzxn/zenith-app/releases",
+            htmlUrl = "https://github.com/roshzxn/zuppi-app/releases",
             isBundledFallback = true
         ),
         AppReleaseEntry(
@@ -125,7 +125,7 @@ object BundledUpgradeLog {
                 "Enforced Default Payment Method, Budget Alert Threshold %, full JSON export, and cloud Display Name sync"
             ),
             rawBody = "",
-            htmlUrl = "https://github.com/roshzxn/zenith-app/releases",
+            htmlUrl = "https://github.com/roshzxn/zuppi-app/releases",
             isBundledFallback = true
         ),
         AppReleaseEntry(
@@ -139,7 +139,7 @@ object BundledUpgradeLog {
                 "Fixed App Lock rotation reset, voice quantity parsing, and UPI duplicate-UTR matching"
             ),
             rawBody = "",
-            htmlUrl = "https://github.com/roshzxn/zenith-app/releases",
+            htmlUrl = "https://github.com/roshzxn/zuppi-app/releases",
             isBundledFallback = true
         ),
         AppReleaseEntry(
@@ -154,7 +154,7 @@ object BundledUpgradeLog {
                 "Edge-to-edge IME-aware dialogs with sticky action footers and Activity/Budgets polish"
             ),
             rawBody = "",
-            htmlUrl = "https://github.com/roshzxn/zenith-app/releases",
+            htmlUrl = "https://github.com/roshzxn/zuppi-app/releases",
             isBundledFallback = true
         ),
         AppReleaseEntry(
@@ -167,7 +167,7 @@ object BundledUpgradeLog {
                 "Form keyboard/IME handling upgrades across transaction & UPI modals"
             ),
             rawBody = "",
-            htmlUrl = "https://github.com/roshzxn/zenith-app/releases",
+            htmlUrl = "https://github.com/roshzxn/zuppi-app/releases",
             isBundledFallback = true
         ),
         AppReleaseEntry(
@@ -180,7 +180,7 @@ object BundledUpgradeLog {
                 "Recurring bill pattern detector and scheduled bill/budget alerts"
             ),
             rawBody = "",
-            htmlUrl = "https://github.com/roshzxn/zenith-app/releases",
+            htmlUrl = "https://github.com/roshzxn/zuppi-app/releases",
             isBundledFallback = true
         ),
         AppReleaseEntry(
@@ -193,7 +193,7 @@ object BundledUpgradeLog {
                 "Obsidian Navy, Light Frost, and OLED Pure Black themes with biometric vault lock"
             ),
             rawBody = "",
-            htmlUrl = "https://github.com/roshzxn/zenith-app/releases",
+            htmlUrl = "https://github.com/roshzxn/zuppi-app/releases",
             isBundledFallback = true
         )
     )
@@ -202,9 +202,9 @@ object BundledUpgradeLog {
 object AppUpdateService {
 
     const val GITHUB_RELEASES_API =
-        "https://api.github.com/repos/roshzxn/zenith-app/releases?per_page=10"
+        "https://api.github.com/repos/roshzxn/zuppi-app/releases?per_page=10"
     const val GITHUB_RELEASES_PAGE =
-        "https://github.com/roshzxn/zenith-app/releases"
+        "https://github.com/roshzxn/zuppi-app/releases"
 
     private val json = Json {
         ignoreUnknownKeys = true

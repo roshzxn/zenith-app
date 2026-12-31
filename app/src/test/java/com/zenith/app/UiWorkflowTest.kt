@@ -703,7 +703,7 @@ class UiWorkflowTest {
                 "Improved multilingual voice recognition"
             ),
             rawBody = "",
-            apkDownloadUrl = "https://github.com/roshzxn/zenith-app/releases/download/v2.7.0/zenith-v2.7.0-release.apk",
+            apkDownloadUrl = "https://github.com/roshzxn/zuppi-app/releases/download/v2.7.0/zenith-v2.7.0-release.apk",
             apkSizeBytes = 74L * 1024L * 1024L
         )
         val state = com.zenith.app.data.update.AppUpdateUiState(

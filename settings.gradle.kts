@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "CashFlow"
+rootProject.name = "Zuppi"
 
 include(":app")

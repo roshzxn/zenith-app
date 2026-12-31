@@ -35,11 +35,11 @@ class AppUpdateServiceTest {
                 "published_at": "2026-12-20T10:15:00Z",
                 "prerelease": false,
                 "draft": false,
-                "html_url": "https://github.com/roshzxn/zenith-app/releases/tag/v2.4.0",
+                "html_url": "https://github.com/roshzxn/zuppi-app/releases/tag/v2.4.0",
                 "assets": [
                   {
                     "name": "zenith-v2.4.0-release.apk",
-                    "browser_download_url": "https://github.com/roshzxn/zenith-app/releases/download/v2.4.0/zenith-v2.4.0-release.apk",
+                    "browser_download_url": "https://github.com/roshzxn/zuppi-app/releases/download/v2.4.0/zenith-v2.4.0-release.apk",
                     "size": 25165824,
                     "digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
                   }
