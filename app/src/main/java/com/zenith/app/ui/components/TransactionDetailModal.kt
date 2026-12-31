@@ -77,6 +77,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.rounded.CallSplit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -177,6 +178,10 @@ fun TransactionDetailModal(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showFullReceiptModal by remember { mutableStateOf(false) }
     var showImageViewerModal by remember { mutableStateOf(false) }
+    var showBillSplitSheet by remember { mutableStateOf(false) }
+    val cleanDisplayTitle = remember(transaction.title, transaction.upiId) {
+        UpiTransactionIntelligence.cleanMerchantDisplayName(transaction.title, transaction.upiId)
+    }
 
     // Edit draft fields
     var editTitle by remember(transaction) { mutableStateOf(transaction.title) }
@@ -537,7 +542,7 @@ fun TransactionDetailModal(
                             Spacer(modifier = Modifier.height(12.dp))
 
                             Text(
-                                text = transaction.title,
+                                text = cleanDisplayTitle,
                                 fontSize = 19.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = ZenithTheme.textPrimary,
@@ -657,6 +662,22 @@ fun TransactionDetailModal(
                             }
                         )
 
+                        if (isExpense) {
+                            ReceiptQuickActionButton(
+                                icon = Icons.Rounded.CallSplit,
+                                label = "Split",
+                                tint = ZenithTheme.accentPreset.swatchColor,
+                                containerColor = ZenithTheme.cardVariantSurface,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("btn_split_tx"),
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    showBillSplitSheet = true
+                                }
+                            )
+                        }
+
                         if (canModify) {
                             ReceiptQuickActionButton(
                                 icon = Icons.Outlined.Delete,
@@ -710,6 +731,10 @@ fun TransactionDetailModal(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+                            if (cleanDisplayTitle != transaction.title.trim()) {
+                                DetailItemRow(label = "Original Ref", value = transaction.title, icon = Icons.Default.Receipt)
+                                HorizontalDivider(color = ZenithTheme.borderColor.copy(alpha = 0.6f))
+                            }
                             DetailItemRow(label = "Category", value = transaction.category, icon = Icons.Default.Category)
                             if (transaction.customLabel.isNotBlank()) {
                                 HorizontalDivider(color = ZenithTheme.borderColor.copy(alpha = 0.6f))
@@ -1305,6 +1330,15 @@ fun TransactionDetailModal(
         ReceiptImageViewerDialog(
             imageUriString = imageUriToDisplay,
             onDismiss = { showImageViewerModal = false }
+        )
+    }
+
+    if (showBillSplitSheet) {
+        BillSplitSheet(
+            title = cleanDisplayTitle,
+            totalAmount = transaction.amount,
+            currencySymbol = currencySymbol,
+            onDismiss = { showBillSplitSheet = false }
         )
     }
 }

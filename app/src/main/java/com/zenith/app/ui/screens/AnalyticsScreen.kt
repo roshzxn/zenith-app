@@ -28,9 +28,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zenith.app.data.ai.live.LiveSessionState
 import com.zenith.app.data.models.TransactionType
+import com.zenith.app.data.util.AmountFormatter
+import com.zenith.app.data.util.FinanceInsights
 import com.zenith.app.domain.FinancialMode
+import com.zenith.app.ui.components.CashFlowAreaTrendChart
 import com.zenith.app.ui.components.CleanCard
+import com.zenith.app.ui.components.DailySpendingHeatmap
 import com.zenith.app.ui.components.GlassCard
+import com.zenith.app.ui.components.MonthlyWrappedModal
 import com.zenith.app.ui.components.live.ZuppiMascot
 import com.zenith.app.ui.theme.ZenithTheme
 import com.zenith.app.ui.viewmodel.CashFlowUiState
@@ -53,6 +58,7 @@ fun AnalyticsScreen(
     bottomContentPadding: Dp = 144.dp
 ) {
     var selectedTimeRange by remember { mutableStateOf(AnalyticsTimeRange.THIS_MONTH) }
+    var showMonthlyWrapped by remember { mutableStateOf(false) }
 
     val filteredTransactions = remember(state.allTransactions, selectedTimeRange) {
         val now = System.currentTimeMillis()
@@ -185,6 +191,25 @@ fun AnalyticsScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = ZenithTheme.accentPreset.solidFill.copy(alpha = 0.16f),
+                    border = BorderStroke(0.75.dp, ZenithTheme.accentPreset.swatchColor.copy(alpha = 0.38f)),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { showMonthlyWrapped = true }
+                        .testTag("analytics_wrapped_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = ZenithTheme.accentPreset.swatchColor, modifier = Modifier.size(14.dp))
+                        Text("Wrapped", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.accentPreset.swatchColor)
+                    }
                 }
             }
 
@@ -576,6 +601,102 @@ fun AnalyticsScreen(
                                 color = ZenithTheme.textSecondary,
                                 maxLines = 1
                             )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+
+            // --- 3B. INTERACTIVE DAILY TREND CURVE & SPENDING HEATMAP ---
+            item(key = "analytics_trend_and_heatmap") {
+                val trendDays = when (selectedTimeRange) {
+                    AnalyticsTimeRange.LAST_7_DAYS -> 7
+                    AnalyticsTimeRange.LAST_30_DAYS, AnalyticsTimeRange.THIS_MONTH -> 28
+                    else -> 30
+                }
+                val dailyPoints = remember(state.allTransactions, trendDays) {
+                    FinanceInsights.computeDailyCashFlowSeries(state.allTransactions, days = trendDays)
+                }
+                val topMerchants = remember(filteredTransactions) {
+                    FinanceInsights.computeTopMerchants(filteredTransactions, limit = 5)
+                }
+
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    backgroundColor = ZenithTheme.glassCardBg
+                ) {
+                    Text("Daily Cash Flow Trend", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.textPrimary)
+                    Text("Income vs spending curve", fontSize = 11.sp, color = ZenithTheme.textSecondary)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    CashFlowAreaTrendChart(
+                        points = dailyPoints,
+                        currencySymbol = state.currencySymbol,
+                        isMasked = state.isBalanceHidden
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    backgroundColor = ZenithTheme.glassCardBg
+                ) {
+                    DailySpendingHeatmap(
+                        points = dailyPoints,
+                        currencySymbol = state.currencySymbol,
+                        isMasked = state.isBalanceHidden
+                    )
+                }
+
+                if (topMerchants.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    GlassCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("top_merchants_card"),
+                        backgroundColor = ZenithTheme.glassCardBg
+                    ) {
+                        Text("Top Merchants", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = ZenithTheme.textPrimary)
+                        Text("Cleaned payee names • ${selectedTimeRange.label}", fontSize = 11.sp, color = ZenithTheme.textSecondary)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        val maxMerchantAmt = topMerchants.first().totalAmount.coerceAtLeast(1.0)
+                        topMerchants.forEachIndexed { idx, m ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(palette[idx % palette.size].copy(alpha = 0.16f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("${idx + 1}", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = palette[idx % palette.size])
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(m.displayName, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ZenithTheme.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${m.visitCount} ${if (m.visitCount == 1) "visit" else "visits"} • ${m.category}", fontSize = 10.5.sp, color = ZenithTheme.textSecondary, maxLines = 1)
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    LinearProgressIndicator(
+                                        progress = { (m.totalAmount / maxMerchantAmt).toFloat().coerceIn(0.05f, 1f) },
+                                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                                        color = palette[idx % palette.size],
+                                        trackColor = ZenithTheme.cardVariantSurface
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = formatMoneyOrMask(m.totalAmount),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = ZenithTheme.textPrimary
+                                )
+                            }
                         }
                     }
                 }
@@ -1012,5 +1133,17 @@ fun AnalyticsScreen(
         item(key = "analytics_bottom_spacer") {
             Spacer(modifier = Modifier.height(12.dp))
         }
+    }
+
+    if (showMonthlyWrapped) {
+        val wrappedStats = remember(state.allTransactions) {
+            FinanceInsights.computeMonthlyWrappedStats(state.allTransactions)
+        }
+        MonthlyWrappedModal(
+            stats = wrappedStats,
+            currencySymbol = state.currencySymbol,
+            isMasked = state.isBalanceHidden,
+            onDismiss = { showMonthlyWrapped = false }
+        )
     }
 }

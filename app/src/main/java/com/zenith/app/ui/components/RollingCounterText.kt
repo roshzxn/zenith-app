@@ -10,15 +10,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.zenith.app.data.util.AmountFormatter
+import com.zenith.app.ui.theme.InterFontFamily
 import com.zenith.app.ui.theme.ZenithTheme
 import kotlin.math.abs
 
-private val TabularNumStyle = TextStyle(fontFeatureSettings = "tnum")
+private val TabularNumStyle = TextStyle(
+    fontFamily = InterFontFamily,
+    fontStyle = FontStyle.Normal,
+    fontFeatureSettings = "tnum"
+)
 
 /**
  * Lightweight single-node numeric ticker for Jetpack Compose.

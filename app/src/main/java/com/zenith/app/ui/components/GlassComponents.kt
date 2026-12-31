@@ -67,6 +67,26 @@ fun Modifier.pressScaleClickable(
 }
 
 @Composable
+private fun specularBorderBrush(borderColor: Color, isDark: Boolean): Brush {
+    return if (isDark) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.14f),
+                borderColor.copy(alpha = 0.65f),
+                borderColor.copy(alpha = 0.35f)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.90f),
+                borderColor
+            )
+        )
+    }
+}
+
+@Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(22.dp),
@@ -98,7 +118,7 @@ fun GlassCard(
                     Modifier
                 }
             )
-            .border(borderWidth, borderColor, shape)
+            .border(borderWidth, specularBorderBrush(borderColor, isDark), shape)
     ) {
         Column(
             modifier = Modifier.padding(18.dp),
@@ -136,7 +156,7 @@ fun CleanCard(
                     Modifier
                 }
             )
-            .border(borderWidth, borderColor, shape)
+            .border(borderWidth, specularBorderBrush(borderColor, isDark), shape)
     ) {
         Column(
             modifier = Modifier.padding(contentPadding),

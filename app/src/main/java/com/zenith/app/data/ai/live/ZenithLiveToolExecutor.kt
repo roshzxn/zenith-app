@@ -7,6 +7,7 @@ import com.zenith.app.data.models.SavingsGoalEntity
 import com.zenith.app.data.models.TransactionEntity
 import com.zenith.app.data.models.TransactionType
 import com.zenith.app.data.repository.FamilyTxAttribution
+import com.zenith.app.data.upi.UpiTransactionIntelligence
 import com.zenith.app.data.util.AmountFormatter
 import com.zenith.app.data.util.NumberFormatStyle
 import com.zenith.app.domain.FinancialContext
@@ -586,7 +587,7 @@ class ZenithLiveToolExecutor(private val host: ZenithLiveToolHost) {
         val previewItems = mutableListOf<TransactionPreviewItem>()
         // Explicitly redact PII: omit upiId, upiTransactionId, receiptImageUri, and raw note
         matches.forEach { tx ->
-            val cleanTitle = safeEnglish(tx.title, "Entry")
+            val cleanTitle = safeEnglish(UpiTransactionIntelligence.cleanMerchantDisplayName(tx.title, tx.upiId), "Entry")
             val cleanCategory = safeEnglish(tx.category, "Other")
             val cleanMethod = safeEnglish(tx.paymentMethod, "UPI")
             calTmp.timeInMillis = tx.dateMillis

@@ -46,6 +46,7 @@ import com.zenith.app.data.models.TransactionEntity
 import com.zenith.app.data.models.TransactionType
 import com.zenith.app.data.upi.ExtractedUpiPayment
 import com.zenith.app.data.util.AmountFormatter
+import com.zenith.app.data.util.FinanceInsights
 import com.zenith.app.ui.components.BudgetProgressWidgetCard
 import com.zenith.app.ui.components.CleanCard
 import com.zenith.app.ui.components.CustomizeHomeWidgetsSheet
@@ -116,6 +117,7 @@ fun HomeScreen(
     bottomContentPadding: Dp = 116.dp
 ) {
     var selectedTransactionForDetails by remember { mutableStateOf<TransactionEntity?>(null) }
+    var showMonthlyWrapped by remember { mutableStateOf(false) }
     var showCustomizeWidgetsSheet by remember { mutableStateOf(false) }
     var localWidgetConfigs by remember(homeWidgetConfigs) { mutableStateOf(homeWidgetConfigs) }
     val activeWidgetConfigs = if (onToggleHomeWidgetVisibility != null) homeWidgetConfigs else localWidgetConfigs
@@ -928,7 +930,69 @@ fun HomeScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Proactive Monthly Wrapped Recap Entry Strip
+            val wrappedPreview = remember(displayedTransactions) {
+                FinanceInsights.computeMonthlyWrappedStats(displayedTransactions)
+            }
+            if (wrappedPreview.txCount > 0) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = ZenithTheme.cardSurface,
+                    border = BorderStroke(0.75.dp, ZenithTheme.accentPreset.swatchColor.copy(alpha = 0.28f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { showMonthlyWrapped = true }
+                        .testTag("home_wrapped_strip")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(ZenithTheme.accentPreset.swatchColor.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = ZenithTheme.accentPreset.swatchColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${wrappedPreview.monthLabel} Wrapped is ready",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = ZenithTheme.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Top: ${wrappedPreview.topCategory} • ${wrappedPreview.txCount} entries",
+                                fontSize = 11.sp,
+                                color = ZenithTheme.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = "View →",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = ZenithTheme.accentPreset.swatchColor
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+            }
 
             // Dashboard Widgets Toolbar (co-composed with quick actions so scroll-to-customize always resolves)
             Row(
@@ -1534,6 +1598,18 @@ fun HomeScreen(
         )
     }
 
+    if (showMonthlyWrapped) {
+        val wrappedStats = remember(displayedTransactions) {
+            FinanceInsights.computeMonthlyWrappedStats(displayedTransactions)
+        }
+        com.zenith.app.ui.components.MonthlyWrappedModal(
+            stats = wrappedStats,
+            currencySymbol = state.currencySymbol,
+            isMasked = state.isBalanceHidden,
+            onDismiss = { showMonthlyWrapped = false }
+        )
+    }
+
     selectedTransactionForDetails?.let { tx ->
         val attr = tx.serverId?.let { state.txAttributionByServerId[it] }
         TransactionDetailModal(
@@ -1605,17 +1681,34 @@ private fun HeroNetBalanceCard(
             .fillMaxWidth()
             .testTag("net_balance_card")
     ) {
+        val sparklinePoints = remember(displayedTransactions) {
+            FinanceInsights.computeDailyBalanceSeries(displayedTransactions, days = 30)
+        }
+        val momDelta = remember(displayedTransactions) {
+            FinanceInsights.computeMonthOverMonthDelta(displayedTransactions)
+        }
+        val sparkColor = if (netBalance >= 0) ZenithTheme.accentPreset.swatchColor else ZenithTheme.accentRed
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
                 .background(
                     brush = ZenithTheme.heroGradient,
                     shape = RoundedCornerShape(24.dp)
                 )
                 .border(0.75.dp, ZenithTheme.heroBorderColor, RoundedCornerShape(24.dp))
-                .padding(20.dp)
         ) {
-            Column {
+            if (!state.isBalanceHidden && sparklinePoints.size >= 2) {
+                com.zenith.app.ui.components.BalanceSparklineOverlay(
+                    points = sparklinePoints,
+                    lineColor = sparkColor,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(82.dp)
+                        .align(Alignment.BottomCenter)
+                )
+            }
+            Column(modifier = Modifier.padding(20.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1698,6 +1791,22 @@ private fun HeroNetBalanceCard(
                     letterSpacing = (-0.8).sp,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                val expDelta = momDelta.expenseDeltaPct
+                if (!state.isBalanceHidden && expDelta != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    val deltaGood = expDelta <= 0
+                    val deltaColor = if (deltaGood) ZenithTheme.accentGreen else ZenithTheme.accentAmber
+                    Text(
+                        text = if (deltaGood) "▼ ${kotlin.math.abs(expDelta)}% lower spend vs last month"
+                        else "▲ $expDelta% higher spend vs last month",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = deltaColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(16.dp))
 

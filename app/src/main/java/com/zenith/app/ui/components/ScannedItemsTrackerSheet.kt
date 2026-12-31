@@ -112,7 +112,7 @@ fun ScannedItemsTrackerSheet(
                 ) {
                     LiquidGlassIconBadge(
                         icon = Icons.Rounded.QrCode2,
-                        tint = Color(0xFF7C3AED),
+                        tint = ZenithTheme.accentPreset.swatchColor,
                         size = 40.dp,
                         iconSize = 20.dp
                     )

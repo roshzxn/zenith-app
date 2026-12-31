@@ -177,13 +177,25 @@ object UpiTransactionIntelligence {
     fun cleanMerchantDisplayName(raw: String, vpa: String? = null): String {
         val trimmed = raw.trim()
         val stripped = trimmed
-            .replace(Regex("""^(?:upi|imps|neft)[/:\-\s]+\d*[/:\-\s]*""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""^(?:upi|imps|neft|rtgs)[/:\-\s]+\d*[/:\-\s]*""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""^(?:payment\s+received\s+from|received\s+from|paid\s+to|sent\s+to|credited\s+by|debited\s+by)\s+""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s+(?:in|to|from)\s+your\s+[a-z0-9\s]*(?:a/c|ac|acct|account|bank|kotak|hdfc|icici|sbi|axis|bob|pnb).*$""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s+(?:a/c|ac|acct)\s*(?:no\.?)?\s*[x*]*\d{2,}.*$""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""\s+(?:via|using|through)\s+(?:gpay|google pay|phonepe|paytm|bhim|upi).*$""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s+(?:on|ref|utr|rrn)\s*[:#]?\s*[a-z0-9]{6,}.*$""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""\s+"""), " ")
-            .trim(' ', '/', '-', ':', '.')
-        if (stripped.length >= 2 && !stripped.equals("Merchant", ignoreCase = true) && !stripped.equals("UPI Payment", ignoreCase = true)) {
-            return stripped
-        }
+            .trim(' ', '/', '-', ':', '.', ',')
+        val formatted = if (stripped.length >= 2 && !stripped.equals("Merchant", ignoreCase = true) && !stripped.equals("UPI Payment", ignoreCase = true)) {
+            val isAllCapsShout = stripped.length >= 4 && stripped == stripped.uppercase() && stripped.any { it.isLetter() }
+            if (isAllCapsShout) {
+                stripped.lowercase().split(" ").joinToString(" ") { w ->
+                    w.replaceFirstChar { c -> c.uppercase() }
+                }
+            } else {
+                stripped
+            }
+        } else null
+        if (formatted != null) return formatted
         if (!vpa.isNullOrBlank()) {
             val handle = vpa.substringBefore("@").replace(".", " ").replace("_", " ").trim()
             if (handle.length >= 2) {

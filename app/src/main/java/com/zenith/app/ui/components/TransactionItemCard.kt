@@ -27,6 +27,7 @@ import com.zenith.app.data.models.FinanceScope
 import com.zenith.app.data.models.TransactionEntity
 import com.zenith.app.data.models.TransactionType
 import com.zenith.app.data.repository.FamilyTxAttribution
+import com.zenith.app.data.upi.UpiTransactionIntelligence
 import com.zenith.app.data.util.AmountFormatter
 import com.zenith.app.data.util.CategoryIconHelper
 import com.zenith.app.ui.theme.*
@@ -58,7 +59,20 @@ fun TransactionItemCard(
             "${if (isExpense) "-" else "+"}$currencySymbol$fmtAmt"
         }
     }
-    val hasReceiptAttached = !transaction.receiptImageUri.isNullOrBlank() || transaction.note.contains("Receipt", ignoreCase = true)
+    val cleanDisplayTitle = remember(transaction.title, transaction.upiId) {
+        UpiTransactionIntelligence.cleanMerchantDisplayName(transaction.title, transaction.upiId)
+    }
+    val billItemCount = remember(transaction.note) {
+        Regex("""^(\d+)\s+items?\b""", RegexOption.IGNORE_CASE)
+            .find(transaction.note.trim())?.groupValues?.get(1)?.toIntOrNull()
+    }
+    val hasReceiptAttached = !transaction.receiptImageUri.isNullOrBlank() ||
+        transaction.note.contains("Receipt", ignoreCase = true) ||
+        billItemCount != null
+    val receiptBadgeLabel = when {
+        billItemCount != null && billItemCount > 0 -> "Bill • $billItemCount ${if (billItemCount == 1) "item" else "items"}"
+        else -> "Receipt"
+    }
 
     val typeColor = if (isExpense) ZenithTheme.accentRed else ZenithTheme.accentGreen
     val containerAlpha = if (ZenithTheme.isDark) 0.16f else 0.11f
@@ -103,7 +117,7 @@ fun TransactionItemCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = transaction.title,
+                        text = cleanDisplayTitle,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = ZenithTheme.textPrimary,
@@ -116,14 +130,14 @@ fun TransactionItemCard(
                         Spacer(modifier = Modifier.width(6.dp))
                         Surface(
                             shape = SmallTagShape,
-                            color = ZenithTheme.accentPurple.copy(alpha = containerAlpha),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, ZenithTheme.accentPurple.copy(alpha = 0.3f))
+                            color = ZenithTheme.accentPreset.solidFill.copy(alpha = containerAlpha),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, ZenithTheme.accentPreset.swatchColor.copy(alpha = 0.34f))
                         ) {
                             Text(
-                                text = "Receipt",
+                                text = receiptBadgeLabel,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = ZenithTheme.accentPurple,
+                                color = ZenithTheme.accentPreset.swatchColor,
                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                             )
                         }

@@ -572,6 +572,59 @@ fun BudgetsAndGoalsScreen(
                             color = ZenithTheme.textPrimary
                         )
                     }
+
+                    // Safe-to-Spend Daily Allowance & Pace Indicator
+                    val safeSummary = remember(totalBudgeted, totalSpentOnBudgets) {
+                        com.zenith.app.data.util.FinanceInsights.computeSafeToSpend(totalBudgeted, totalSpentOnBudgets)
+                    }
+                    val (paceLabel, paceColor) = when (safeSummary.paceStatus) {
+                        "OVER" -> "Over Cap" to ZenithTheme.accentRed
+                        "FAST" -> "Spending Fast" to ZenithTheme.accentAmber
+                        else -> "On Track" to ZenithTheme.accentGreen
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = paceColor.copy(alpha = 0.12f),
+                        border = BorderStroke(0.75.dp, paceColor.copy(alpha = 0.30f)),
+                        modifier = Modifier.fillMaxWidth().testTag("safe_to_spend_pill")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (safeSummary.paceStatus == "OVER") "Daily allowance exhausted" else "Safe to spend today",
+                                    fontSize = 10.5.sp,
+                                    color = ZenithTheme.textSecondary
+                                )
+                                Text(
+                                    text = if (safeSummary.paceStatus == "OVER") {
+                                        "${safeSummary.daysRemaining}d left in month"
+                                    } else {
+                                        "${formatMoneyOrMask(safeSummary.dailyAllowance, 0)}/day • ${safeSummary.daysRemaining}d left"
+                                    },
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = ZenithTheme.textPrimary
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = paceColor.copy(alpha = 0.18f)
+                            ) {
+                                Text(
+                                    text = paceLabel,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = paceColor,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
                 } else {
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
@@ -1389,6 +1442,20 @@ fun BudgetsAndGoalsScreen(
                         }
                     }
                 }
+            }
+        }
+
+        if (state.autoPayReminders.isNotEmpty()) {
+            item(key = "autopay_burn_rate") {
+                val burn = remember(state.autoPayReminders) {
+                    com.zenith.app.data.util.FinanceInsights.computeSubscriptionBurnRate(state.autoPayReminders)
+                }
+                com.zenith.app.ui.components.SubscriptionsHubCard(
+                    summary = burn,
+                    currencySymbol = state.currencySymbol,
+                    isMasked = state.isBalanceHidden
+                )
+                Spacer(modifier = Modifier.height(12.dp))
             }
         }
 

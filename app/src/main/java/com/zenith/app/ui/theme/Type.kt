@@ -12,7 +12,18 @@ val InterFontFamily = FontFamily(
     Font(resId = R.font.inter_regular, weight = FontWeight.Normal),
     Font(resId = R.font.inter_medium, weight = FontWeight.Medium),
     Font(resId = R.font.inter_semibold, weight = FontWeight.SemiBold),
-    Font(resId = R.font.inter_bold, weight = FontWeight.Bold)
+    Font(resId = R.font.inter_bold, weight = FontWeight.Bold),
+    Font(resId = R.font.inter_extrabold, weight = FontWeight.ExtraBold),
+    Font(resId = R.font.inter_extrabold, weight = FontWeight.Black)
+)
+
+val SoraFontFamily = FontFamily(
+    Font(resId = R.font.sora_semibold, weight = FontWeight.Normal),
+    Font(resId = R.font.sora_semibold, weight = FontWeight.Medium),
+    Font(resId = R.font.sora_semibold, weight = FontWeight.SemiBold),
+    Font(resId = R.font.sora_bold, weight = FontWeight.Bold),
+    Font(resId = R.font.sora_bold, weight = FontWeight.ExtraBold),
+    Font(resId = R.font.sora_bold, weight = FontWeight.Black)
 )
 
 enum class ZenithFontPreset(
@@ -57,38 +68,40 @@ enum class ZenithFontPreset(
 
 fun buildZenithTypography(preset: ZenithFontPreset): Typography {
     val family = preset.toFontFamily()
+    // Sora renders crisp alphabetic headlines matching the Zuppi brand board; Inter handles rupee/tabular numerals.
+    val displayFamily = if (preset == ZenithFontPreset.ZENITH_SANS) SoraFontFamily else family
     val tightTracking = if (preset == ZenithFontPreset.ZENITH_SANS) (-0.3).sp else 0.sp
     return Typography(
         displayLarge = TextStyle(
             fontFamily = family,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.ExtraBold,
             fontSize = 32.sp,
             lineHeight = 40.sp,
             letterSpacing = tightTracking
         ),
         headlineLarge = TextStyle(
-            fontFamily = family,
+            fontFamily = displayFamily,
             fontWeight = FontWeight.Bold,
             fontSize = 28.sp,
             lineHeight = 36.sp,
             letterSpacing = tightTracking
         ),
         headlineMedium = TextStyle(
-            fontFamily = family,
-            fontWeight = FontWeight.SemiBold,
+            fontFamily = displayFamily,
+            fontWeight = FontWeight.Bold,
             fontSize = 24.sp,
             lineHeight = 32.sp,
             letterSpacing = tightTracking
         ),
         headlineSmall = TextStyle(
-            fontFamily = family,
+            fontFamily = displayFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 20.sp,
             lineHeight = 28.sp,
             letterSpacing = 0.sp
         ),
         titleLarge = TextStyle(
-            fontFamily = family,
+            fontFamily = displayFamily,
             fontWeight = FontWeight.SemiBold,
             fontSize = 18.sp,
             lineHeight = 24.sp,
