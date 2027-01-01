@@ -1590,7 +1590,7 @@ fun ProfileScreen(
                     icon = Icons.Rounded.SystemUpdate,
                     title = "App Updates & Upgrade Log",
                     subtitle = if (appUpdateState.isUpdateAvailable && appUpdateState.latestRelease != null) {
-                        "Update available: ${appUpdateState.latestRelease?.tagName} (Tap to install)"
+                        "Update available: ${appUpdateState.latestRelease?.tagName} (Tap to view)"
                     } else {
                         "v${BuildConfig.VERSION_NAME} • Check GitHub Releases & changelog"
                     },

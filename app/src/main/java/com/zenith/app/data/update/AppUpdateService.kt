@@ -2,12 +2,8 @@ package com.zenith.app.data.update
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
-import android.provider.Settings
 import androidx.compose.runtime.Immutable
-import androidx.core.content.FileProvider
 import com.zenith.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -17,9 +13,6 @@ import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
-import java.io.FileInputStream
-import java.io.FileOutputStream
-import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 @Immutable
@@ -81,6 +74,21 @@ private data class GitHubReleaseAssetDto(
 
 object BundledUpgradeLog {
     val entries: List<AppReleaseEntry> = listOf(
+        AppReleaseEntry(
+            tagName = "v2.9.0",
+            title = "com.zuppi.app Identity, Real Release Signing & Browser Updates",
+            publishedDate = "Jan 2027",
+            summaryBullets = listOf(
+                "Switched Android package ID to com.zuppi.app (installs separately alongside old com.zenith.app; cloud data syncs after sign-in)",
+                "Signed with a permanent Zuppi release keystore instead of the Android Debug certificate",
+                "Removed REQUEST_INSTALL_PACKAGES; in-app updates now open GitHub Releases safely in your browser",
+                "Added zuppi:// deep links alongside zenith:// legacy aliases for Family QR invites and OAuth",
+                "Retained opt-in UPI Notification Listener auto-detection and internal com.zuppi.app broadcast actions"
+            ),
+            rawBody = "",
+            htmlUrl = "https://github.com/roshzxn/zuppi-app/releases",
+            isBundledFallback = true
+        ),
         AppReleaseEntry(
             tagName = "v2.8.0",
             title = "Zuppi Rebrand, Mascot, Tamil Live Voice, Vision Bill Scanner & Analytics",
@@ -363,82 +371,18 @@ object AppUpdateService {
         return padded
     }
 
-    suspend fun downloadApk(
-        context: Context,
-        release: AppReleaseEntry,
-        onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit
-    ): Result<File> = withContext(Dispatchers.IO) {
-        runCatching {
-            val downloadUrl = release.apkDownloadUrl?.takeIf { it.isNotBlank() }
-                ?: error("No APK asset attached to release ${release.tagName}")
-
-            val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-            updatesDir.listFiles()?.forEach { old ->
-                if (old.isFile && (old.name.endsWith(".apk") || old.name.endsWith(".apk.part"))) {
-                    old.delete()
-                }
-            }
-            val safeTag = release.tagName.replace(Regex("[^A-Za-z0-9._-]"), "_")
-            val tempFile = File(updatesDir, "zenith-update-$safeTag.apk.part")
-            val targetFile = File(updatesDir, "zenith-update-$safeTag.apk")
-
-            val request = Request.Builder()
-                .url(downloadUrl)
-                .header("User-Agent", "Zenith-Android/${BuildConfig.VERSION_NAME}")
-                .build()
-
-            try {
-                httpClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        error("Download failed with HTTP ${response.code}")
-                    }
-                    val body = response.body ?: error("Empty download response")
-                    val total = body.contentLength().takeIf { it > 0L } ?: release.apkSizeBytes
-                    var downloaded = 0L
-                    val buffer = ByteArray(16 * 1024)
-                    body.byteStream().use { input ->
-                        FileOutputStream(tempFile).use { output ->
-                            while (true) {
-                                val read = input.read(buffer)
-                                if (read <= 0) break
-                                output.write(buffer, 0, read)
-                                downloaded += read
-                                onProgress(downloaded, total)
-                            }
-                            output.flush()
-                        }
-                    }
-                    if (tempFile.length() <= 0L) {
-                        error("Downloaded APK file was empty")
-                    }
-                    if (total > 0L && downloaded != total) {
-                        error("Incomplete download ($downloaded / $total bytes)")
-                    }
-                }
-
-                val expectedSha = release.apkSha256?.takeIf { it.length == 64 }
-                if (expectedSha != null) {
-                    val actualSha = computeFileSha256(tempFile)
-                    if (!actualSha.equals(expectedSha, ignoreCase = true)) {
-                        error("Downloaded APK failed SHA-256 integrity verification")
-                    }
-                }
-
-                if (!verifyApkSigningMatchesInstalled(context, tempFile)) {
-                    error("APK signing certificate does not match the installed app. Back up data in Profile and reinstall cleanly from GitHub Releases.")
-                }
-
-                if (targetFile.exists()) targetFile.delete()
-                if (!tempFile.renameTo(targetFile)) {
-                    tempFile.copyTo(targetFile, overwrite = true)
-                    tempFile.delete()
-                }
-                targetFile
-            } catch (t: Throwable) {
-                runCatching { tempFile.delete() }
-                throw t
-            }
+    /**
+     * Opens the official GitHub Releases page in the user's default browser so updates
+     * do not require the high-risk REQUEST_INSTALL_PACKAGES self-installer permission.
+     */
+    fun openReleasePage(context: Context, release: AppReleaseEntry? = null): Result<Unit> = runCatching {
+        val targetUrl = release?.htmlUrl
+            ?.takeIf { it.startsWith("https://", ignoreCase = true) }
+            ?: GITHUB_RELEASES_PAGE
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
+        context.startActivity(intent)
     }
 
     fun cleanupAppliedUpdates(context: Context, currentVersion: String = BuildConfig.VERSION_NAME) {
@@ -458,91 +402,5 @@ object AppUpdateService {
                 }
             }
         }
-    }
-
-    fun verifyApkSigningMatchesInstalled(context: Context, apkFile: File): Boolean {
-        return runCatching {
-            val pm = context.packageManager
-            val installedDigests = getInstalledSigningDigests(pm, context.packageName)
-            if (installedDigests.isEmpty()) return@runCatching true
-            val archiveDigests = getArchiveSigningDigests(pm, apkFile.absolutePath)
-            if (archiveDigests.isEmpty()) return@runCatching false
-            installedDigests.any { it in archiveDigests }
-        }.getOrDefault(true)
-    }
-
-    @Suppress("DEPRECATION")
-    private fun getInstalledSigningDigests(pm: PackageManager, packageName: String): Set<String> {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val info = pm.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
-            val signers = info.signingInfo?.apkContentsSigners ?: info.signingInfo?.signingCertificateHistory
-            signers?.map { sha256Hex(it.toByteArray()) }?.toSet().orEmpty()
-        } else {
-            val info = pm.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
-            info.signatures?.map { sha256Hex(it.toByteArray()) }?.toSet().orEmpty()
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun getArchiveSigningDigests(pm: PackageManager, apkPath: String): Set<String> {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val info = pm.getPackageArchiveInfo(apkPath, PackageManager.GET_SIGNING_CERTIFICATES)
-            val signers = info?.signingInfo?.apkContentsSigners ?: info?.signingInfo?.signingCertificateHistory
-            signers?.map { sha256Hex(it.toByteArray()) }?.toSet().orEmpty()
-        } else {
-            val info = pm.getPackageArchiveInfo(apkPath, PackageManager.GET_SIGNATURES)
-            info?.signatures?.map { sha256Hex(it.toByteArray()) }?.toSet().orEmpty()
-        }
-    }
-
-    private fun computeFileSha256(file: File): String {
-        val md = MessageDigest.getInstance("SHA-256")
-        val buf = ByteArray(16 * 1024)
-        FileInputStream(file).use { input ->
-            while (true) {
-                val read = input.read(buf)
-                if (read <= 0) break
-                md.update(buf, 0, read)
-            }
-        }
-        return md.digest().joinToString("") { "%02x".format(it) }
-    }
-
-    private fun sha256Hex(bytes: ByteArray): String {
-        return MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-    }
-
-    fun canInstallPackages(context: Context): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(true)
-        } else {
-            true
-        }
-    }
-
-    fun openUnknownAppSourcesSettings(context: Context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val intent = Intent(
-                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:${context.packageName}")
-            ).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-        }
-    }
-
-    fun launchApkInstaller(context: Context, apkFile: File): Result<Unit> = runCatching {
-        val uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            apkFile
-        )
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        context.startActivity(intent)
     }
 }

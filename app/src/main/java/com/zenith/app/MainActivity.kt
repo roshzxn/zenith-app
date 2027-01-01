@@ -455,7 +455,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleSupabaseAuthDeeplinkIfPresent(intent: Intent?) {
         val uri = intent?.data ?: return
-        val isAuthCallback = uri.scheme == "zenith" && uri.host == "login-callback"
+        val isAuthCallback = (uri.scheme == "zuppi" || uri.scheme == "zenith") && uri.host == "login-callback"
         if (isAuthCallback && SupabaseClientConfig.isConfigured) {
             runCatching { SupabaseClientConfig.supabase.handleDeeplinks(intent) }
         }
@@ -487,7 +487,7 @@ class MainActivity : ComponentActivity() {
         }
         if (intent.data != null) {
             val uri = intent.data!!
-            if (uri.scheme == "zenith" && uri.host == "join") {
+            if ((uri.scheme == "zuppi" || uri.scheme == "zenith") && uri.host == "join") {
                 val tokenOrCode = uri.getQueryParameter("token")
                     ?: uri.getQueryParameter("code")
                     ?: uri.lastPathSegment
@@ -779,9 +779,7 @@ fun CashFlowMainApp(
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.refreshUpdateInstallPermission()
-            } else if (event == Lifecycle.Event.ON_STOP && isLiveVoiceShowing) {
+            if (event == Lifecycle.Event.ON_STOP && isLiveVoiceShowing) {
                 viewModel.closeLiveVoiceOverlay()
             }
         }
@@ -1700,11 +1698,7 @@ fun CashFlowMainApp(
             UpdateAvailablePopup(
                 state = appUpdateState,
                 release = appUpdateState.latestRelease!!,
-                onUpdateNow = { viewModel.downloadAndInstallUpdate() },
-                onInstallDownloaded = { viewModel.installDownloadedUpdate() },
-                onGrantInstallPermission = {
-                    com.zenith.app.data.update.AppUpdateService.openUnknownAppSourcesSettings(context)
-                },
+                onUpdateNow = { viewModel.openLatestUpdateInBrowser() },
                 onLater = { tag -> viewModel.snoozeUpdatePrompt(tag) },
                 onSkipVersion = { tag -> viewModel.skipUpdateVersion(tag) },
                 onOpenFullChangelog = { viewModel.openFullChangelogFromPopup() },
@@ -1716,11 +1710,7 @@ fun CashFlowMainApp(
             InAppUpdateAndChangelogModal(
                 state = appUpdateState,
                 onCheckNow = { viewModel.checkForAppUpdates(force = true) },
-                onDownloadAndInstall = { viewModel.downloadAndInstallUpdate() },
-                onInstallDownloaded = { viewModel.installDownloadedUpdate() },
-                onGrantInstallPermission = {
-                    com.zenith.app.data.update.AppUpdateService.openUnknownAppSourcesSettings(context)
-                },
+                onDownloadAndInstall = { viewModel.openLatestUpdateInBrowser() },
                 onSkipVersion = { tag -> viewModel.skipUpdateVersion(tag) },
                 onDismiss = { viewModel.dismissUpdateModal() }
             )

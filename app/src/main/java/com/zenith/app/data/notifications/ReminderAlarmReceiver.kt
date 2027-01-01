@@ -28,8 +28,8 @@ import java.util.UUID
 class ReminderAlarmReceiver : BroadcastReceiver() {
 
     companion object {
-        const val ACTION_DAILY_REMINDER_CHECK = "com.zenith.app.ACTION_DAILY_REMINDER_CHECK"
-        const val ACTION_MARK_BILL_PAID = "com.zenith.app.ACTION_MARK_BILL_PAID"
+        const val ACTION_DAILY_REMINDER_CHECK = "com.zuppi.app.ACTION_DAILY_REMINDER_CHECK"
+        const val ACTION_MARK_BILL_PAID = "com.zuppi.app.ACTION_MARK_BILL_PAID"
 
         const val EXTRA_REMINDER_ID = "extra_reminder_id"
         const val EXTRA_NOTIFICATION_ID = "extra_notification_id"

@@ -68,6 +68,12 @@ Log an expense by typing, speaking, or scanning a receipt, pay through your UPI 
 <p align="center"><img src="docs/readme/use-cases.png" width="720" alt="Zenith use cases"></p>
 </details>
 
+## What's New in v2.9.0
+
+- **New Package ID (`com.zuppi.app`):** Full Zuppi app identity with `zuppi://` deep links (`zenith://` kept as legacy alias). Installs alongside old `com.zenith.app` — cloud-synced users just sign back in, and offline guest users should export a JSON backup first.
+- **Permanent Release Signing:** Signed with the official Zuppi release certificate (replaces `Android Debug` cert to improve Play Protect trust).
+- **Play-Store-Ready Updates:** Removed `REQUEST_INSTALL_PACKAGES`; updates now open GitHub Releases safely in your browser. Opt-in UPI Notification Listener auto-detection remains intact.
+
 ## What's New in v2.8.0
 
 - **Zuppi Rebrand & Mascot:** New adaptive safe-zone Zuppi icon, Electric Lime default palette, animated Floating Zuppi, and iOS swipe-down minimize with seamless conversation resume
@@ -97,7 +103,7 @@ Download the latest signed APK from [GitHub Releases](https://github.com/roshzxn
 To verify the download against the attached checksum:
 
 ```bash
-sha256sum -c zuppi-v2.8.0-release.apk.sha256
+sha256sum -c zuppi-v2.9.0-release.apk.sha256
 ```
 
 ## Setup

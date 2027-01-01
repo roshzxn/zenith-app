@@ -13,7 +13,6 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <queries>
         <intent>
@@ -121,6 +120,18 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="zuppi" android:host="join" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="zuppi" android:host="login-callback" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="zenith" android:host="join" />
             </intent-filter>
             <intent-filter>
@@ -163,8 +174,8 @@
             android:name="com.zenith.app.data.upi.NotificationExpenseActionReceiver"
             android:exported="false">
             <intent-filter>
-                <action android:name="com.zenith.app.ACTION_LOG_EXPENSE" />
-                <action android:name="com.zenith.app.ACTION_DISMISS_EXPENSE" />
+                <action android:name="com.zuppi.app.ACTION_LOG_EXPENSE" />
+                <action android:name="com.zuppi.app.ACTION_DISMISS_EXPENSE" />
             </intent-filter>
         </receiver>
 
@@ -174,8 +185,8 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-                <action android:name="com.zenith.app.ACTION_DAILY_REMINDER_CHECK" />
-                <action android:name="com.zenith.app.ACTION_MARK_BILL_PAID" />
+                <action android:name="com.zuppi.app.ACTION_DAILY_REMINDER_CHECK" />
+                <action android:name="com.zuppi.app.ACTION_MARK_BILL_PAID" />
             </intent-filter>
         </receiver>
 

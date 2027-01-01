@@ -28,8 +28,8 @@ import java.util.UUID
 class NotificationExpenseActionReceiver : BroadcastReceiver() {
 
     companion object {
-        const val ACTION_LOG_EXPENSE = "com.zenith.app.ACTION_LOG_EXPENSE"
-        const val ACTION_DISMISS_EXPENSE = "com.zenith.app.ACTION_DISMISS_EXPENSE"
+        const val ACTION_LOG_EXPENSE = "com.zuppi.app.ACTION_LOG_EXPENSE"
+        const val ACTION_DISMISS_EXPENSE = "com.zuppi.app.ACTION_DISMISS_EXPENSE"
 
         const val EXTRA_TITLE = "extra_title"
         const val EXTRA_AMOUNT = "extra_amount"

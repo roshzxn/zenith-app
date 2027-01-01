@@ -36,8 +36,6 @@ fun UpdateAvailablePopup(
     state: AppUpdateUiState,
     release: AppReleaseEntry,
     onUpdateNow: () -> Unit,
-    onInstallDownloaded: () -> Unit,
-    onGrantInstallPermission: () -> Unit,
     onLater: (String) -> Unit,
     onSkipVersion: (String) -> Unit,
     onOpenFullChangelog: () -> Unit,
@@ -117,119 +115,31 @@ fun UpdateAvailablePopup(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                when {
-                    state.isDownloading -> {
-                        Button(
-                            onClick = {},
-                            enabled = false,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                        ) {
-                            Text(
-                                text = if (state.totalBytes > 0L) {
-                                    "Downloading ${(state.downloadProgress * 100).toInt()}%..."
-                                } else {
-                                    "Downloading update..."
-                                },
-                                fontSize = 14.5.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                Button(
+                    onClick = onUpdateNow,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ZenithTheme.solidIndigo,
+                        contentColor = ZenithTheme.onAccentFill
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("update_popup_btn_now")
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    val sizeSuffix = if (release.apkSizeBytes > 0L) {
+                        " (${formatUpdateSizeMb(release.apkSizeBytes)})"
+                    } else {
+                        ""
                     }
-
-                    state.needsInstallPermission -> {
-                        Button(
-                            onClick = onGrantInstallPermission,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ZenithTheme.solidAmber,
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                        ) {
-                            Icon(Icons.Rounded.Security, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Allow App Installs", fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    state.downloadedApkPath != null -> {
-                        Button(
-                            onClick = onInstallDownloaded,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ZenithTheme.solidGreen,
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .testTag("update_popup_btn_install")
-                        ) {
-                            Icon(Icons.Rounded.InstallMobile, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Install Update Now", fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    release.apkDownloadUrl != null -> {
-                        Button(
-                            onClick = onUpdateNow,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ZenithTheme.solidGreen,
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .testTag("update_popup_btn_now")
-                        ) {
-                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            val sizeSuffix = if (release.apkSizeBytes > 0L) {
-                                " (${formatUpdateSizeMb(release.apkSizeBytes)})"
-                            } else {
-                                ""
-                            }
-                            Text(
-                                text = "Update Now$sizeSuffix",
-                                fontSize = 14.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                        }
-                    }
-
-                    else -> {
-                        Button(
-                            onClick = {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse(release.htmlUrl))
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    )
-                                }
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ZenithTheme.solidIndigo,
-                                contentColor = ZenithTheme.onAccentFill
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .testTag("update_popup_btn_open")
-                        ) {
-                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("View Release", fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
+                    Text(
+                        text = if (release.apkDownloadUrl != null) "Update in Browser$sizeSuffix" else "View Release",
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
                 }
 
                 if (!state.isDownloading) {
@@ -383,7 +293,7 @@ fun UpdateAvailablePopup(
                     modifier = Modifier.size(14.dp)
                 )
                 Text(
-                    text = "Your local data and account stay intact when updating.",
+                    text = "Opens GitHub Releases in your browser. Your data stays safe.",
                     fontSize = 11.5.sp,
                     color = ZenithTheme.textSecondary
                 )

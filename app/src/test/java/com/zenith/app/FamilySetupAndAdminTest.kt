@@ -153,13 +153,15 @@ class FamilySetupAndAdminTest {
 
     @Test
     fun testFamilyInviteQrGenerationAndPayloadParsing() {
-        val joinUrl = "zenith://join?token=abc-123-token"
+        val joinUrl = "zuppi://join?token=abc-123-token"
+        val legacyJoinUrl = "zenith://join?token=legacy-456-token"
         val bitmap = generateFamilyInviteQrBitmap(joinUrl, sizePx = 256)
         assertNotNull("QR bitmap should generate cleanly offline", bitmap)
         assertEquals(256, bitmap!!.width)
         assertEquals(256, bitmap.height)
 
         assertEquals("abc-123-token", parseFamilyInviteQrPayload(joinUrl))
+        assertEquals("legacy-456-token", parseFamilyInviteQrPayload(legacyJoinUrl))
         assertEquals("FAM-27AD09", parseFamilyInviteQrPayload("Join my family: fam-27ad09"))
         assertNull("UPI QR must not be treated as a family invite", parseFamilyInviteQrPayload("upi://pay?pa=merchant@okaxis&pn=Coffee"))
         assertNull("BharatQR must not be treated as a family invite", parseFamilyInviteQrPayload("00020101021126370014in.gov.npci.upi"))

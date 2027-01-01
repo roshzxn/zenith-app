@@ -33,8 +33,6 @@ fun InAppUpdateAndChangelogModal(
     state: AppUpdateUiState,
     onCheckNow: () -> Unit,
     onDownloadAndInstall: () -> Unit,
-    onInstallDownloaded: () -> Unit,
-    onGrantInstallPermission: () -> Unit,
     onSkipVersion: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -97,107 +95,25 @@ fun InAppUpdateAndChangelogModal(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 when {
-                    state.isDownloading -> {
-                        Button(
-                            onClick = {},
-                            enabled = false,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                        ) {
-                            Text(
-                                text = if (state.totalBytes > 0L) {
-                                    "Downloading ${(state.downloadProgress * 100).toInt()}%..."
-                                } else {
-                                    "Downloading update..."
-                                },
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-
-                    state.needsInstallPermission -> {
-                        Button(
-                            onClick = onGrantInstallPermission,
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ZenithTheme.solidAmber,
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                        ) {
-                            Icon(Icons.Rounded.Security, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Allow App Installs in Settings", fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    state.downloadedApkPath != null -> {
-                        Button(
-                            onClick = onInstallDownloaded,
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = ZenithTheme.solidGreen,
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("btn_install_downloaded_apk")
-                        ) {
-                            Icon(Icons.Rounded.InstallMobile, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Install Update Now", fontWeight = FontWeight.Bold)
-                        }
-                    }
-
                     state.isUpdateAvailable && latest != null -> {
-                        if (latest.apkDownloadUrl != null) {
-                            Button(
-                                onClick = onDownloadAndInstall,
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = ZenithTheme.solidGreen,
-                                    contentColor = Color.White
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                                    .testTag("btn_download_update")
-                            ) {
-                                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                val sizeLabel = if (latest.apkSizeBytes > 0) {
-                                    " (${formatMegabytes(latest.apkSizeBytes)})"
-                                } else ""
-                                Text("Download & Install ${latest.tagName}$sizeLabel", fontWeight = FontWeight.Bold)
-                            }
-                        } else {
-                            Button(
-                                onClick = {
-                                    runCatching {
-                                        context.startActivity(
-                                            Intent(Intent.ACTION_VIEW, Uri.parse(latest.htmlUrl))
-                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        )
-                                    }
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = ZenithTheme.solidIndigo,
-                                    contentColor = ZenithTheme.onAccentFill
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp)
-                            ) {
-                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Open Release ${latest.tagName}", fontWeight = FontWeight.Bold)
-                            }
+                        Button(
+                            onClick = onDownloadAndInstall,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ZenithTheme.solidIndigo,
+                                contentColor = ZenithTheme.onAccentFill
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("btn_download_update")
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            val sizeLabel = if (latest.apkSizeBytes > 0) {
+                                " (${formatMegabytes(latest.apkSizeBytes)})"
+                            } else ""
+                            Text("Open Release ${latest.tagName}$sizeLabel", fontWeight = FontWeight.Bold)
                         }
                     }
 

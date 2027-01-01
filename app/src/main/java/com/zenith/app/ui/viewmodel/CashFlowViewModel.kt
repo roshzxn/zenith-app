@@ -4005,7 +4005,6 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun openUpdateModal() {
-        refreshUpdateInstallPermission()
         _appUpdateState.value = _appUpdateState.value.copy(
             showHomePopup = false,
             hasPendingHomePopup = false
@@ -4017,7 +4016,6 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun openUpdatePopupFromBanner() {
-        refreshUpdateInstallPermission()
         val state = _appUpdateState.value
         if (state.isUpdateAvailable && state.latestRelease != null) {
             _appUpdateState.value = state.copy(showHomePopup = true, hasPendingHomePopup = false)
@@ -4089,10 +4087,12 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
         _showUpdateModal.value = false
     }
 
-    fun refreshUpdateInstallPermission() {
-        val current = _appUpdateState.value
-        if (current.needsInstallPermission && AppUpdateService.canInstallPackages(getApplication())) {
-            _appUpdateState.value = current.copy(needsInstallPermission = false)
+    fun openLatestUpdateInBrowser() {
+        val release = _appUpdateState.value.latestRelease
+        AppUpdateService.openReleasePage(getApplication(), release).onFailure { err ->
+            _appUpdateState.value = _appUpdateState.value.copy(
+                errorMessage = err.message ?: "Unable to open browser for update"
+            )
         }
     }
 
@@ -4209,79 +4209,7 @@ class CashFlowViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun downloadAndInstallUpdate() {
-        val release = _appUpdateState.value.latestRelease ?: return
-        if (_appUpdateState.value.isDownloading) return
-        updateDownloadJob?.cancel()
-        updateDownloadJob = viewModelScope.launch(Dispatchers.IO) {
-            _appUpdateState.value = _appUpdateState.value.copy(
-                isDownloading = true,
-                downloadProgress = 0f,
-                downloadedBytes = 0L,
-                totalBytes = release.apkSizeBytes,
-                errorMessage = null
-            )
-            AppUpdateService.downloadApk(
-                context = getApplication(),
-                release = release,
-                onProgress = { downloaded, total ->
-                    val pct = if (total > 0L) (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
-                    _appUpdateState.value = _appUpdateState.value.copy(
-                        downloadProgress = pct,
-                        downloadedBytes = downloaded,
-                        totalBytes = total
-                    )
-                }
-            ).fold(
-                onSuccess = { apkFile ->
-                    val canInstall = AppUpdateService.canInstallPackages(getApplication())
-                    _appUpdateState.value = _appUpdateState.value.copy(
-                        isDownloading = false,
-                        downloadProgress = 1f,
-                        downloadedApkPath = apkFile.absolutePath,
-                        needsInstallPermission = !canInstall
-                    )
-                    if (canInstall) {
-                        withContext(Dispatchers.Main) {
-                            AppUpdateService.launchApkInstaller(getApplication(), apkFile).onFailure { err ->
-                                _appUpdateState.value = _appUpdateState.value.copy(
-                                    errorMessage = err.message ?: "Unable to launch package installer"
-                                )
-                            }
-                        }
-                    }
-                },
-                onFailure = { err ->
-                    _appUpdateState.value = _appUpdateState.value.copy(
-                        isDownloading = false,
-                        errorMessage = err.message ?: "APK download failed"
-                    )
-                }
-            )
-        }
-    }
-
-    fun installDownloadedUpdate() {
-        val path = _appUpdateState.value.downloadedApkPath ?: return
-        val file = java.io.File(path)
-        if (!file.exists()) {
-            _appUpdateState.value = _appUpdateState.value.copy(
-                downloadedApkPath = null,
-                errorMessage = "Downloaded APK expired; please download again."
-            )
-            return
-        }
-        val app = getApplication<Application>()
-        if (!AppUpdateService.canInstallPackages(app)) {
-            _appUpdateState.value = _appUpdateState.value.copy(needsInstallPermission = true)
-            AppUpdateService.openUnknownAppSourcesSettings(app)
-            return
-        }
-        _appUpdateState.value = _appUpdateState.value.copy(needsInstallPermission = false)
-        AppUpdateService.launchApkInstaller(app, file).onFailure { err ->
-            _appUpdateState.value = _appUpdateState.value.copy(
-                errorMessage = err.message ?: "Unable to launch package installer"
-            )
-        }
+        openLatestUpdateInBrowser()
     }
 
     fun skipUpdateVersion(tag: String) {

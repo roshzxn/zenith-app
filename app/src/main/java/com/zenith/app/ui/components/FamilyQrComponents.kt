@@ -81,7 +81,8 @@ fun parseFamilyInviteQrPayload(rawPayload: String): String? {
     if (trimmed.startsWith("upi://", ignoreCase = true) || trimmed.startsWith("000201")) {
         return null
     }
-    if (trimmed.startsWith("zenith://join", ignoreCase = true) ||
+    if (trimmed.startsWith("zuppi://join", ignoreCase = true) ||
+        trimmed.startsWith("zenith://join", ignoreCase = true) ||
         trimmed.contains("token=", ignoreCase = true) ||
         trimmed.contains("code=", ignoreCase = true)
     ) {
@@ -102,7 +103,7 @@ fun FamilyInviteQrCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val joinUrl = "zenith://join?token=${invite.inviteToken}"
+    val joinUrl = "zuppi://join?token=${invite.inviteToken}"
     val qrBitmap = remember(joinUrl) { generateFamilyInviteQrBitmap(joinUrl, 440) }
 
     Column(

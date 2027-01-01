@@ -720,8 +720,6 @@ class UiWorkflowTest {
                     state = state,
                     release = release,
                     onUpdateNow = { updateClicks++ },
-                    onInstallDownloaded = {},
-                    onGrantInstallPermission = {},
                     onLater = { laterTag = it },
                     onSkipVersion = { skipTag = it },
                     onOpenFullChangelog = { changelogClicks++ },

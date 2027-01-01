@@ -530,7 +530,7 @@ fun FamilySetupModal(
                             errorMessage = null
                         },
                         label = { Text("Invitation Code or Link") },
-                        placeholder = { Text("FAM-XXXXXX or zenith://join?token=...") },
+                        placeholder = { Text("FAM-XXXXXX or zuppi://join?token=...") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = doneActions,
